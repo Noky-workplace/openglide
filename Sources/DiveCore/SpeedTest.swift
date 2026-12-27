@@ -6,6 +6,8 @@ public struct SpeedTest: Codable, Equatable, Sendable {
     public let first: Int, whole: Int
     public let right: Int, asked: Int
 
+    public init(first: Int, whole: Int, right: Int, asked: Int) { self.first = first; self.whole = whole; self.right = right; self.asked = asked }
+
     /// Each request with the first steps that are right.
     static let cases: [(say: String, steps: [Step])] = [
         ("open my drafts", [.click(4)]), ("write a new email", [.click(1), .key(["cmd", "n"])]), ("show the message from the bakery", [.click(12)]), ("go to the archive", [.click(6)]),
