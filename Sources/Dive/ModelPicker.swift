@@ -42,7 +42,8 @@ extension ModelChoice {
     @Published var checking = false
     /// The last speed test of each AI, by name, and whether one is running.
     @Published var speeds: [String: SpeedTest] = [:]
-    @Published var timing = false, speedNote = ""
+    @Published var timing = false
+    @Published var speedNote = ""
     /// "Copied" shows on the setup prompt button for a moment.
     @Published var copied = false
     let live: Bool
@@ -261,7 +262,7 @@ struct ModelPicker<M: DiveModel>: View {
     private var speed: some View {
         SettingsSection("Speed", footer: "Sends 5 short requests about a made-up screen. They count toward your plan or daily limit.") {
             SettingRow("Speed test", symbol: "stopwatch.fill", tint: .orange, detail: form.speedNote.isEmpty ? "How fast and how right the AI in use is, from this Mac." : form.speedNote) {
-                Button(form.timing ? "Testing" : "Test Speed") { time() }.controlSize(.small).disabled(form.timing || draft != engine.ai)
+                Button(form.timing ? "Testing" : "Test Speed") { timeAI() }.controlSize(.small).disabled(form.timing || draft != engine.ai)
             }
             ForEach(form.speeds.sorted { $0.value.first < $1.value.first }, id: \.key) { name, s in
                 RowDivider()
@@ -276,7 +277,7 @@ struct ModelPicker<M: DiveModel>: View {
         }
     }
 
-    private func time() {
+    private func timeAI() {
         let ai = engine.ai
         let title = ai.isGemini ? "Gemini" : ai.isClaudeKey ? "Claude API key" : ai.kind == .claude ? "Claude plan" : ai.kind == .chatgpt ? "ChatGPT plan" : ai.kind == .local ? "Local" : "API"
         let name = ai.model.isEmpty ? title : "\(title), \(ai.model)"
