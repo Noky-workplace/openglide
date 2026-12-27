@@ -343,6 +343,11 @@ public enum Prompt {
         return "App: \(clean(app))\nTargets:\n\(list.isEmpty ? "(none)" : list)\(before)\(side)\(past)\(seen)\(places)\(image)\nPictures: \(pictures ? "on" : "off")\(pointing.isEmpty ? "" : "\n" + pointing)\(openMic ? mic : "")\nRequest: \(clean(request, 1200))"
     }
 
+    /// Whether a turn begins with the screen of one that was read ahead of time, so nothing of it has to be read again.
+    public static func sameScreen(_ ahead: String, _ turn: String) -> Bool {
+        turn.hasPrefix(ahead.range(of: "\nPictures: ", options: .backwards).map { ahead[..<$0.lowerBound] } ?? ahead[...])
+    }
+
     static let mic = "\nThe request came from an always-on microphone. Anything that can be read as an instruction, a question, a wish, or an opinion about what is on this Mac is for you, even when it is short, casual or partly misheard: do it. If you cannot tell what to do, say one short question. When you are not sure the words are for this Mac, do only what can be undone: never send, post, pay or delete. Output only done when it is plainly talk between people, thinking aloud, or a video."
 
     /// All notes and the newest steps, so a long request stays quick to read.

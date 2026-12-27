@@ -9,6 +9,8 @@ public final class ServerSession: Brain, @unchecked Sendable {
     private var work: [UUID: Task<Void, Never>] = [:]
     /// Found on the first request to a local server.
     private var ollama: Ollama?
+    /// The turn being read in ahead of time.
+    private var primed: UUID?
 
     /// What a local server is, and how its model can think.
     enum Ollama: Equatable {
@@ -60,6 +62,23 @@ public final class ServerSession: Brain, @unchecked Sendable {
             }
         }
     }
+
+    /// Ollama keeps what it has read, so the list of controls on screen is read while the owner still talks. That is most of the wait on a Mac.
+    /// Only for Ollama: another server may think first, and would answer the real request later.
+    public func prime(_ turn: String) {
+        guard local else { return }
+        unprime()
+        let id = UUID()
+        lock.withLock {
+            primed = id
+            work[id] = Task { [weak self] in
+                if let self, await self.kind() != .not, !Task.isCancelled { try? await self.ask(turn, nil, warm: true) { _ in } }
+                self?.forget(id)
+            }
+        }
+    }
+
+    public func unprime() { lock.withLock { () -> Task<Void, Never>? in defer { primed = nil }; return primed.flatMap { work.removeValue(forKey: $0) } }?.cancel() }
 
     public func wake() { if !local { door.open(server, net) } }
 

@@ -40,10 +40,15 @@ extension ModelChoice {
     /// The last key test, and whether one is running.
     @Published var check: KeyCheck?
     @Published var checking = false
+    /// The last speed test of each AI, by name, and whether one is running.
+    @Published var speeds: [String: SpeedTest] = [:]
+    @Published var timing = false, speedNote = ""
     /// "Copied" shows on the setup prompt button for a moment.
     @Published var copied = false
     let live: Bool
-    init(draft: ModelChoice, connections: Connections? = nil) { self.draft = draft; conn = connections; live = connections == nil }
+    init(draft: ModelChoice, connections: Connections? = nil) { self.draft = draft; conn = connections; live = connections == nil
+        if live { speeds = UserDefaults.standard.data(forKey: "speeds").flatMap { try? JSONDecoder().decode([String: SpeedTest].self, from: $0) } ?? [:] }
+    }
 }
 
 struct ModelPicker<M: DiveModel>: View {
@@ -217,6 +222,7 @@ struct ModelPicker<M: DiveModel>: View {
                     }
                 }
             }
+            speed
             HStack(spacing: Space.m) {
                 if !message.isEmpty {
                     Text(message).font(.rowDetail).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
@@ -248,6 +254,39 @@ struct ModelPicker<M: DiveModel>: View {
                 before = now
                 try? await Task.sleep(nanoseconds: 3_000_000_000)
             }
+        }
+    }
+
+    /// Times the AI in use, and keeps the results of the others to compare.
+    private var speed: some View {
+        SettingsSection("Speed", footer: "Sends 5 short requests about a made-up screen. They count toward your plan or daily limit.") {
+            SettingRow("Speed test", symbol: "stopwatch.fill", tint: .orange, detail: form.speedNote.isEmpty ? "How fast and how right the AI in use is, from this Mac." : form.speedNote) {
+                Button(form.timing ? "Testing" : "Test Speed") { time() }.controlSize(.small).disabled(form.timing || draft != engine.ai)
+            }
+            ForEach(form.speeds.sorted { $0.value.first < $1.value.first }, id: \.key) { name, s in
+                RowDivider()
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(name).font(.rowTitle)
+                    Text(s.line).font(.rowDetail).foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, Space.m).padding(.vertical, 9)
+                .accessibilityElement(children: .combine)
+            }
+        }
+    }
+
+    private func time() {
+        let ai = engine.ai
+        let title = ai.isGemini ? "Gemini" : ai.isClaudeKey ? "Claude API key" : ai.kind == .claude ? "Claude plan" : ai.kind == .chatgpt ? "ChatGPT plan" : ai.kind == .local ? "Local" : "API"
+        let name = ai.model.isEmpty ? title : "\(title), \(ai.model)"
+        form.timing = true; form.speedNote = ""
+        Task {
+            do {
+                form.speeds[name] = try await engine.speedTest()
+                if live { UserDefaults.standard.set(try? JSONEncoder().encode(form.speeds), forKey: "speeds") }
+            } catch { form.speedNote = error.localizedDescription }
+            form.timing = false
         }
     }
 

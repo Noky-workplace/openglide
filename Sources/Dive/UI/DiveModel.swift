@@ -29,6 +29,8 @@ import SwiftUI
     func setLanguage(_ language: SpeechLanguage)
     var ai: ModelChoice { get }
     func use(_ choice: ModelChoice) throws
+    /// Times the AI in use on a made-up screen.
+    func speedTest() async throws -> SpeedTest
     /// Why the chosen model did not work, such as a model the ChatGPT plan does not offer.
     var aiProblem: String? { get }
     /// First run, and no AI is set up on this Mac yet.
@@ -36,7 +38,7 @@ import SwiftUI
     /// What a double tap of right Option does, shown under Hands-free. A voice provider can change it
     /// (for example to start a voice conversation) by giving Engine its own `doubleTapHint`.
     var doubleTapHint: String { get }
-    /// Instant mode: each finished part starts while the owner says the rest. Off at first.
+    /// Instant mode: each finished part starts while the owner says the rest. On at first.
     var instant: Bool { get set }
     /// Separate tasks joined by "also" run at the same time. On at first.
     var simultaneous: Bool { get set }
@@ -98,6 +100,7 @@ extension Engine: DiveModel {
     func calibrate() {}
     func setPictures(_ on: Bool) { pictures = on }
     func setUpSpeech() {}
+    func speedTest() async throws -> SpeedTest { SpeedTest(first: 480, whole: 690, right: 4, asked: 4) }
     func use(_ choice: ModelChoice) throws { ai = choice; aiProblem = nil; needsAI = false }
 }
 

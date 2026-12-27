@@ -14,10 +14,10 @@ public struct ModelChoice: Codable, Equatable, Sendable {
     }
 
     /// Next turns a request may start early and throw away. A local model answers one at a time, so there it would only be in the way.
-    /// Gemini's free plan counts requests per minute and per day, so none is thrown away there.
-    public var earlyTurns: Int { if isGemini { return 0 }; return switch kind { case .claude, .chatgpt: 2; case .api: 1; case .local: 0 } }
+    /// Gemini's free plan counts requests per minute and per day, so there it depends on what is left, see `Allowance`.
+    public var earlyTurns: Int { if isGemini { return Allowance.gemini.spare() ? 1 : 0 }; return switch kind { case .claude, .chatgpt: 2; case .api: 1; case .local: 0 } }
     /// Plans started while the owner is still talking. Each one costs usage, or slows a local model down.
-    public var earlyPlans: Int { if isGemini { return 0 }; return switch kind { case .claude, .chatgpt: 3; case .api: 1; case .local: 0 } }
+    public var earlyPlans: Int { if isGemini { return Allowance.gemini.spare() ? 2 : 0 }; return switch kind { case .claude, .chatgpt: 3; case .api: 1; case .local: 0 } }
 
     public static let presets: [(name: String, kind: Kind, address: String, model: String)] = [
         ("Ollama", .local, "http://localhost:11434/v1", ""), ("LM Studio", .local, "http://localhost:1234/v1", ""),

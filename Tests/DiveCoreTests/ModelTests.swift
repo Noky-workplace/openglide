@@ -156,6 +156,20 @@ private func ndjson(_ rows: [[String: Any]]) -> String {
     #expect(options?["num_predict"] as? Int == 1); #expect(options?["num_ctx"] as? Int == ServerSession.context)
 }
 
+@Test func theScreenIsReadAheadOnlyWithOllama() async throws {
+    let done = ndjson([["message": ["content": "d"], "done": true, "done_reason": "length"]])
+    let s = FakeServer.local("ahead.test", ["/api/version": (200, #"{"version":"0.40.25"}"#), "/api/show": (200, "{}"), "/api/chat": (200, done)])
+    s.prime("the screen")
+    for _ in 0..<100 where FakeServer.body("ahead.test/api/chat") == nil { try await Task.sleep(for: .milliseconds(20)) }
+    let body = FakeServer.body("ahead.test/api/chat")
+    #expect((body?["options"] as? [String: Any])?["num_predict"] as? Int == 1)
+    #expect((body?["messages"] as? [[String: Any]])?.last?["content"] as? String == "the screen")
+    let other = FakeServer.local("aheadnot.test", ["/api/version": (404, ""), "/v1/chat/completions": (200, "data: [DONE]\n\n")])
+    other.prime("the screen")
+    try await Task.sleep(for: .milliseconds(300))
+    #expect(FakeServer.request("aheadnot.test/v1/chat/completions") == nil)
+}
+
 @Test func otherLocalServersKeepTheOpenAIFormatAndDropReasoning() async {
     func reasoning(_ text: String) -> String {
         let row: [String: Any] = ["choices": [["delta": ["reasoning_content": text], "finish_reason": NSNull()] as [String: Any]]]
@@ -449,8 +463,6 @@ private func all(_ s: AsyncThrowingStream<String, Error>) async throws -> [Strin
 @Test func geminiIsAFreeChoice() throws {
     let free = ModelChoice.gemini()
     #expect(free.isGemini && !free.isClaudeKey && !ModelChoice.claudeKey().isGemini)
-    // Free requests are counted, so no plan is started and thrown away.
-    #expect(free.earlyPlans == 0 && free.earlyTurns == 0)
     #expect(GeminiSession.thinking(GeminiSession.quickModel) == "minimal" && GeminiSession.thinking("gemini-x") == nil)
     let brains = try free.brains(folder: FileManager.default.temporaryDirectory, apps: [], key: "k")
     #expect(brains.fast is GeminiSession && brains.strong is GeminiSession)

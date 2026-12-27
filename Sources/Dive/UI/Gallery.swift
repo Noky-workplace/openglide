@@ -37,7 +37,7 @@ import SwiftUI
             ("window-ai-key-test-ok", ai(router, found, height: 900) { $0.key = "sk-or-v1-0000000000000000000000"; $0.check = KeyCheck(ok: true, line: "The key works and the model is there.") }),
             ("window-ai-key-test-failed", ai(router, found, height: 900) { $0.key = "sk-or-v1-0000000000000000000000"; $0.check = KeyCheck(ok: false, line: "The server did not accept this key.") }),
             ("window-ai-key-testing", ai(ModelChoice(.api, address: "https://api.openai.com/v1", model: "gpt-6-luna"), found, height: 900) { $0.key = "sk-proj-000000000000000000000"; $0.checking = true }),
-            ("window-ai-gemini-free", ai(.gemini(), found, height: 1000) { $0.key = "AQ.0000000000000000000000"; $0.check = KeyCheck(ok: true, line: "The key works and the model is there.") }),
+            ("window-ai-gemini-free", ai(.gemini(), found, height: 1000) { $0.key = "AQ.0000000000000000000000"; $0.speeds = ["Gemini, gemini-3.5-flash-lite": SpeedTest(first: 610, whole: 840, right: 4, asked: 4), "Local, qwen3:8b": SpeedTest(first: 1450, whole: 2300, right: 3, asked: 4)]; $0.check = KeyCheck(ok: true, line: "The key works and the model is there.") }),
             ("window-home-no-ai", window(model { $0.needsAI = true }, .home, fresh, height: 720)),
             ("window-home-ready", window(model(), .home)),
             ("window-home-first-run", window(model { $0.speechInstalled = false; $0.speechReady = false }, .home, fresh, height: 720)),

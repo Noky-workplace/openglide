@@ -76,6 +76,7 @@ public final class GeminiSession: Brain, @unchecked Sendable {
         r.setValue(key, forHTTPHeaderField: "x-goog-api-key")
         r.httpBody = try JSONSerialization.data(withJSONObject: Self.body(model: model, system: system, turn: turn, picture: picture))
         door.used()
+        Allowance.gemini.sent()
         let (bytes, answer) = try await net.bytes(for: r)
         defer { door.used() }
         // Google's own words are not shown: they can repeat part of a key.
@@ -84,7 +85,7 @@ public final class GeminiSession: Brain, @unchecked Sendable {
         case 400: throw BrainError("Gemini did not take the request. Check the key and the model name.")
         case 401, 403: throw BrainError("Gemini did not accept the key.")
         case 404: throw BrainError("Gemini does not have the model \(model).")
-        case 429: throw Spent()
+        case 429: Allowance.gemini.refused(); throw Spent()
         case 500, 503: throw BrainError("Gemini is busy. Try again in a moment.")
         case let code: throw BrainError("Gemini answered with error \(code).")
         }
@@ -165,4 +166,18 @@ public final class GeminiSession: Brain, @unchecked Sendable {
             return KeyCheck(ok: false, line: KeyHelp.scrub(ServerSession.plain(error).localizedDescription, key: key))
         }
     }
+}
+
+/// Whether there is room in a free plan to start a plan early and maybe throw it away.
+/// Google allows about 15 requests a minute, and half of that stays free for real requests.
+public final class Allowance: @unchecked Sendable {
+    static let gemini = Allowance()
+    static let perMinute = 7, pause: TimeInterval = 3600
+    private let lock = NSLock()
+    private var times: [TimeInterval] = [], until: TimeInterval = 0
+
+    func sent(at now: TimeInterval = ProcessInfo.processInfo.systemUptime) { lock.withLock { times = times.filter { now - $0 < 60 } + [now] } }
+    /// Google said the limit is reached. It may be the daily one, so nothing starts early for an hour.
+    func refused(at now: TimeInterval = ProcessInfo.processInfo.systemUptime) { lock.withLock { until = now + Self.pause } }
+    func spare(at now: TimeInterval = ProcessInfo.processInfo.systemUptime) -> Bool { lock.withLock { now >= until && times.filter { now - $0 < 60 }.count < Self.perMinute } }
 }

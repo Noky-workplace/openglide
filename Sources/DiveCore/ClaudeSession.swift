@@ -9,10 +9,16 @@ public protocol Brain: AnyObject {
     func forget()
     /// The owner starts to talk: get a sleeping connection ready. Free, and safe to call often.
     func wake()
+    /// Reads a turn in ahead of time and answers nothing, so the real one with the same beginning starts sooner. Only where that is free.
+    func prime(_ turn: String)
+    /// Ends a `prime` that is no longer of use.
+    func unprime()
 }
 public extension Brain {
     func forget() {}
     func wake() {}
+    func prime(_ turn: String) {}
+    func unprime() {}
     func lines(for turn: String) -> AsyncThrowingStream<String, Error> { lines(for: turn, picture: nil) }
 }
 

@@ -157,8 +157,8 @@ private final class NoBrain: Brain {
     private let ring = EyeRing()
     /// Hands-free reacts only to words that start with its name. "Stop" always works.
     @Published var nameOnly = !testing && UserDefaults.standard.bool(forKey: "nameOnly") { didSet { if !testing { UserDefaults.standard.set(nameOnly, forKey: "nameOnly") }; begin() } }
-    /// Each finished command starts while the owner says the rest. Off at first: see README.
-    @Published var instant = !testing && UserDefaults.standard.bool(forKey: "instant") { didSet { if !testing { UserDefaults.standard.set(instant, forKey: "instant") } } }
+    /// Each finished command starts while the owner says the rest. On at first: see README.
+    @Published var instant = !testing && (UserDefaults.standard.object(forKey: "instant") as? Bool ?? true) { didSet { if !testing { UserDefaults.standard.set(instant, forKey: "instant") } } }
     /// Separate tasks joined by "also", "at the same time" or "meanwhile" run as parallel requests. On at first.
     @Published var simultaneous = testing || (UserDefaults.standard.object(forKey: "simultaneous") as? Bool ?? true) { didSet { if !testing { UserDefaults.standard.set(simultaneous, forKey: "simultaneous") } } }
     /// The spoken request instant mode started parts of, while the owner still talks.
@@ -181,6 +181,9 @@ private final class NoBrain: Brain {
     private var lastApp: NSRunningApplication?
     private var awake: Set<pid_t> = []
     private var early: Task<Shot?, Never>?
+    /// What a local AI is reading ahead of time.
+    private var primed: String?
+    private func unprime() { if primed != nil { primed = nil; fast.unprime() } }
     private var answer: CheckedContinuation<Bool, Never>?
     private var hide: Task<Void, Never>?
     private(set) var released = ContinuousClock.now
@@ -254,6 +257,7 @@ private final class NoBrain: Brain {
             self.begin()
             guard let front = Front.current() else { return }
             self.early = Task { [screen = self.screen] in await screen.scan(front) }
+            self.prime()
         }
         mic.onPartial = { [weak self] text, paused in self?.partial(text, paused: paused) }
         mic.onWords = { [weak self] text, quiet in self?.heard(text, quiet: quiet) }
@@ -304,7 +308,7 @@ private final class NoBrain: Brain {
             if !running { stepAside() }
             begin()
             // Head start: read the screen while the owner is still talking.
-            if let front = Front.current() { early = Task { [screen] in await screen.scan(front) } }
+            if let front = Front.current() { early = Task { [screen] in await screen.scan(front) }; prime() }
         }
         show(question == nil ? "Listening" : status)
         listening = true
@@ -336,6 +340,17 @@ private final class NoBrain: Brain {
         clauses = Clauses.Tracker(); lastWords = ""
     }
 
+    /// A local AI reads the screen while the owner still talks, so only their words are left to read at the end.
+    private func prime() {
+        guard ai.kind == .local, !running, waiting.isEmpty, let scan = early else { return }
+        Task { [weak self, id = ahead.id] in
+            guard let shot = await scan.value, let self, self.ahead.id == id, self.ahead.did.isEmpty, !self.running, shot.hasPage || self.awake.contains(shot.pid) else { return }
+            let turn = Prompt.turn(app: shot.app, targets: shot.targets, request: "", history: [], openMic: self.handsFree, talk: self.recent, pictures: self.pictures)
+            self.primed = turn
+            self.fast.prime(turn)
+        }
+    }
+
     /// The owner may be changing the running work, so it waits for the rest of the words. Other talk in the room holds it for a few seconds at most.
     private func holdStill(_ text: String) {
         guard text != heldFor else { return }
@@ -363,7 +378,7 @@ private final class NoBrain: Brain {
             guard let (url, exact) = apps.find(lead.name), exact, url.pathExtension == "app", let bundle = Bundle(url: url)?.bundleIdentifier,
                   lead.closed || paused || (!apps.grows(lead.name) && lead.name.count > 3), fence.isEmpty || fence.contains(bundle),
                   Safety.checkOpen(app: url.deletingPathExtension().lastPathComponent, bundle: bundle, alias: lead.name, request: text) == .allow else { break }
-            if ahead.did.isEmpty { stepAside() }
+            if ahead.did.isEmpty { stepAside(); unprime() }
             if testing { acts.append((.now, "opening \(lead.name)")) }
             ahead.did.append("opened \(lead.name)"); ahead.names.append(lead.name.searchKey)
             if ahead.at == nil { ahead.at = .now }
@@ -737,6 +752,14 @@ private final class NoBrain: Brain {
         fast.warm()
         if spare !== fast { spare.warm() }
         if !testing { ModelChoice.saved = choice }
+    }
+
+    /// Times the AI in use, in sessions of its own. Nothing on screen is read or touched.
+    func speedTest() async throws -> SpeedTest {
+        guard !running else { throw DiveError("Wait until the running request is done.") }
+        let own = try ai.brains(folder: Self.folder, apps: apps.names, key: ai.kind == .api ? KeyStore.read(ai.keyName) : nil)
+        defer { own.fast.stop(); own.spare.stop(); own.strong.stop() }
+        return try await SpeedTest.run(own.fast)
     }
 
     /// The AI sessions start again, such as after private mode changed what Claude Code may send. A running request stops.
@@ -1303,6 +1326,9 @@ private final class NoBrain: Brain {
             let turn = ask(for: shot, picture: picture)
             pointing = ""
             if let windows { job.places = windows }
+            // A local AI answers one at a time, so another screen it is still reading would only be in the way.
+            if let p = primed, !Prompt.sameScreen(p, turn) { unprime() }
+            primed = nil
             let sent = ContinuousClock.now
             var begun: AsyncThrowingStream<String, Error>?
             budget.round()
