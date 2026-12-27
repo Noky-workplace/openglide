@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// The OsmoDive mark from Support/Dive.icns: five rounded sound bars, the middle one tallest and raised, and a dot under it.
+/// The OpenGlide mark from Support/Dive.icns: five rounded sound bars, the middle one tallest and raised, and a dot under it.
 /// Numbers are the icon's own, in its 1024-point square, so every size draws the same shape.
 enum Mark {
     /// The dark tile in the icon.
@@ -26,7 +26,7 @@ enum Mark {
     static func dotRect(_ f: (CGRect) -> CGRect) -> CGRect { f(CGRect(x: dot.x - dot.r, y: dot.y - dot.r, width: dot.r * 2, height: dot.r * 2)) }
 
     /// The menu bar picture: a template image, so macOS colours it for a light or dark bar.
-    /// Idle shows dim bars and a dot, like the app icon. Bars light up while OsmoDive hears you, the dot opens to a ring
+    /// Idle shows dim bars and a dot, like the app icon. Bars light up while OpenGlide hears you, the dot opens to a ring
     /// in hands-free, and three dots show while it works.
     static func menuBar(bars lit: Bool, dot: Dot, label: String) -> NSImage {
         let size = NSSize(width: 18, height: 18)
@@ -79,7 +79,7 @@ struct MarkGlyph: View {
     }
 }
 
-/// The OsmoDive app icon, drawn as shapes so it is sharp at any size: grey bars and a white dot on a black tile.
+/// The OpenGlide app icon, drawn as shapes so it is sharp at any size: grey bars and a white dot on a black tile.
 struct AppMark: View {
     var size: CGFloat = 52
     var body: some View {

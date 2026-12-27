@@ -1,0 +1,16 @@
+#!/bin/zsh
+# Builds .build/OpenGlide.dmg, the Mac download: the app for Apple silicon and Intel, and a link to Applications.
+# Without DIVE_SIGN_IDENTITY it has no certificate, so macOS asks people to click Open Anyway the first time.
+set -e
+cd "${0:A:h}/.."
+OPENGLIDE_UNIVERSAL=1 Support/build-app
+archs="$(lipo -archs .build/OpenGlide.app/Contents/MacOS/Dive)"
+[[ "$archs" == *arm64* && "$archs" == *x86_64* ]] || { echo "Expected both processors, found: $archs"; exit 1; }
+folder="$(mktemp -d)"; trap 'rm -rf "$folder"' EXIT
+ditto .build/OpenGlide.app "$folder/OpenGlide.app"
+ln -s /Applications "$folder/Applications"
+rm -f .build/OpenGlide.dmg
+hdiutil create -quiet -volname OpenGlide -srcfolder "$folder" -format UDZO .build/OpenGlide.dmg
+hdiutil verify -quiet .build/OpenGlide.dmg
+(cd .build && shasum -a 256 OpenGlide.dmg > OpenGlide.dmg.sha256)
+echo "Built .build/OpenGlide.dmg for $archs"

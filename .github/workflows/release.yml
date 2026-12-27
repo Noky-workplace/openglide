@@ -1,0 +1,31 @@
+name: Release
+
+# Run by hand from the Actions page. It publishes the version in the VERSION file as a GitHub Release with the Mac download.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    uses: ./.github/workflows/ci.yml
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: OpenGlide-mac
+          path: mac
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="$(tr -d '[:space:]' < VERSION)"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "VERSION must be x.y.z, found '$version'"; exit 1; }
+          gh release create "v$version" mac/OpenGlide.dmg mac/OpenGlide.dmg.sha256 --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "OpenGlide v$version" --generate-notes

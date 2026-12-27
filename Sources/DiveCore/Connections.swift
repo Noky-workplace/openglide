@@ -5,7 +5,7 @@ public struct Connections: Equatable, Sendable {
     public enum State: Equatable, Sendable { case ready, signedOut, missing }
     public var claude: State
     public var chatgpt: State
-    /// A model server on this Mac that answers, with the address and its first model.
+    /// A model server on this Mac that answers, with the address and the model that fits best.
     public var local: Found?
     public struct Found: Equatable, Sendable { public var address: String, model: String }
 
@@ -35,7 +35,7 @@ public struct Connections: Equatable, Sendable {
         async let g = Task.detached { codexState(codex) }.value
         var local: Found?
         for address in servers {
-            guard let url = URL(string: address), let first = try? await ServerSession.models(url, key: nil, timeout: 1).first else { continue }
+            guard let url = URL(string: address), let names = try? await ServerSession.models(url, key: nil, timeout: 1), let first = LocalSetup.pick(from: names) else { continue }
             local = Found(address: address, model: first); break
         }
         return await Connections(claude: c, chatgpt: g, local: local)
@@ -75,17 +75,17 @@ public struct Connections: Equatable, Sendable {
         case .claude:
             return """
             #!/bin/zsh
-            echo "OsmoDive: setting up Claude Code"
+            echo "OpenGlide: setting up Claude Code"
             export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
             command -v claude >/dev/null || curl -fsSL https://claude.ai/install.sh | bash
             export PATH="$HOME/.local/bin:$PATH"
             claude auth login
-            echo; echo "Done. Go back to OsmoDive. You can close this window."
+            echo; echo "Done. Go back to OpenGlide. You can close this window."
             """
         case .chatgpt:
             return """
             #!/bin/zsh
-            echo "OsmoDive: setting up Codex for your ChatGPT plan"
+            echo "OpenGlide: setting up Codex for your ChatGPT plan"
             export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
             if ! command -v codex >/dev/null; then
               if command -v brew >/dev/null; then brew install codex
@@ -93,9 +93,10 @@ public struct Connections: Equatable, Sendable {
               else echo "Install Homebrew from https://brew.sh first, then press Set up again."; exit 1; fi
             fi
             codex login
-            echo; echo "Done. Go back to OsmoDive. You can close this window."
+            echo; echo "Done. Go back to OpenGlide. You can close this window."
             """
-        case .local, .api: return nil
+        case .local: return LocalSetup.script(memory: ProcessInfo.processInfo.physicalMemory)
+        case .api: return nil
         }
     }
 }

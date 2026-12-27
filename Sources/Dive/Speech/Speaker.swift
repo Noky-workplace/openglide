@@ -2,7 +2,7 @@ import AVFoundation
 import DiveCore
 import Foundation
 
-/// OsmoDive's spoken replies: a macOS voice, or a cloud or local server voice played as it streams.
+/// OpenGlide's spoken replies: a macOS voice, or a cloud or local server voice played as it streams.
 /// Answers wait for each other. Anything else that is being spoken is replaced by the new line. Any cloud failure, or no sound within four seconds, says the line with the Mac voice
 /// and keeps the reason in `problem` for the settings, so a reply is never lost in silence.
 /// Never logs the text or a key.

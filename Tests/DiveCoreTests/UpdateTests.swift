@@ -20,11 +20,11 @@ import Testing
 }
 
 private let sample = """
-{"tag_name": "v0.7.0", "html_url": "https://github.com/shreyvaughn/osmodive/releases/tag/v0.7.0", "assets": [
- {"name": "OsmoDive-win-x64.zip", "size": 1000, "browser_download_url": "https://github.com/shreyvaughn/osmodive/releases/download/v0.7.0/OsmoDive-win-x64.zip", "digest": "sha256:00"},
- {"name": "OsmoDive-win-arm64.zip", "size": 0, "browser_download_url": "https://github.com/shreyvaughn/osmodive/releases/download/v0.7.0/OsmoDive-win-arm64.zip"},
- {"name": "OsmoDive-win-arm64.zip.bak", "size": 5, "browser_download_url": "https://github.com/shreyvaughn/osmodive/releases/download/v0.7.0/OsmoDive-win-arm64.zip.bak"},
- {"name": "OsmoDive-mac.zip", "size": 5, "browser_download_url": "https://evil.example/OsmoDive-mac.zip"}
+{"tag_name": "v0.7.0", "html_url": "https://github.com/Noky-workplace/openglide/releases/tag/v0.7.0", "assets": [
+ {"name": "OpenGlide-mac.zip", "size": 1000, "browser_download_url": "https://github.com/Noky-workplace/openglide/releases/download/v0.7.0/OpenGlide-mac.zip", "digest": "sha256:00"},
+ {"name": "OpenGlide-old.zip", "size": 0, "browser_download_url": "https://github.com/Noky-workplace/openglide/releases/download/v0.7.0/OpenGlide-old.zip"},
+ {"name": "OpenGlide-old.zip.bak", "size": 5, "browser_download_url": "https://github.com/Noky-workplace/openglide/releases/download/v0.7.0/OpenGlide-old.zip.bak"},
+ {"name": "OpenGlide-other.zip", "size": 5, "browser_download_url": "https://evil.example/OpenGlide-other.zip"}
 ]}
 """
 
@@ -39,18 +39,15 @@ private let sample = """
 
 @Test func picksOnlyTheExpectedAsset() throws {
     let r = try JSONDecoder().decode(Release.self, from: Data(sample.utf8))
-    #expect(Updates.windowsAsset(arch: "X64") == "OsmoDive-win-x64.zip")
-    #expect(Updates.windowsAsset(arch: "Arm64") == "OsmoDive-win-arm64.zip")
-    #expect(Updates.windowsAsset(arch: "x86") == nil)
-    #expect(r.asset(named: "OsmoDive-win-x64.zip")?.size == 1000)
-    #expect(r.asset(named: "OsmoDive-win-x64.zip")?.digest == "sha256:00")
+    #expect(r.asset(named: "OpenGlide-mac.zip")?.size == 1000)
+    #expect(r.asset(named: "OpenGlide-mac.zip")?.digest == "sha256:00")
     // Empty, near-miss names and other hosts are refused.
-    #expect(r.asset(named: "OsmoDive-win-arm64.zip") == nil)
-    #expect(r.asset(named: "OsmoDive-mac.zip") == nil)
+    #expect(r.asset(named: "OpenGlide-old.zip") == nil)
+    #expect(r.asset(named: "OpenGlide-other.zip") == nil)
 }
 
 @Test func quotesPathsForTheShell() {
-    #expect(Updates.quoted("/Users/a b/osmodive") == "'/Users/a b/osmodive'")
+    #expect(Updates.quoted("/Users/a b/openglide") == "'/Users/a b/openglide'")
     #expect(Updates.quoted("/tmp/it's") == "'/tmp/it'\\''s'")
 }
 
@@ -70,7 +67,7 @@ private let sample = """
 }
 
 @Test func updatesAPlainCloneOnly() throws {
-    let root = FileManager.default.temporaryDirectory.appendingPathComponent("osmodive-update-\(UUID().uuidString)").path
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent("openglide-update-\(UUID().uuidString)").path
     let origin = root + "/origin.git", clone = root + "/my clone", other = root + "/other"
     defer { try? FileManager.default.removeItem(atPath: root) }
     try FileManager.default.createDirectory(atPath: root, withIntermediateDirectories: true)
@@ -103,16 +100,16 @@ private let sample = """
     try "0.7.0\n".write(toFile: other + "/VERSION", atomically: true, encoding: .utf8)
     #expect(run("/usr/bin/git", ["-C", other, "commit", "-q", "-am", "two"]) != nil)
     #expect(run("/usr/bin/git", ["-C", other, "push", "-q", "origin", "main"]) != nil)
-    let script = root + "/Update OsmoDive.command"
+    let script = root + "/Update OpenGlide.command"
     try Updates.terminalScript(clone: clone, page: Updates.releases).write(toFile: script, atomically: true, encoding: .utf8)
     let out = run("/bin/zsh", [script]) ?? ""
     #expect(out.contains("installed 0.7.0"), "\(out)")
-    #expect(out.contains("OsmoDive is up to date"))
+    #expect(out.contains("OpenGlide is up to date"))
     #expect(Updates.terminalScript(clone: "/a/it's", page: Updates.releases).contains("cd '/a/it'\\''s' ||"))
 }
 
 @Test func permissionRowsAreClearedOnlyWhenTheSignatureChanged() {
-    func stale(_ path: String = "/Applications/OsmoDive.app", changed: Bool = true, trusted: Bool = false, pictures: Bool = true, sees: Bool = false) -> [String] {
+    func stale(_ path: String = "/Applications/OpenGlide.app", changed: Bool = true, trusted: Bool = false, pictures: Bool = true, sees: Bool = false) -> [String] {
         Updates.stalePermissions(path: path, signerChanged: changed, trusted: trusted, pictures: pictures, sees: sees)
     }
     // An update with the same certificate touches nothing, whatever macOS answers at the start.
@@ -123,5 +120,5 @@ private let sample = """
     #expect(stale(trusted: true) == ["ScreenCapture"])
     #expect(stale(pictures: false) == ["Accessibility"])
     // A test copy never touches the installed app's permissions.
-    #expect(stale("/Users/me/osmodive/.build/OsmoDive.app").isEmpty)
+    #expect(stale("/Users/me/openglide/.build/OpenGlide.app").isEmpty)
 }

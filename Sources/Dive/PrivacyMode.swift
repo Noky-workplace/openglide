@@ -5,6 +5,7 @@ import SwiftUI
 @MainActor final class PrivacyMode: ObservableObject {
     static let shared = PrivacyMode()
 
+    weak var engine: Engine?
     @Published private(set) var isOn = Privacy.current
 
     func set(_ on: Bool) {
@@ -12,21 +13,19 @@ import SwiftUI
         UserDefaults.standard.set(on, forKey: Privacy.key)
         isOn = Privacy.current
         guard isOn != was else { return }
-        Usage.refresh()
         Updater.shared.refresh()
         // Claude Code reads its quiet setting when it starts, so the warm sessions start again with the new one.
-        Usage.engine?.restartAI()
+        engine?.restartAI()
     }
 }
 
-/// The master switch above the usage data switch.
+/// The private mode switch.
 struct PrivacyToggle: View {
     @ObservedObject private var privacy = PrivacyMode.shared
     var body: some View {
         ToggleRow(title: Privacy.title, symbol: "lock.shield.fill", tint: .dive,
-                  detail: Privacy.forced() ? "On: OSMODIVE_PRIVATE is set." : Privacy.note,
+                  detail: Privacy.forced() ? "On: OPENGLIDE_PRIVATE is set." : Privacy.note,
                   isOn: Binding(get: { privacy.isOn }, set: { privacy.set($0) }))
             .disabled(Privacy.forced())
-        RowDivider()
     }
 }

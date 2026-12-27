@@ -97,7 +97,7 @@ import DiveCore
         }
     }
 
-    /// OsmoDive is about to press this shortcut itself for a request. The app in front gets it, and no talk starts.
+    /// OpenGlide is about to press this shortcut itself for a request. The app in front gets it, and no talk starts.
     private func makeWay(_ code: UInt16, _ flags: UInt) {
         guard case .key(let mine, let m, _) = shortcut, mine == code, TalkShortcut.Modifiers(flags: flags) == m, !recording else { return }
         press.ourOwnPress(at: ProcessInfo.processInfo.systemUptime)
@@ -114,7 +114,7 @@ import DiveCore
     /// Registers the current shortcut. If another app has it, right Option works until the owner picks a new one.
     private func arm() {
         guard live, case .key(let code, let m, _) = shortcut, let why = hot.set(code, m, shortcut) else { return }
-        problem = "\(why) OsmoDive uses \(TalkShortcut.standard.name) for now."
+        problem = "\(why) OpenGlide uses \(TalkShortcut.standard.name) for now."
         shortcut = .standard
     }
 

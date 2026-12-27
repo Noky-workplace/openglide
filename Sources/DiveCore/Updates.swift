@@ -70,20 +70,11 @@ public struct Release: Decodable, Sendable {
 }
 
 public enum Updates {
-    public static let repository = "shreyvaughn/osmodive"
+    public static let repository = "Noky-workplace/openglide"
     public static let latest = URL(string: "https://api.github.com/repos/\(repository)/releases/latest")!
     public static let releases = URL(string: "https://github.com/\(repository)/releases")!
     public static let downloads = "https://github.com/\(repository)/releases/download/"
     public static let interval: TimeInterval = 24 * 60 * 60
-
-    /// The Windows zip for one processor: "x64" or "arm64". The Mac builds from its clone and needs no asset.
-    public static func windowsAsset(arch: String) -> String? {
-        switch arch.lowercased() {
-        case "x64", "amd64", "x86_64": "OsmoDive-win-x64.zip"
-        case "arm64", "aarch64": "OsmoDive-win-arm64.zip"
-        default: nil
-        }
-    }
 
     /// The release when it is newer than this copy. Nil when it is not, or when either version cannot be read.
     public static func newer(_ release: Release, than current: String) -> Release? {
@@ -99,7 +90,7 @@ public enum Updates {
         defer { session.finishTasksAndInvalidate() }
         var r = URLRequest(url: latest, timeoutInterval: 5)
         r.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
-        r.setValue("OsmoDive-update-check", forHTTPHeaderField: "User-Agent")
+        r.setValue("OpenGlide-update-check", forHTTPHeaderField: "User-Agent")
         guard let (data, answer) = try? await session.data(for: r), (answer as? HTTPURLResponse)?.statusCode == 200 else { return nil }
         return try? JSONDecoder().decode(Release.self, from: data)
     }
@@ -133,9 +124,9 @@ public enum Updates {
         return """
         #!/bin/zsh
         cd \(c) || { open \(p); exit 1; }
-        echo "Updating OsmoDive from $PWD"
+        echo "Updating OpenGlide from $PWD"
         if git pull --ff-only && Support/install; then
-          echo; echo "OsmoDive is up to date. You can close this window."
+          echo; echo "OpenGlide is up to date. You can close this window."
         else
           echo; echo "The update did not finish. The releases page has the steps."; open \(p)
         fi
@@ -148,7 +139,7 @@ public enum Updates {
     /// With the same certificate nothing is ever cleared, also when macOS answers "not allowed" for a moment after an update.
     /// Only the installed app does this, and only once per change, so a switch the owner turned off is not asked about twice.
     public static func stalePermissions(path: String, signerChanged: Bool, trusted: Bool, pictures: Bool, sees: Bool) -> [String] {
-        guard path == "/Applications/OsmoDive.app", signerChanged else { return [] }
+        guard path == "/Applications/OpenGlide.app", signerChanged else { return [] }
         return (trusted ? [] : ["Accessibility"]) + (pictures && !sees ? ["ScreenCapture"] : [])
     }
 

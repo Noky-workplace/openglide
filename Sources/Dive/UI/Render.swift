@@ -2,11 +2,11 @@ import AppKit
 import DiveCore
 import SwiftUI
 
-/// `Dive --render-ui[=name]` draws every screen and state, light and dark, to <per-user temp>/osmodive-ui/<name>/ and quits.
+/// `Dive --render-ui[=name]` draws every screen and state, light and dark, to <per-user temp>/openglide-ui/<name>/ and quits.
 /// It starts no AI session, microphone or speech helper, shows nothing on screen and never touches the mouse.
 @MainActor enum UIRender {
     /// The per-user temporary folder ($TMPDIR), never shared /tmp, so another user cannot plant the base.
-    static let base = FileManager.default.temporaryDirectory.appendingPathComponent("osmodive-ui", isDirectory: true).standardizedFileURL
+    static let base = FileManager.default.temporaryDirectory.appendingPathComponent("openglide-ui", isDirectory: true).standardizedFileURL
 
     /// The folder name after `=`. Letters, digits, dot, dash and underscore only, and never "." or "..".
     static func name(_ arguments: [String] = CommandLine.arguments) -> String? {

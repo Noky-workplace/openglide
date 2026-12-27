@@ -8,7 +8,7 @@ import Foundation
 @MainActor final class Parakeet {
     private static let home = FileManager.default.homeDirectoryForCurrentUser.path
     /// Made by Support/setup-speech, which the app runs from its window.
-    private static let python = home + "/Library/Application Support/Dive/speech/bin/python"
+    private static let python = home + "/Library/Application Support/OpenGlide/speech/bin/python"
     private static func snapshots(_ model: SpeechLanguage.Model) -> String { home + "/.cache/huggingface/hub/\(model.cacheFolder)/snapshots" }
     static let longest = 45.0   // seconds of audio
     /// The model's folder on disk: the pinned revision, else any other one.
@@ -18,7 +18,7 @@ import Foundation
         return (found.first { $0 == model.revision } ?? found.first { !$0.hasPrefix(".") }).map { snapshots(model) + "/" + $0 }
     }
     static func installed(_ model: SpeechLanguage.Model?) -> Bool { FileManager.default.isExecutableFile(atPath: python) && folder(model) != nil }
-    /// Installed for the language OsmoDive listens in.
+    /// Installed for the language OpenGlide listens in.
     static var installed: Bool { installed(SpeechLanguage.current.model) }
     /// The model this helper runs.
     private(set) var model = SpeechLanguage.current.model
@@ -81,7 +81,7 @@ import Foundation
     }
 
     private func read(_ row: [String: Any]) {
-        if row["ready"] != nil { ready = true; Usage.speech("parakeet", loadMs: Date().timeIntervalSince(launched) * 1000); return }
+        if row["ready"] != nil { ready = true; return }
         guard let id = row["id"] as? Int, let waiting, Int(waiting.id) == id else { return }
         self.waiting = nil
         waiting.reply.resume(returning: row["text"] as? String)

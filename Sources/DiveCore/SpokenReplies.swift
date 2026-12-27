@@ -1,6 +1,6 @@
 import Foundation
 
-/// Spoken replies: when OsmoDive says its short answers out loud, in which voice, and how fast.
+/// Spoken replies: when OpenGlide says its short answers out loud, in which voice, and how fast.
 /// Pure: no audio and no network, so every rule here has a test.
 /// The connected speech-to-speech conversation (VoiceLink) has its own voice and does not use this.
 public struct SpokenReplies: Codable, Equatable, Sendable {
@@ -51,7 +51,7 @@ public struct SpokenReplies: Codable, Equatable, Sendable {
 
     public static let key = "spokenReplies"
 
-    /// A missing or unreadable value gives the default, so one bad value never silences OsmoDive.
+    /// A missing or unreadable value gives the default, so one bad value never silences OpenGlide.
     public static func decode(_ data: Data?) -> SpokenReplies {
         data.flatMap { try? JSONDecoder().decode(SpokenReplies.self, from: $0) } ?? SpokenReplies()
     }
@@ -67,7 +67,7 @@ public struct SpokenReplies: Codable, Equatable, Sendable {
     }
 }
 
-/// What OsmoDive says while it works. Fixed lines, so they cost no model turn, take no time and never slow a step.
+/// What OpenGlide says while it works. Fixed lines, so they cost no model turn, take no time and never slow a step.
 /// They say that work goes on, never that something is done.
 public enum ProgressLine {
     /// Seconds after the end of talk. A request that acts before the first one stays silent then.
@@ -127,7 +127,7 @@ public enum SpokenVoice: Codable, Equatable, Sendable {
         }
     }
 
-    /// Who gets the text, in a sentence such as "The text OsmoDive speaks goes to ElevenLabs."
+    /// Who gets the text, in a sentence such as "The text OpenGlide speaks goes to ElevenLabs."
     public var company: String {
         switch self {
         case .system: ""
@@ -365,7 +365,7 @@ public enum SpokenWire {
         }
     }
 
-    /// Why an answer is not sound, in OsmoDive's words, or nil when it is.
+    /// Why an answer is not sound, in OpenGlide's words, or nil when it is.
     /// The server's own text is shown only scrubbed of the key and addresses, and short.
     public static func problem(status: Int, contentType: String?, body: Data, company: String, key: String?) -> String? {
         let type = (contentType ?? "").lowercased()

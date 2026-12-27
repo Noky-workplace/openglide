@@ -1,7 +1,7 @@
 import DiveCore
 import SwiftUI
 
-/// The "Voice" setting on the Listening page: OsmoDive's own speech (default), or a speech-to-speech model
+/// The "Voice" setting on the Listening page: OpenGlide's own speech (default), or a speech-to-speech model
 /// the owner connects with their own key.
 struct VoiceSettings<M: DiveModel>: View {
     @ObservedObject var engine: M
@@ -17,8 +17,8 @@ struct VoiceSettings<M: DiveModel>: View {
 
     private var footer: String {
         var lines = [VoiceTools.privacyNote(draft.provider)]
-        if draft.provider != .local { lines.append("Holding right ⌥ still uses OsmoDive's own speech. Voice requests always ask before risky steps.") }
-        if draft.provider == .elevenlabs { lines.append("The agent needs OsmoDive's four client tools. See docs/VOICE.md.") }
+        if draft.provider != .local { lines.append("Holding right ⌥ still uses OpenGlide's own speech. Voice requests always ask before risky steps.") }
+        if draft.provider == .elevenlabs { lines.append("The agent needs OpenGlide's four client tools. See docs/VOICE.md.") }
         return lines.joined(separator: " ")
     }
 
@@ -26,10 +26,10 @@ struct VoiceSettings<M: DiveModel>: View {
         VStack(alignment: .leading, spacing: Space.s) {
             SettingsSection("Voice", footer: footer) {
                 SettingRow("Voice", symbol: "person.wave.2.fill", tint: .pink,
-                           detail: draft.provider == .local ? "OsmoDive hears you and answers on this Mac." : "Talk with a voice model that uses OsmoDive for you.",
+                           detail: draft.provider == .local ? "OpenGlide hears you and answers on this Mac." : "Talk with a voice model that uses OpenGlide for you.",
                            badge: draft.provider == .local ? nil : "Beta") {
                     Picker("Voice", selection: $draft.provider) {
-                        ForEach(VoiceProvider.allCases, id: \.self) { p in Text(p == .local ? "OsmoDive (default)" : p.title).tag(p) }
+                        ForEach(VoiceProvider.allCases, id: \.self) { p in Text(p == .local ? "OpenGlide (default)" : p.title).tag(p) }
                     }
                     .labelsHidden().fixedSize()
                 }
@@ -86,7 +86,7 @@ struct VoiceSettings<M: DiveModel>: View {
             if !key.isEmpty, let host = draft.provider.host { try KeyStore.save(key.trimmed, for: host); key = ""; checkKey() }
             if link.live { link.stop("Voice conversation ended: the setting changed.") }
             VoiceChoice.saved = draft; saved = draft
-            message = draft.provider == .local ? "OsmoDive's own speech is on." : "Saved. Press Start Talking or double-tap right ⌥."
+            message = draft.provider == .local ? "OpenGlide's own speech is on." : "Saved. Press Start Talking or double-tap right ⌥."
         } catch { message = error.localizedDescription }
     }
 }

@@ -1,7 +1,7 @@
 import DiveCore
 import SwiftUI
 
-/// The floating overlay at the bottom of the screen: what OsmoDive hears, the step it is on, and how to stop it.
+/// The floating overlay at the bottom of the screen: what OpenGlide hears, the step it is on, and how to stop it.
 struct Overlay: View {
     let state: HUDState
     /// Not observed here: only the indicator redraws on each meter tick.
@@ -55,7 +55,7 @@ struct Overlay: View {
                 Button("Yes") { reply(true) }.buttonStyle(HUDButton(primary: true))
             }
         case .working:
-            // Not a button: while work runs the overlay lets clicks through, so OsmoDive's own clicks reach the app
+            // Not a button: while work runs the overlay lets clicks through, so OpenGlide's own clicks reach the app
             // under it. A click here still lands on the Mac and stops the work, as any click or key press does.
             HStack(spacing: 6) {
                 Text("Stop").font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary)
@@ -70,7 +70,7 @@ struct Overlay: View {
     }
 
     private var accessibleText: String {
-        var parts = ["OsmoDive", state.title]
+        var parts = ["OpenGlide", state.title]
         if let hint = state.hint { parts.append(hint) }
         parts += state.rows.map(\.text)
         return parts.joined(separator: ". ")

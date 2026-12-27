@@ -1,6 +1,6 @@
 import Foundation
 
-/// The language OsmoDive listens in. Apple's on-device dictation hears it while the owner talks,
+/// The language OpenGlide listens in. Apple's on-device dictation hears it while the owner talks,
 /// and Parakeet, when installed for it, writes the final words. Either way the audio stays on this Mac.
 public struct SpeechLanguage: Hashable, Sendable, Identifiable {
     /// A BCP-47 tag, such as cs-CZ.
@@ -29,7 +29,7 @@ public struct SpeechLanguage: Hashable, Sendable, Identifiable {
 
     /// The two-letter code, such as cs.
     public var code: String { String(id.prefix { $0 != "-" }).lowercased() }
-    /// English keeps v2, which every English test of OsmoDive ran on.
+    /// English keeps v2, which every English test of OpenGlide ran on.
     public var model: Model? { code == "en" ? .v2 : Self.v3.contains(code) ? .v3 : nil }
 
     public static let key = "speechLanguage"
@@ -46,7 +46,7 @@ public struct SpeechLanguage: Hashable, Sendable, Identifiable {
     /// The two-letter codes of `all`.
     public static let codes = Set(all.map(\.code))
 
-    /// The saved language. English until the owner picks another, so an update never changes how OsmoDive hears.
+    /// The saved language. English until the owner picks another, so an update never changes how OpenGlide hears.
     public static func saved(_ stored: String?) -> SpeechLanguage { all.first { $0.id == stored } ?? english }
     public static var current: SpeechLanguage { saved(UserDefaults.standard.string(forKey: key)) }
 }

@@ -24,13 +24,15 @@ import SwiftUI
     /// The Parakeet helper answered.
     var speechReady: Bool { get }
     func setUpSpeech()
-    /// The language OsmoDive listens in.
+    /// The language OpenGlide listens in.
     var language: SpeechLanguage { get }
     func setLanguage(_ language: SpeechLanguage)
     var ai: ModelChoice { get }
     func use(_ choice: ModelChoice) throws
     /// Why the chosen model did not work, such as a model the ChatGPT plan does not offer.
     var aiProblem: String? { get }
+    /// First run, and no AI is set up on this Mac yet.
+    var needsAI: Bool { get }
     /// What a double tap of right Option does, shown under Hands-free. A voice provider can change it
     /// (for example to start a voice conversation) by giving Engine its own `doubleTapHint`.
     var doubleTapHint: String { get }
@@ -58,7 +60,7 @@ extension Engine: DiveModel {
     var doubleTapHint: String {
         let p = VoiceChoice.saved.provider
         return p == .local ? "Double-tap right ⌥ to switch hands-free on or off from anywhere."
-            : "Double-tap right ⌥ to start or end a conversation with \(p.title). Hands-free here stays OsmoDive's own speech."
+            : "Double-tap right ⌥ to start or end a conversation with \(p.title). Hands-free here stays OpenGlide's own speech."
     }
     func toggleVoice() { VoiceLink.shared.toggle(self) }
     func voiceKeySaved(_ provider: VoiceProvider) -> Bool { provider.host.flatMap { KeyStore.read($0) }.map { !$0.isEmpty } ?? false }
@@ -79,6 +81,7 @@ extension Engine: DiveModel {
     @Published var language = SpeechLanguage.english
     func setLanguage(_ language: SpeechLanguage) { self.language = language }
     @Published var aiProblem: String?
+    @Published var needsAI = false
     @Published var instant = false
     @Published var simultaneous = true
     let speechSetup = SpeechSetup()
@@ -95,10 +98,10 @@ extension Engine: DiveModel {
     func calibrate() {}
     func setPictures(_ on: Bool) { pictures = on }
     func setUpSpeech() {}
-    func use(_ choice: ModelChoice) throws { ai = choice; aiProblem = nil }
+    func use(_ choice: ModelChoice) throws { ai = choice; aiProblem = nil; needsAI = false }
 }
 
-/// The macOS switches OsmoDive needs. Read every second while the window is open.
+/// The macOS switches OpenGlide needs. Read every second while the window is open.
 struct Permissions {
     var trusted: Bool
     var sees: Bool
@@ -114,8 +117,8 @@ struct Permissions {
     /// Microphone and Speech Recognition. Nil when both are allowed or not asked yet.
     static func hearing() -> (note: String, pane: String)? {
         let mic = AVCaptureDevice.authorizationStatus(for: .audio), speech = SFSpeechRecognizer.authorizationStatus()
-        if mic == .denied || mic == .restricted { return ("The microphone is off for OsmoDive.", "Privacy_Microphone") }
-        if speech == .denied || speech == .restricted { return ("Speech Recognition is off for OsmoDive.", "Privacy_SpeechRecognition") }
+        if mic == .denied || mic == .restricted { return ("The microphone is off for OpenGlide.", "Privacy_Microphone") }
+        if speech == .denied || speech == .restricted { return ("Speech Recognition is off for OpenGlide.", "Privacy_SpeechRecognition") }
         return nil
     }
 }

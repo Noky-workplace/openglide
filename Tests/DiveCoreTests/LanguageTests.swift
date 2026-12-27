@@ -93,9 +93,9 @@ private let cs = Spoken.language("cs"), de = Spoken.language("de"), en = Spoken.
 }
 
 @Test func namesAndCorrectionsInTheChosenLanguage() {
-    #expect(OpenTalk.direct("Osmo. Divé, otevři safari.") == "otevři safari.")
-    #expect(OpenTalk.direct("Osmo dajv, otevři Safari") == "otevři Safari")
-    #expect(OpenTalk.calls("Ahoj OsmoDive"))
+    #expect(OpenTalk.direct("Open. Glide, otevři safari.") == "otevři safari.")
+    #expect(OpenTalk.direct("Open glajd, otevři Safari") == "otevři Safari")
+    #expect(OpenTalk.calls("Ahoj OpenGlide"))
     for c in ["Ne, ten druhý", "počkej, radši Safari", "Vlastně ne", "no, the other one"] { #expect(OpenTalk.corrects(c, words: cs), "\(c)") }
     #expect(OpenTalk.corrects("nein, lieber Chrome", words: de))
     #expect(!OpenTalk.corrects("Nejdřív otevři poštu", words: cs))

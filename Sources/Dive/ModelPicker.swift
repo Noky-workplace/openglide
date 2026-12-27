@@ -6,7 +6,7 @@ import SwiftUI
 /// API keys live in the login keychain, one per server.
 enum KeyStore {
     private static func query(_ server: String) -> [String: Any] {
-        [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "OsmoDive AI key", kSecAttrAccount as String: server]
+        [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "OpenGlide AI key", kSecAttrAccount as String: server]
     }
     static func read(_ server: String?) -> String? {
         guard let server else { return nil }
@@ -58,13 +58,14 @@ struct ModelPicker<M: DiveModel>: View {
     /// False in --render-ui pictures: show the given connections and check nothing.
     private var live: Bool { form.live }
 
-    private var serves: Bool { (draft.kind == .local || draft.kind == .api) && !draft.isClaudeKey }
+    private var serves: Bool { (draft.kind == .local || draft.kind == .api) && !draft.isClaudeKey && !draft.isGemini }
 
     /// What the owner picks. A Claude API key is an API server underneath, in Anthropic's own format.
-    private enum Lane: Hashable { case claude, claudeKey, chatgpt, local, api }
+    private enum Lane: Hashable { case gemini, claude, claudeKey, chatgpt, local, api }
     private var lane: Binding<Lane> {
         Binding(get: {
             if draft.isClaudeKey { return .claudeKey }
+            if draft.isGemini { return .gemini }
             switch draft.kind { case .claude: return .claude; case .chatgpt: return .chatgpt; case .local: return .local; case .api: return .api }
         }, set: pick)
     }
@@ -75,7 +76,8 @@ struct ModelPicker<M: DiveModel>: View {
         let now = engine.ai
         switch lane {
         case .claudeKey: draft = now.isClaudeKey ? now : .claudeKey()
-        case .api: draft = now.kind == .api && !now.isClaudeKey ? now : ModelChoice(.api, address: ModelChoice.presets.first { $0.kind == .api }?.address ?? "")
+        case .gemini: draft = now.isGemini ? now : .gemini()
+        case .api: draft = now.kind == .api && !now.isClaudeKey && !now.isGemini ? now : ModelChoice(.api, address: ModelChoice.presets.first { $0.kind == .api }?.address ?? "")
         case .claude, .chatgpt, .local:
             let kind: ModelChoice.Kind = lane == .claude ? .claude : lane == .chatgpt ? .chatgpt : .local
             draft = now.kind == kind ? now : ModelChoice(kind, address: ModelChoice.presets.first { $0.kind == kind }?.address ?? "")
@@ -86,16 +88,17 @@ struct ModelPicker<M: DiveModel>: View {
     private func claudeModels(_ names: [(String, String)], _ current: String) -> [(String, String)] {
         names.contains { $0.0 == current } || current.isEmpty ? names : names + [(current, current)]
     }
-    private var presets: [(name: String, kind: ModelChoice.Kind, address: String)] { ModelChoice.presets.filter { $0.kind == draft.kind } }
+    private var presets: [(name: String, kind: ModelChoice.Kind, address: String, model: String)] { ModelChoice.presets.filter { $0.kind == draft.kind } }
 
-    /// `kind` is the connection whose state shows on the row; the Claude API key row shows none.
-    private struct Provider { let lane: Lane, kind: ModelChoice.Kind?, title: String, detail: String, symbol: String, tint: Color, beta: Bool }
+    /// `kind` is the connection whose state shows on the row; the Claude API key and Gemini rows show none.
+    private struct Provider { let lane: Lane, kind: ModelChoice.Kind?, title: String, detail: String, symbol: String, tint: Color, badge: String? }
     private let providers = [
-        Provider(lane: .claude, kind: .claude, title: "Claude plan", detail: "Uses your Claude Code login", symbol: "sparkle", tint: Color(red: 0.85, green: 0.47, blue: 0.34), beta: false),
-        Provider(lane: .claudeKey, kind: nil, title: "Claude API key (fast)", detail: "Anthropic directly, billed per token", symbol: "bolt.fill", tint: Color(red: 0.85, green: 0.47, blue: 0.34), beta: false),
-        Provider(lane: .chatgpt, kind: .chatgpt, title: "ChatGPT plan", detail: "Uses your Codex login", symbol: "bubble.left.fill", tint: Color(red: 0.06, green: 0.64, blue: 0.5), beta: true),
-        Provider(lane: .local, kind: .local, title: "Local model", detail: "Ollama or LM Studio on this Mac", symbol: "desktopcomputer", tint: .gray, beta: true),
-        Provider(lane: .api, kind: .api, title: "API key", detail: "OpenAI, OpenRouter, Gemini or another server", symbol: "key.fill", tint: .purple, beta: true),
+        Provider(lane: .gemini, kind: nil, title: "Google Gemini", detail: "Free key from Google, no card needed. Daily limits.", symbol: "gift.fill", tint: Color(red: 0.26, green: 0.52, blue: 0.96), badge: "Free"),
+        Provider(lane: .claude, kind: .claude, title: "Claude plan", detail: "Uses your Claude Code login", symbol: "sparkle", tint: Color(red: 0.85, green: 0.47, blue: 0.34), badge: nil),
+        Provider(lane: .claudeKey, kind: nil, title: "Claude API key (fast)", detail: "Anthropic directly, billed per token", symbol: "bolt.fill", tint: Color(red: 0.85, green: 0.47, blue: 0.34), badge: nil),
+        Provider(lane: .chatgpt, kind: .chatgpt, title: "ChatGPT plan", detail: "Uses your Codex login", symbol: "bubble.left.fill", tint: Color(red: 0.06, green: 0.64, blue: 0.5), badge: "Beta"),
+        Provider(lane: .local, kind: .local, title: "Local model", detail: "Private: Ollama or LM Studio on this Mac. Less exact.", symbol: "desktopcomputer", tint: .gray, badge: "Free"),
+        Provider(lane: .api, kind: .api, title: "API key", detail: "OpenAI, OpenRouter or another server", symbol: "key.fill", tint: .purple, badge: "Beta"),
     ]
 
     var body: some View {
@@ -154,7 +157,7 @@ struct ModelPicker<M: DiveModel>: View {
                 }
             }
             if draft.isClaudeKey {
-                SettingsSection("Model", footer: "Talks to Anthropic directly and is billed per token to your Anthropic account, not your Claude plan. Keeps a cache warm: one small cache write when OsmoDive starts or you switch to it. After that only your requests cost. The key is kept in your login keychain.") {
+                SettingsSection("Model", footer: "Talks to Anthropic directly and is billed per token to your Anthropic account, not your Claude plan. Keeps a cache warm: one small cache write when OpenGlide starts or you switch to it. After that only your requests cost. The key is kept in your login keychain.") {
                     field("Model") {
                         Picker("Model", selection: $form.draft.model) {
                             ForEach(claudeModels([("claude-sonnet-5-5", "Sonnet 5.5"), ("claude-haiku-5-5", "Haiku 5.5 (less exact)")], draft.model), id: \.0) { Text($0.1).tag($0.0) }
@@ -177,11 +180,26 @@ struct ModelPicker<M: DiveModel>: View {
                     keyStatus
                 }
             }
+            if draft.isGemini {
+                SettingsSection("Free key", footer: "The key is kept in your login keychain. On Google's free plan, Google may use what OpenGlide sends to improve its products, and people may read it. That includes your request and the names and text it reads on screen. For private work, pick a local model.") {
+                    field("API key") {
+                        SecureField("Gemini API key", text: $form.key, prompt: Text("Empty keeps the saved key"))
+                        Button("Paste") { paste() }.fixedSize().accessibilityHint("Fills the key from the clipboard")
+                        Button("Test") { test() }.fixedSize().disabled(form.checking).accessibilityHint("Checks the key with a free call")
+                    }
+                    keyStatus
+                }
+                SettingsSection("Model") {
+                    field("Model") { TextField("Model", text: $form.draft.model, prompt: Text(GeminiSession.quickModel)); models }
+                    RowDivider()
+                    field("Hard requests") { TextField("Stronger model", text: $form.draft.strong, prompt: Text("Optional stronger model")) }
+                }
+            }
             if serves {
                 SettingsSection("Server", footer: draft.kind == .api ? "The key is kept in your login keychain, saved for this server only." : nil) {
                     field("Address") {
                         TextField("Server address", text: $form.draft.address, prompt: Text("https://…"))
-                        Menu { ForEach(presets, id: \.name) { p in Button(p.name) { draft.address = p.address } } } label: { Text("Presets") }
+                        Menu { ForEach(presets, id: \.name) { p in Button(p.name) { choose(p.address, p.model) } } } label: { Text("Presets") }
                             .fixedSize().accessibilityLabel("Server presets")
                     }
                     RowDivider()
@@ -236,7 +254,7 @@ struct ModelPicker<M: DiveModel>: View {
     private func providerRow(_ p: Provider) -> some View {
         let chosen = lane.wrappedValue == p.lane
         return Button { if !chosen { pick(p.lane) } } label: {
-            SettingRow(p.title, symbol: p.symbol, tint: p.tint, detail: p.detail, badge: p.beta ? "Beta" : nil) {
+            SettingRow(p.title, symbol: p.symbol, tint: p.tint, detail: p.detail, badge: p.badge) {
                 HStack(spacing: Space.s) {
                     if let k = p.kind, let s = conn?.state(k) { StateLabel(state: s, local: k == .local) }
                     Image(systemName: chosen ? "checkmark.circle.fill" : "circle")
@@ -282,19 +300,22 @@ struct ModelPicker<M: DiveModel>: View {
         case (.claude, .signedOut?): "Claude Code is not signed in. Set up signs you in."
         case (.chatgpt, .missing?): "Codex is not on this Mac. Set up installs it and signs you in with ChatGPT."
         case (.chatgpt, .signedOut?): "Codex is not signed in with ChatGPT. Set up signs you in."
-        case (.local, .missing?): "No Ollama or LM Studio is running on this Mac. Start one and OsmoDive finds it."
+        case (.local, .missing?): "No local AI is running on this Mac. Set up installs Ollama and downloads \(LocalSetup.model(memory: ProcessInfo.processInfo.physicalMemory)), several GB. If you already have Ollama or LM Studio, just start it."
         default: nil
         }
     }
 
+    /// A preset fills in the server, and its model when it has one. The address change clears a key typed for another server.
+    private func choose(_ address: String, _ model: String) { draft.address = address; draft.model = model }
+
     /// Opens the setup in Terminal, so the owner sees every command and signs in there.
     private func setUp(_ script: String) {
-        let file = FileManager.default.temporaryDirectory.appendingPathComponent("OsmoDive setup \(draft.kind.rawValue).command")
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("OpenGlide setup \(draft.kind.rawValue).command")
         do {
             try script.write(to: file, atomically: true, encoding: .utf8)
             try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: file.path)
             NSWorkspace.shared.open(file)
-            message = "Finish the steps in Terminal. OsmoDive switches over when you are signed in."
+            message = "Finish the steps in Terminal. OpenGlide switches over when it is ready."
         } catch { message = "Setup could not start: \(error.localizedDescription)" }
     }
 
@@ -302,7 +323,7 @@ struct ModelPicker<M: DiveModel>: View {
     private func arrive(_ c: Connections, setUpNow: Bool) {
         if draft.kind == .local, let found = c.local, draft.model.isEmpty { draft.address = found.address; draft.model = found.model }
         if draft.kind == .chatgpt, found.isEmpty { load() }
-        if setUpNow, draft != engine.ai { use(); if message.isEmpty { message = "Connected. OsmoDive now uses this AI." } }
+        if setUpNow, draft != engine.ai { use(); if message.isEmpty { message = "Connected. OpenGlide now uses this AI." } }
     }
 
     /// The models the chosen plan or server offers. Pick one for normal requests, or set it as the stronger one.

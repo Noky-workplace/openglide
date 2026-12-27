@@ -6,7 +6,7 @@ import SwiftUI
     static func screens() -> [(String, AnyView)] {
         func model(_ change: (PreviewModel) -> Void = { _ in }) -> PreviewModel { let m = PreviewModel(); change(m); return m }
         let ready = Permissions(trusted: true, sees: true, hears: nil)
-        let fresh = Permissions(trusted: false, sees: false, hears: ("The microphone is off for OsmoDive.", "Privacy_Microphone"))
+        let fresh = Permissions(trusted: false, sees: false, hears: ("The microphone is off for OpenGlide.", "Privacy_Microphone"))
         let found = Connections(claude: .ready, chatgpt: .signedOut, local: nil)
         func window(_ m: PreviewModel, _ page: Page, _ p: Permissions = ready, height: CGFloat = 660, connections: Connections = found) -> AnyView {
             AnyView(HomeWindow(engine: m, page: page, permissions: p, connections: connections).frame(width: 780, height: height))
@@ -37,6 +37,8 @@ import SwiftUI
             ("window-ai-key-test-ok", ai(router, found, height: 900) { $0.key = "sk-or-v1-0000000000000000000000"; $0.check = KeyCheck(ok: true, line: "The key works and the model is there.") }),
             ("window-ai-key-test-failed", ai(router, found, height: 900) { $0.key = "sk-or-v1-0000000000000000000000"; $0.check = KeyCheck(ok: false, line: "The server did not accept this key.") }),
             ("window-ai-key-testing", ai(ModelChoice(.api, address: "https://api.openai.com/v1", model: "gpt-6-luna"), found, height: 900) { $0.key = "sk-proj-000000000000000000000"; $0.checking = true }),
+            ("window-ai-gemini-free", ai(.gemini(), found, height: 1000) { $0.key = "AQ.0000000000000000000000"; $0.check = KeyCheck(ok: true, line: "The key works and the model is there.") }),
+            ("window-home-no-ai", window(model { $0.needsAI = true }, .home, fresh, height: 720)),
             ("window-home-ready", window(model(), .home)),
             ("window-home-first-run", window(model { $0.speechInstalled = false; $0.speechReady = false }, .home, fresh, height: 720)),
             ("window-home-speech-installing", window(model { $0.speechInstalled = false; $0.speechSetup.preview(.running("Step 2 of 3: downloading the speech model")) }, .home)),

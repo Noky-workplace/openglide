@@ -2,7 +2,7 @@ import AppKit
 import DiveCore
 import SwiftUI
 
-/// The pages of the OsmoDive window, in sidebar order.
+/// The pages of the OpenGlide window, in sidebar order.
 enum Page: String, CaseIterable, Identifiable {
     case home, listening, ai, actions, general
     var id: String { rawValue }
@@ -35,7 +35,7 @@ enum Page: String, CaseIterable, Identifiable {
     }
 }
 
-/// The OsmoDive window: a sidebar of pages, with setup on Home until everything is ready.
+/// The OpenGlide window: a sidebar of pages, with setup on Home until everything is ready.
 struct HomeWindow<M: DiveModel>: View {
     @ObservedObject var engine: M
     @State private var page: Page
@@ -53,9 +53,9 @@ struct HomeWindow<M: DiveModel>: View {
         _form = StateObject(wrappedValue: form ?? PickerForm(draft: connections == nil ? .saved : engine.ai, connections: connections))
     }
 
-    /// Steps left before OsmoDive can work.
+    /// Steps left before OpenGlide can work.
     private var missing: Int {
-        (permissions.trusted ? 0 : 1) + (permissions.hears == nil ? 0 : 1) + (SpeechSetup.supported && !engine.speechInstalled ? 1 : 0)
+        (engine.needsAI ? 1 : 0) + (permissions.trusted ? 0 : 1) + (permissions.hears == nil ? 0 : 1) + (SpeechSetup.supported && !engine.speechInstalled ? 1 : 0)
     }
 
     var body: some View {
@@ -90,7 +90,7 @@ struct HomeWindow<M: DiveModel>: View {
 
     @ViewBuilder private var content: some View {
         switch page {
-        case .home: HomePage(engine: engine, permissions: permissions, open: { page = $0 })
+        case .home: HomePage(engine: engine, permissions: permissions, open: { page = $0 }, openFreeAI: { form.draft = .gemini(); page = .ai })
         case .listening: ListeningPage(engine: engine)
         case .ai: AIPage(engine: engine, form: form)
         case .actions: ActionsPage(engine: engine, permissions: permissions)
@@ -108,7 +108,7 @@ private struct Sidebar: View {
             HStack(spacing: Space.s + 2) {
                 AppMark(size: 30)
                 VStack(alignment: .leading, spacing: 0) {
-                    Text("OsmoDive").font(.system(size: 14, weight: .semibold))
+                    Text("OpenGlide").font(.system(size: 14, weight: .semibold))
                     Text("Voice control for your Mac").font(.system(size: 10.5)).foregroundStyle(.secondary)
                 }
             }
@@ -165,6 +165,8 @@ private struct HomePage<M: DiveModel>: View {
     @ObservedObject var engine: M
     let permissions: Permissions
     let open: (Page) -> Void
+    /// The AI Model page with the free choice filled in.
+    let openFreeAI: () -> Void
     private let tips: [(symbol: String, label: String, say: String)] = [
         ("app.badge", "Open", "“open Notes”"), ("magnifyingglass", "Search", "“search Wikipedia for Saturn”"),
         ("cursorarrow.click.2", "Click", "“click Save”"), ("arrow.up.and.down", "Move", "“scroll down”, “next tab”"),
@@ -172,13 +174,13 @@ private struct HomePage<M: DiveModel>: View {
 
     private var aiName: String {
         let ai = engine.ai
-        let name = switch ai.kind { case .claude: "Claude plan"; case .chatgpt: "ChatGPT plan"; case .local: "Local model"; case .api: "API key" }
+        let name = switch ai.kind { case .claude: "Claude plan"; case .chatgpt: "ChatGPT plan"; case .local: "Local model"; case .api: ai.isGemini ? "Google Gemini" : "API key" }
         let model = ai.model.trimmingCharacters(in: .whitespaces)
         return model.isEmpty ? name : "\(name), \(model)"
     }
     private var shortcut: TalkShortcut { engine.talkKey.shortcut }
     private var needsSpeech: Bool { SpeechSetup.supported && !engine.speechInstalled }
-    private var ready: Bool { permissions.trusted && permissions.hears == nil && !needsSpeech }
+    private var ready: Bool { permissions.trusted && permissions.hears == nil && !needsSpeech && !engine.needsAI }
 
     var body: some View {
         UpdateBanner()
@@ -196,11 +198,16 @@ private struct HomePage<M: DiveModel>: View {
                 Text("Let go to send. Click anything or press a key to stop.").font(.system(size: 13)).foregroundStyle(.secondary)
             }
         }
-        UsageNotice()
         if !ready {
             SettingsSection("Finish setup") {
+                if engine.needsAI {
+                    SettingRow("Pick an AI", symbol: "sparkles", tint: .purple, detail: "Google Gemini and local models are free. Claude and ChatGPT plans work too.") {
+                        Button("Set Up Free AI") { openFreeAI() }.buttonStyle(.borderedProminent).tint(.dive)
+                    }
+                    RowDivider()
+                }
                 SettingRow("Accessibility", symbol: "accessibility", tint: .blue,
-                           detail: permissions.trusted ? "On" : "Lets OsmoDive click, type and scroll for you.") {
+                           detail: permissions.trusted ? "On" : "Lets OpenGlide click, type and scroll for you.") {
                     if permissions.trusted { Done() } else {
                         Button("Turn On") { openAccessibilitySettings() }.buttonStyle(.borderedProminent).tint(.dive)
                     }
@@ -242,7 +249,7 @@ private struct HomePage<M: DiveModel>: View {
             .font(.rowDetail).foregroundStyle(.secondary).padding(.leading, Space.xs).padding(.top, 2)
         }
         SettingsSection("Status") {
-            SettingRow("AI model", symbol: "sparkles", tint: .purple, detail: aiName) {
+            SettingRow("AI model", symbol: "sparkles", tint: .purple, detail: engine.needsAI ? "Not set up yet" : aiName) {
                 Button("Change") { open(.ai) }
             }
             RowDivider()
@@ -275,7 +282,7 @@ struct SpeechRow<M: DiveModel>: View {
         } else {
             switch setup.state {
             case .running(let step):
-                SettingRow("Installing Parakeet speech", symbol: "arrow.down", tint: .blue, detail: "\(step). Keep OsmoDive open; holding \(engine.talkKey.shortcut.short) still works meanwhile.") {
+                SettingRow("Installing Parakeet speech", symbol: "arrow.down", tint: .blue, detail: "\(step). Keep OpenGlide open; holding \(engine.talkKey.shortcut.short) still works meanwhile.") {
                     ProgressView().controlSize(.small)
                 }
             case .failed(let why):
@@ -288,7 +295,7 @@ struct SpeechRow<M: DiveModel>: View {
                 }
             case .idle, .done:
                 SettingRow("Parakeet speech", symbol: "waveform", tint: .green,
-                           detail: engine.speechReady || setup.state != .done ? "Runs on this Mac and understands you far better than Apple speech." : "Installed. If it does not start, reopen OsmoDive.") {
+                           detail: engine.speechReady || setup.state != .done ? "Runs on this Mac and understands you far better than Apple speech." : "Installed. If it does not start, reopen OpenGlide.") {
                     Done()
                 }
             }
@@ -302,7 +309,7 @@ struct SpeechRow<M: DiveModel>: View {
 private struct ListeningPage<M: DiveModel>: View {
     @ObservedObject var engine: M
     var body: some View {
-        PageHeader(title: "Listening", line: "How OsmoDive hears you.")
+        PageHeader(title: "Listening", line: "How OpenGlide hears you.")
         SettingsSection("Language") { LanguageRow(engine: engine) }
         TalkShortcutSection(talk: engine.talkKey)
         SettingsSection("Speech") { SpeechRow(engine: engine, setup: engine.speechSetup) }
@@ -312,7 +319,7 @@ private struct ListeningPage<M: DiveModel>: View {
                       isOn: Binding(get: { engine.handsFree }, set: { engine.switchHandsFree($0) }))
                 .disabled(!engine.speechInstalled && !engine.handsFree)
             RowDivider()
-            ToggleRow(title: "Only listen after “OsmoDive”", symbol: "text.bubble.fill", tint: .indigo,
+            ToggleRow(title: "Only listen after “OpenGlide”", symbol: "text.bubble.fill", tint: .indigo,
                       detail: "Ignores talk that does not start with its name. “Stop” always works.", isOn: $engine.nameOnly)
         }
         SettingsSection("While you talk", footer: "Works when you hold right ⌥ and in hands-free.") {
@@ -323,7 +330,7 @@ private struct ListeningPage<M: DiveModel>: View {
         VoiceSettings(engine: engine)
         SpokenRepliesSettings(engine: engine)
         SettingsSection("Eye tracking") {
-            SettingRow("Eye tracking", symbol: "eye.fill", tint: .teal, detail: "Say “open this” and look at it. Uses the camera while OsmoDive listens. Camera pictures stay on this Mac.", badge: "Experimental") {
+            SettingRow("Eye tracking", symbol: "eye.fill", tint: .teal, detail: "Say “open this” and look at it. Uses the camera while OpenGlide listens. Camera pictures stay on this Mac.", badge: "Experimental") {
                 Toggle("Eye tracking", isOn: Binding(get: { engine.eyes }, set: { engine.setEyes($0) })).toggleStyle(.switch).labelsHidden().controlSize(.small)
             }
             if engine.eyes {
@@ -357,7 +364,7 @@ private struct ActionsPage<M: DiveModel>: View {
     let permissions: Permissions
     private let newEnough: Bool = { if #available(macOS 14, *) { true } else { false } }()
     var body: some View {
-        PageHeader(title: "Actions & Safety", line: "What OsmoDive may do on its own.")
+        PageHeader(title: "Actions & Safety", line: "What OpenGlide may do on its own.")
         SettingsSection("Risky steps", footer: "Password fields and dangerous commands are refused either way.") {
             SettingRow("Before risky steps", symbol: "hand.raised.fill", tint: .orange,
                        detail: engine.asks ? "Asks before sending, deleting, paying and similar steps." : "Runs them without asking.") {
@@ -375,7 +382,7 @@ private struct ActionsPage<M: DiveModel>: View {
                 .disabled(!newEnough && !engine.pictures)
         }
         if engine.pictures, !permissions.sees {
-            Notice(text: "Allow OsmoDive under Screen & System Audio Recording, then reopen it.", button: "Open Settings") { openPrivacy("Privacy_ScreenCapture") }
+            Notice(text: "Allow OpenGlide under Screen & System Audio Recording, then reopen it.", button: "Open Settings") { openPrivacy("Privacy_ScreenCapture") }
         }
         SettingsSection("Requests") {
             SettingRow("Stop any time", symbol: "stop.fill", tint: .red, detail: "Click anything or press any key. Escape also answers No.") {
@@ -400,27 +407,27 @@ private struct GeneralPage: View {
             ToggleRow(title: MenuBarOnly.title, symbol: "menubar.rectangle", tint: .dive, detail: MenuBarOnly.note, isOn: $menuBarOnly)
         }
         SettingsSection("Updates") { UpdateToggle() }
-        SettingsSection("Privacy") { PrivacyToggle(); UsageToggle() }
+        SettingsSection("Privacy") { PrivacyToggle() }
         SettingsSection("Permissions") {
-            SettingRow("Accessibility", symbol: "accessibility", tint: .blue, detail: trusted ? "On. OsmoDive can click and type." : "Off. OsmoDive cannot click or type yet.") {
+            SettingRow("Accessibility", symbol: "accessibility", tint: .blue, detail: trusted ? "On. OpenGlide can click and type." : "Off. OpenGlide cannot click or type yet.") {
                 Button("Open Settings") { openAccessibilitySettings() }
             }
         }
         HStack {
-            Text("OsmoDive \(Updater.current.map { "version \($0)" } ?? "development build")").font(.rowDetail).foregroundStyle(.secondary)
+            Text("OpenGlide \(Updater.current.map { "version \($0)" } ?? "development build")").font(.rowDetail).foregroundStyle(.secondary)
             Spacer()
-            Button("Quit OsmoDive") { NSApp.terminate(nil) }
+            Button("Quit OpenGlide") { NSApp.terminate(nil) }
         }
     }
 }
 
-/// The OsmoDive window: content under a see-through title bar, free to resize.
+/// The OpenGlide window: content under a see-through title bar, free to resize.
 @MainActor func makeHomeWindow<V: View>(_ root: V) -> NSWindow {
     let controller = NSHostingController(rootView: root)
     // SwiftUI sets the smallest size only.
     controller.sizingOptions = [.minSize]
     let window = NSWindow(contentViewController: controller)
-    window.title = "OsmoDive"
+    window.title = "OpenGlide"
     window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
     window.titlebarAppearsTransparent = true
     window.titleVisibility = .hidden

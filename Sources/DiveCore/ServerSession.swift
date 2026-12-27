@@ -1,6 +1,6 @@
 import Foundation
 
-/// Any server with the OpenAI chat format: OpenAI, OpenRouter, Gemini, Ollama, LM Studio and others.
+/// Any server with the OpenAI chat format: OpenAI, OpenRouter, Ollama, LM Studio and others.
 /// Each request stands alone, so one object can answer several at once.
 public final class ServerSession: Brain, @unchecked Sendable {
     private let server: URL, url: URL, model: String, key: String?, local: Bool, system: String
@@ -192,6 +192,7 @@ public final class ServerSession: Brain, @unchecked Sendable {
 
     /// The models a server offers, for the picker.
     public static func models(_ server: URL, key: String?, timeout: TimeInterval = 8, configuration: URLSessionConfiguration = .ephemeral) async throws -> [String] {
+        if GeminiSession.serves(server) { return try await GeminiSession.models(key: key, timeout: timeout, configuration: configuration) }
         configuration.timeoutIntervalForRequest = timeout
         let net = URLSession(configuration: configuration, delegate: NoRedirects(), delegateQueue: nil)
         defer { net.finishTasksAndInvalidate() }

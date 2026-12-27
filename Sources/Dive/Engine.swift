@@ -22,7 +22,7 @@ private final class NoBrain: Brain {
     /// One spoken request and everything that belongs to it alone. Up to three run at once.
     @MainActor final class Job {
         let id: Int, text: String
-        /// The owner said "Dive" first, so the words are certainly for it.
+        /// The owner said "Open Glide" first, so the words are certainly for it.
         let direct: Bool
         let released: ContinuousClock.Instant
         /// What the owner sees for this request.
@@ -105,7 +105,7 @@ private final class NoBrain: Brain {
     private(set) lazy var mic = OpenMic(parakeet)
 
     let voice = Voice(), parakeet = Parakeet(), speechSetup = SpeechSetup()
-    /// The language OsmoDive listens and speaks in. English until the owner picks another.
+    /// The language OpenGlide listens and speaks in. English until the owner picks another.
     @Published private(set) var language = SpeechLanguage.current
     private let screen = Screen(), apps = Apps()
     /// Two warm quick sessions. A plan started too early may still be busy in one, so the other answers.
@@ -114,7 +114,9 @@ private final class NoBrain: Brain {
     @Published private(set) var ai: ModelChoice
     /// Why the chosen model did not work, shown in AI Model until another AI is chosen.
     @Published private(set) var aiProblem: String?
-    private static let folder = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/Dive/brain")
+    /// First run, and no AI is set up on this Mac yet. The window then offers a free one.
+    @Published private(set) var needsAI = false
+    private static let folder = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/OpenGlide/brain")
 
     /// What already started while the owner is still talking.
     private struct Ahead {
@@ -221,7 +223,9 @@ private final class NoBrain: Brain {
         // First run: pick the first AI already set up on this Mac, Claude first. Nothing is saved until one works.
         if !testing, UserDefaults.standard.data(forKey: "ai") == nil {
             Task { @MainActor [weak self] in
-                guard let best = await Connections.detect().best, let self, UserDefaults.standard.data(forKey: "ai") == nil else { return }
+                let found = await Connections.detect().best
+                guard let self, UserDefaults.standard.data(forKey: "ai") == nil else { return }
+                guard let best = found else { self.needsAI = true; return }
                 if best == self.ai { ModelChoice.saved = best } else { try? self.use(best) }
             }
         }
@@ -291,7 +295,7 @@ private final class NoBrain: Brain {
 
     /// `microphone` is off only in the test that plays recorded words into the held key.
     func keyDown(microphone: Bool = true) {
-        guard AXIsProcessTrusted() else { return finish("Turn on OsmoDive in System Settings, Privacy & Security, Accessibility") }
+        guard AXIsProcessTrusted() else { return finish("Turn on OpenGlide in System Settings, Privacy & Security, Accessibility") }
         if handsFree { return }
         fresh()
         if question == nil {
@@ -581,7 +585,7 @@ private final class NoBrain: Brain {
         voice.stop()
         voice.locale = new.id
         parakeet.use(new.model)
-        if handsFree, !Parakeet.installed { setHandsFree(false, "Hands-free needs the speech model for \(new.name). Set it up in the OsmoDive window.") }
+        if handsFree, !Parakeet.installed { setHandsFree(false, "Hands-free needs the speech model for \(new.name). Set it up in the OpenGlide window.") }
     }
 
     func setHandsFree(_ on: Bool, _ message: String? = nil, microphone: Bool = true) {
@@ -593,17 +597,17 @@ private final class NoBrain: Brain {
         else if let t = awakeToken { ProcessInfo.processInfo.endActivity(t); awakeToken = nil }
         watchEyes()
         guard on else { mic.stop(); return finish(message ?? "Hands-free off") }
-        guard Parakeet.installed else { return setHandsFree(false, "Hands-free needs the speech model. Set it up in the OsmoDive window first.") }
-        guard AXIsProcessTrusted() else { setHandsFree(false); return finish("Turn on OsmoDive in System Settings, Privacy & Security, Accessibility") }
+        guard Parakeet.installed else { return setHandsFree(false, "Hands-free needs the speech model. Set it up in the OpenGlide window first.") }
+        guard AXIsProcessTrusted() else { setHandsFree(false); return finish("Turn on OpenGlide in System Settings, Privacy & Security, Accessibility") }
         show("Starting hands-free")
         lastUse = .now
         Task { [weak self] in
             for _ in 0..<200 where self?.parakeet.ready == false { try? await sleepMS(100) }
             guard let self, self.handsFree else { return }
-            guard self.parakeet.ready else { return self.setHandsFree(false, "The speech model did not start. Quit and reopen OsmoDive.") }
+            guard self.parakeet.ready else { return self.setHandsFree(false, "The speech model did not start. Quit and reopen OpenGlide.") }
             do { if microphone { try await self.mic.start() } } catch { return self.setHandsFree(false, error.localizedDescription) }
             guard self.handsFree else { return self.mic.stop() }
-            self.finish(self.nameOnly ? "Hands-free is on. Start with \"OsmoDive\"." : "Hands-free is on. Just talk.")
+            self.finish(self.nameOnly ? "Hands-free is on. Start with \"OpenGlide\"." : "Hands-free is on. Just talk.")
             while self.handsFree {
                 try? await sleepMS(15_000)
                 if self.handsFree, !self.running, self.lastUse.duration(to: .now) > .seconds(1800) { self.setHandsFree(false, "Hands-free off after 30 quiet minutes") }
@@ -626,7 +630,7 @@ private final class NoBrain: Brain {
         }
         var text = text
         let named = OpenTalk.direct(text)
-        if named == nil, calledUntil > .now { text = "Dive, " + text }
+        if named == nil, calledUntil > .now { text = "Glide, " + text }
         calledUntil = .now
         let words = OpenTalk.direct(text)
         // Someone else may be talking. Only "stop" needs no name.
@@ -729,7 +733,7 @@ private final class NoBrain: Brain {
         ahead = Ahead(id: ahead.id + 1)
         talk = []; trail = []
         (fast, spare, strong) = new
-        ai = choice; aiProblem = nil
+        ai = choice; aiProblem = nil; needsAI = false
         fast.warm()
         if spare !== fast { spare.warm() }
         if !testing { ModelChoice.saved = choice }
@@ -780,12 +784,12 @@ private final class NoBrain: Brain {
     func voiceRunning(_ id: Int) -> Bool { jobs.contains { $0.id == id } }
     func voiceLine(_ id: Int) -> String { jobs.first { $0.id == id }?.line ?? "" }
     func voiceStatus() -> String { VoiceTools.status(running: jobs.map { ($0.id, $0.text, $0.line) }, waiting: waiting.count, question: question) }
-    /// The app in front, or the one behind OsmoDive's own window.
+    /// The app in front, or the one behind OpenGlide's own window.
     func voiceScreen() async -> String {
         let front = Front.current() ?? Front.behind().map { Front(pid: $0.processIdentifier, name: $0.localizedName ?? "App", bundle: $0.bundleIdentifier ?? "") }
         guard let front else { return VoiceTools.screen(app: "", targets: [], text: []) }
         // Password apps never go to the voice model, the same as with pictures.
-        if Look.secret(front.bundle) { return "\(front.name) holds passwords, so OsmoDive does not read it out." }
+        if Look.secret(front.bundle) { return "\(front.name) holds passwords, so OpenGlide does not read it out." }
         guard let shot = await screen.scan(front) else { return VoiceTools.screen(app: "", targets: [], text: []) }
         return VoiceTools.screen(app: shot.app, targets: shot.targets, text: await screen.words(front))
     }
@@ -1164,7 +1168,7 @@ private final class NoBrain: Brain {
 
     private func look(_ early: Task<Shot?, Never>? = nil) async throws -> Shot {
         // Without Accessibility every list is empty, and the AI plans blind: it searches or gives up instead of clicking.
-        guard AXIsProcessTrusted() else { throw DiveError("I cannot read the screen. Turn on OsmoDive in System Settings, Privacy & Security, Accessibility") }
+        guard AXIsProcessTrusted() else { throw DiveError("I cannot read the screen. Turn on OpenGlide in System Settings, Privacy & Security, Accessibility") }
         // Dive's own window may still be closing.
         for _ in 0..<25 where await here() == nil { try await sleepMS(20) }
         if panel == nil, request.lowercased().contains("notification"), let nc = Self.center(), await screen.parts(nc.pid) > 0 { panel = nc; under = Front.current()?.pid }
@@ -1472,7 +1476,7 @@ private final class NoBrain: Brain {
             job.picture = nil
             if let whole = seeing {
                 do {
-                    guard pictures else { throw Miss("pictures are switched off. The owner can switch on Look at pictures in the OsmoDive window") }
+                    guard pictures else { throw Miss("pictures are switched off. The owner can switch on Look at pictures in the OpenGlide window") }
                     guard job.looks < Glimpse.most else { throw Miss("no more pictures for this request") }
                     job.looks += 1; show("Looking at the screen")
                     job.seen = Look.windows()
@@ -1487,7 +1491,7 @@ private final class NoBrain: Brain {
         // Silence looked like a fault. Say that the words were heard and left alone.
         if mark.steps == 0, !mark.said {
             mark.ignored = true
-            show("Heard, not done: “\(request.prefix(60))”" + (handsFree ? ". Say “OsmoDive” first to make sure." : ""))
+            show("Heard, not done: “\(request.prefix(60))”" + (handsFree ? ". Say “OpenGlide” first to make sure." : ""))
         }
         log()
     }
@@ -1813,7 +1817,7 @@ private final class NoBrain: Brain {
         var settle = 0.0, settles = 0, lead = 0.0, nextUsed = 0, nextDropped = 0
         /// Instant mode: ms from the start of this part to the end of talk. Simultaneous: how many parts the request had.
         var instant: Double?, split = 0
-        /// The error's type name for usage data, never its message.
+        /// The error's type name, never its message.
         var kind = ""
         /// Why the request had no early plan.
         var miss = ""
@@ -1847,9 +1851,6 @@ private final class NoBrain: Brain {
         if job.live != nil { row["instant"] = true; if let i = mark.instant { row["instant_lead_ms"] = Int(i) } }
         if mark.split > 0 { row["split"] = mark.split }
         lastTiming = row
-        if !mark.ignored {
-            Usage.task(failed: mark.failed, stopped: mark.stopped, steps: mark.steps, totalMs: Int(job.released.duration(to: .now).ms), firstMs: mark.first, errorKind: mark.kind, lane: mark.lane)
-        }
         // Words that were left alone were not part of this conversation.
         if !mark.ignored {
             let end = mark.failed ? "failed" : mark.stopped ? "the owner stopped it" : "done"
@@ -1859,7 +1860,7 @@ private final class NoBrain: Brain {
             if let home { Task { let t = await screen.title(home); if let i = talk.firstIndex(where: { $0.done.id == id }) { talk[i].done.title = t } } }
         }
         trail = []
-        let folder = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/Dive")
+        let folder = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/OpenGlide")
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let file = folder.appendingPathComponent("timings.jsonl")
         guard var data = try? JSONSerialization.data(withJSONObject: row, options: .sortedKeys) else { return }

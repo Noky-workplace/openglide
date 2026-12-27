@@ -1,6 +1,6 @@
 import Foundation
 
-/// The words OsmoDive's own rules look for, in the languages it listens in, so that a Czech or German
+/// The words OpenGlide's own rules look for, in the languages it listens in, so that a Czech or German
 /// button, or a spoken "stůj", counts the same as its English twin. Apps show their buttons in the
 /// language of the Mac, not the language the owner speaks, so the button lists count in every language at once.
 /// What the owner says counts in English and the language they picked (see `Spoken`), so a Spanish "para"
@@ -138,7 +138,7 @@ public enum Words {
     /// "Send me", "pošli mi": the owner asks for something to come to them.
     static let sendToMe: [String] = ["me", "us", "mi", "mně", "mne", "nám", "mir", "uns", "moi", "nous", "nam"]
 
-    /// Spoken lists by language. English is the exact list OsmoDive always had; another language adds to it.
+    /// Spoken lists by language. English is the exact list OpenGlide always had; another language adds to it.
     typealias ByLanguage = [String: [String]]
 
     /// A whole answer that says yes to a question. Only holding right Option answers, never the open microphone.
@@ -183,8 +183,8 @@ public enum Words {
     ]
     /// A whole utterance that ends hands-free.
     static let offs: ByLanguage = [
-        "en": ["stop listening", "go to sleep", "hands free off", "turn off hands free", "turn hands free off", "dive stop listening",
-               "osmo dive stop listening", "stop hands free"],
+        "en": ["stop listening", "go to sleep", "hands free off", "turn off hands free", "turn hands free off", "glide stop listening",
+               "open glide stop listening", "stop hands free"],
         "cs": ["přestaň poslouchat", "neposlouchej", "vypni handsfree", "vypni hands free"],
         "sk": ["prestaň počúvať", "nepočúvaj"],
         "de": ["hör auf zuzuhören", "nicht mehr zuhören"],
@@ -287,7 +287,7 @@ public struct Spoken: Sendable {
     }
 
     private static let all: [String: Spoken] = Dictionary(uniqueKeysWithValues: SpeechLanguage.codes.map { ($0, Spoken($0)) })
-    /// The words for a two-letter language code. A code OsmoDive has no words for gets English only.
+    /// The words for a two-letter language code. A code OpenGlide has no words for gets English only.
     public static func language(_ code: String) -> Spoken { all[code] ?? all["en"]! }
     /// The words for the language picked under Listening.
     public static var current: Spoken { language(SpeechLanguage.current.code) }

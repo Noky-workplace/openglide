@@ -401,6 +401,72 @@ private func fakeTool(_ printed: String) throws -> String {
     #expect(c.best != nil)
 }
 
+// MARK: - Free AI: Gemini and a local model
+
+private func gemini(_ replies: [String: (Int, String)], fallback: String? = nil, model: String) -> GeminiSession {
+    let host = "generativelanguage.googleapis.com"
+    FakeServer.lock.lock(); for (path, r) in replies { FakeServer.replies[host + "/v1beta/models/" + path + ":streamGenerateContent"] = (r.0, [:], r.1) }; FakeServer.lock.unlock()
+    let c = URLSessionConfiguration.ephemeral
+    c.protocolClasses = [FakeServer.self]
+    return GeminiSession(model: model, fallback: fallback, key: "AQ.test-key", configuration: c)
+}
+private func geminiSays(_ text: String, end: String? = "STOP", thought: Bool = false) -> String {
+    var first: [String: Any] = ["content": ["parts": [["text": text, "thought": thought]]]]
+    if let end { first["finishReason"] = end }
+    return "data: " + String(decoding: try! JSONSerialization.data(withJSONObject: ["candidates": [first]]), as: UTF8.self) + "\r\n\r\n"
+}
+private func all(_ s: AsyncThrowingStream<String, Error>) async throws -> [String] { var out: [String] = []; for try await l in s { out.append(l) }; return out }
+
+@Test func geminiStreamsStepsInGooglesOwnFormat() async throws {
+    let s = gemini(["steps": (200, geminiSays("open Safari", end: nil, thought: true) + geminiSays("open No", end: nil) + geminiSays("tes\ndone"))], model: "models/steps")
+    #expect(try await all(s.lines(for: "turn")) == ["open Notes", "done"])
+    let path = "generativelanguage.googleapis.com/v1beta/models/steps:streamGenerateContent"
+    let sent = try #require(FakeServer.request(path))
+    #expect(sent.url?.query == "alt=sse")
+    #expect(sent.value(forHTTPHeaderField: "x-goog-api-key") == "AQ.test-key")
+    // The key is never in the address, and never sent twice: Google refuses that.
+    #expect(sent.url?.absoluteString.contains("AQ.") == false && sent.value(forHTTPHeaderField: "Authorization") == nil)
+    let body = try #require(FakeServer.body(path))
+    #expect(body["systemInstruction"] != nil && body["contents"] != nil)
+}
+
+@Test func geminiFallsBackWhenTheFreeLimitIsUsedUp() async throws {
+    let s = gemini(["big": (429, "{}"), "small": (200, geminiSays("done"))], fallback: "small", model: "big")
+    #expect(try await all(s.lines(for: "turn")) == ["done"])
+    let none = gemini(["big-a": (429, "{}"), "small-a": (429, "{}")], fallback: "small-a", model: "big-a")
+    await #expect(performing: { try await all(none.lines(for: "turn")) }, throws: { $0.localizedDescription.contains("free limit") })
+}
+
+@Test func geminiNeverRunsHalfAnAnswer() async {
+    for (name, end) in [("cut", "MAX_TOKENS"), ("refused", "SAFETY"), ("broken", nil)] as [(String, String?)] {
+        let s = gemini([name: (200, geminiSays("click 1", end: end))], model: name)
+        var got: [String] = [], failed = false
+        do { for try await l in s.lines(for: "turn") { got.append(l) } } catch { failed = true }
+        #expect(failed && got.isEmpty, "\(name)")
+    }
+}
+
+@Test func geminiIsAFreeChoice() throws {
+    let free = ModelChoice.gemini()
+    #expect(free.isGemini && !free.isClaudeKey && !ModelChoice.claudeKey().isGemini)
+    // Free requests are counted, so no plan is started and thrown away.
+    #expect(free.earlyPlans == 0 && free.earlyTurns == 0)
+    #expect(GeminiSession.thinking(GeminiSession.quickModel) == "minimal" && GeminiSession.thinking("gemini-x") == nil)
+    let brains = try free.brains(folder: FileManager.default.temporaryDirectory, apps: [], key: "k")
+    #expect(brains.fast is GeminiSession && brains.strong is GeminiSession)
+    #expect(throws: BrainError.self) { try free.brains(folder: FileManager.default.temporaryDirectory, apps: [], key: nil) }
+}
+
+@Test func localSetupPicksAModelThatFits() {
+    let gb: UInt64 = 1_073_741_824
+    #expect(LocalSetup.model(memory: 8 * gb) == "qwen3.5:4b" && LocalSetup.model(memory: 16 * gb) == "qwen3.5:9b")
+    #expect(LocalSetup.pick(from: ["bge-m3:latest", "llama3.2:3b", "qwen3.5:4b"]) == "qwen3.5:4b")
+    #expect(LocalSetup.pick(from: ["nomic-embed-text:latest", "zephyr:7b"]) == "zephyr:7b")
+    #expect(LocalSetup.pick(from: ["nomic-embed-text:latest"]) == nil)
+    #expect(LocalSetup.script(memory: 8 * gb).contains("ollama pull qwen3.5:4b"))
+    #expect(Connections.setupScript(.local)?.contains("ollama.com/install.sh") == true)
+}
+
 // MARK: - Model list, setup prompt and key help
 
 private func fakeConfig(_ host: String, _ status: Int, _ body: String) -> URLSessionConfiguration {
@@ -427,7 +493,7 @@ private func fakeConfig(_ host: String, _ status: Int, _ body: String) -> URLSes
 @Test func setupPromptNamesTheRealFieldsAndKeepsTheKeyOutOfChat() {
     let t = SetupPrompt.text
     for name in ["\"AI Model\"", "\"Provider\"", "\"API key\"", "\"Local model\"", "\"Address\"", "\"Model\"", "\"Hard requests\"",
-                 "\"Presets\"", "\"Models\"", "\"Use This AI\"", "\"Show OsmoDive\"", "\"Get a Key\"", "\"Paste\"", "\"Test\""] {
+                 "\"Presets\"", "\"Models\"", "\"Use This AI\"", "\"Show OpenGlide\"", "\"Get a Key\"", "\"Paste\"", "\"Test\""] {
         #expect(t.contains(name), "\(name)")
     }
     #expect(t.contains("never ask me to paste my API key into this chat"))
@@ -443,6 +509,8 @@ private func fakeConfig(_ host: String, _ status: Int, _ body: String) -> URLSes
     #expect(KeyHelp.key(in: "sk-or-v1-abcdefghijklmnopqrstuvwxyz", for: router) != nil)
     #expect(KeyHelp.key(in: "sk-proj-abcdefghijklmnopqrstuvwxyz", for: router) == nil)
     #expect(KeyHelp.key(in: "AIzaSyAbcdefghijklmnopqrstuvwxyz012345", for: gemini) != nil)
+    #expect(KeyHelp.key(in: "AQ.Ab8RN6Iabcdefghijklmnopqrstuvwxyz", for: gemini) != nil)
+    #expect(KeyHelp.key(in: "sk-proj-abcdefghijklmnopqrstuvwxyz", for: gemini) == nil)
     #expect(KeyHelp.key(in: "hello there this is a sentence", for: other) == nil)
     #expect(KeyHelp.key(in: "short", for: other) == nil)
     #expect(KeyHelp.key(in: "any-server-token-1234567890", for: other) != nil)

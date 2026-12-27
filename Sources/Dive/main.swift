@@ -38,12 +38,12 @@ extension HUDState {
     private var watch: [Any] = []
     private var bag = Set<AnyCancellable>()
     private let hands = NSMenuItem(title: "Hands-free", action: #selector(toggleHands), keyEquivalent: "")
-    private let name = NSMenuItem(title: "Only listen after \"OsmoDive\"", action: #selector(toggleName), keyEquivalent: "")
+    private let name = NSMenuItem(title: "Only listen after \"OpenGlide\"", action: #selector(toggleName), keyEquivalent: "")
     private var home: NSWindow!
 
     func applicationDidFinishLaunching(_: Notification) {
         engine = Engine()
-        Usage.start(engine)
+        PrivacyMode.shared.engine = engine
         let host = NSHostingController(rootView: Pill(engine: engine))
         host.sizingOptions = .preferredContentSize
         panel = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
@@ -56,8 +56,8 @@ extension HUDState {
         engine.objectWillChange.receive(on: RunLoop.main).sink { [weak self] in self?.place() }.store(in: &bag)
 
         home = makeHomeWindow(HomeWindow(engine: engine))
-        if !home.setFrameUsingName("OsmoDive") { home.center() }
-        home.setFrameAutosaveName("OsmoDive")
+        if !home.setFrameUsingName("OpenGlide") { home.center() }
+        home.setFrameAutosaveName("OpenGlide")
         // Menu bar only: the Dock icon leaves with the window. A minimized window is not closed and keeps it.
         NotificationCenter.default.publisher(for: NSWindow.willCloseNotification, object: home)
             .sink { _ in MainActor.assumeIsolated { showDockIcon(windowOpen: false) } }.store(in: &bag)
@@ -65,7 +65,7 @@ extension HUDState {
         appMenu.addItem(withTitle: "Settings…", action: #selector(showHome), keyEquivalent: ",").target = self
         appMenu.addItem(.separator())
         appMenu.addItem(withTitle: "Close Window", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
-        appMenu.addItem(withTitle: "Quit OsmoDive", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        appMenu.addItem(withTitle: "Quit OpenGlide", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         appItem.submenu = appMenu
         bar.addItem(appItem)
         // Without this menu, paste does not work in the key and address fields.
@@ -101,12 +101,12 @@ extension HUDState {
         for (n, m) in modes.enumerated() { m.target = self; m.tag = n; menu.addItem(m) }
         engine.$asks.sink { [modes] on in modes[0].state = on ? .off : .on; modes[1].state = on ? .on : .off }.store(in: &bag)
         menu.addItem(.separator())
-        let show = NSMenuItem(title: "Show OsmoDive", action: #selector(showHome), keyEquivalent: ",")
+        let show = NSMenuItem(title: "Show OpenGlide", action: #selector(showHome), keyEquivalent: ",")
         show.target = self; show.image = NSImage(systemSymbolName: "macwindow", accessibilityDescription: nil); menu.addItem(show)
         let access = NSMenuItem(title: "Accessibility Settings…", action: #selector(settings), keyEquivalent: "")
         access.target = self; access.image = NSImage(systemSymbolName: "accessibility", accessibilityDescription: nil); menu.addItem(access)
         menu.addItem(.separator())
-        menu.addItem(withTitle: "Quit OsmoDive", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        menu.addItem(withTitle: "Quit OpenGlide", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         item.menu = menu
         if !testing { Updater.shared.attach(menu); Updater.shared.start() }
 
@@ -172,8 +172,8 @@ extension HUDState {
     /// The menu bar mark, the app icon's bars and dot: bars light up while you hold the key, the dot opens to a ring
     /// in hands-free, and three dots show while it works.
     private func refreshIcon() {
-        let (lit, dot, label): (Bool, Mark.Dot, String) = engine.listening ? (true, .solid, "OsmoDive, listening") : engine.running ? (false, .three, "OsmoDive, working")
-            : engine.handsFree ? (true, .ring, "OsmoDive, hands-free") : (false, .solid, "OsmoDive")
+        let (lit, dot, label): (Bool, Mark.Dot, String) = engine.listening ? (true, .solid, "OpenGlide, listening") : engine.running ? (false, .three, "OpenGlide, working")
+            : engine.handsFree ? (true, .ring, "OpenGlide, hands-free") : (false, .solid, "OpenGlide")
         guard item.button?.image?.accessibilityDescription != label else { return }
         item.button?.image = Mark.menuBar(bars: lit, dot: dot, label: label)
     }
@@ -184,7 +184,7 @@ extension HUDState {
         refreshIcon()
         // VoiceOver reads a new question out loud, since the overlay never takes focus.
         if let q = engine.question, q != asked {
-            NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested, userInfo: [.announcement: "OsmoDive asks: \(q)", .priority: NSAccessibilityPriorityLevel.high.rawValue])
+            NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested, userInfo: [.announcement: "OpenGlide asks: \(q)", .priority: NSAccessibilityPriorityLevel.high.rawValue])
         }
         asked = engine.question
         panel.ignoresMouseEvents = engine.question == nil
@@ -196,7 +196,7 @@ extension HUDState {
     }
 
     @objc private func toggleHands() {
-        // A connected voice model takes the double tap. Hands-free in the window stays OsmoDive's own speech.
+        // A connected voice model takes the double tap. Hands-free in the window stays OpenGlide's own speech.
         if VoiceChoice.saved.provider != .local, !engine.handsFree { return VoiceLink.shared.toggle(engine) }
         engine.setHandsFree(!engine.handsFree)
     }
@@ -206,7 +206,7 @@ extension HUDState {
     @objc private func showHome() { showDockIcon(windowOpen: true); bringForward(); home.makeKeyAndOrderFront(nil) }
     /// The Dock icon, Spotlight or Launchpad, while Dive is already open.
     func applicationShouldHandleReopen(_: NSApplication, hasVisibleWindows _: Bool) -> Bool { showHome(); return false }
-    func applicationWillTerminate(_: Notification) { VoiceLink.shared.stop(nil); engine.shutdown(); Usage.finish() }
+    func applicationWillTerminate(_: Notification) { VoiceLink.shared.stop(nil); engine.shutdown(); }
 }
 
 /// Reads Brave's control list and clicks nothing. Saves roles and timings, and
@@ -226,7 +226,7 @@ extension HUDState {
             if let app = NSRunningApplication.runningApplications(withBundleIdentifier: target).first {
                 out["find"] = await Screen().find(String(words), Front(pid: app.processIdentifier, name: "App", bundle: target))
             } else { out["app"] = "not running" }
-            let file = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/Dive/inspect-find.json")
+            let file = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/OpenGlide/inspect-find.json")
             do {
                 try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
                 let data = try JSONSerialization.data(withJSONObject: out, options: [.prettyPrinted, .sortedKeys])
@@ -265,7 +265,7 @@ extension HUDState {
             }
             if let url = back?.bundleURL { _ = try? await NSWorkspace.shared.openApplication(at: url, configuration: .init()) }
         } else { out["app"] = "not running" }
-        let file = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/Dive/inspect.json")
+        let file = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/OpenGlide/inspect.json")
         try? JSONSerialization.data(withJSONObject: out, options: [.prettyPrinted, .sortedKeys]).write(to: file)
         NSApp.terminate(nil)
     }
@@ -288,7 +288,7 @@ extension HUDState {
             v.frame.size = NSSize(width: 780, height: 620); v.layoutSubtreeIfNeeded()
             // Give the AI check a moment, so the picture shows what it found.
             try? await sleepMS(3000); v.layoutSubtreeIfNeeded()
-            if let r = v.bitmapImageRepForCachingDisplay(in: v.bounds) { v.cacheDisplay(in: v.bounds, to: r); try? r.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: "/tmp/osmodive-window.png")) }
+            if let r = v.bitmapImageRepForCachingDisplay(in: v.bounds) { v.cacheDisplay(in: v.bounds, to: r); try? r.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: "/tmp/openglide-window.png")) }
             return save([["mode": "window"]])
         }
         if CommandLine.arguments.contains("--bench-ears") { return save(await ears(engine)) }
@@ -516,7 +516,7 @@ extension HUDState {
             for attempt in 1...4 {
                 guard await calm() else { rows.append(["mode": "gave up, Mac in use: \(name)"]); return }
                 left = false; first = true; base = engine.touches
-                await play(engine.nameOnly ? "Osmo Dive, open Calculator." : "Open Calculator.", gap: 1.6); await wait(); try? await sleepMS(600)
+                await play(engine.nameOnly ? "Open Glide, open Calculator." : "Open Calculator.", gap: 1.6); await wait(); try? await sleepMS(600)
                 await body(); await wait(); try? await sleepMS(400)
                 if !left, engine.touches == base { return await row(name) }
                 if attempt == 4 { await row("interrupted: \(name)") }
@@ -535,10 +535,10 @@ extension HUDState {
         }
         engine.nameOnly = true
         await part("name only: no name, expect no steps") { await play("Clear it and work out two times two.", gap: 2) }
-        await part("name only: with name, expect 27") { await play("Osmo Dive, clear it and work out three times nine.", gap: 1.6) }
-        await part("name only: name, then the request, expect 33") { await play("Osmo Dive.", gap: 1.5); await play("Clear it and work out three times eleven.", gap: 1.6) }
+        await part("name only: with name, expect 27") { await play("Open Glide, clear it and work out three times nine.", gap: 1.6) }
+        await part("name only: name, then the request, expect 33") { await play("Open Glide.", gap: 1.5); await play("Clear it and work out three times eleven.", gap: 1.6) }
         await part("name only: stop needs no name") {
-            await play("Osmo Dive, clear it and work out one plus two plus three plus four plus five plus six plus seven plus eight plus nine plus one plus two plus three plus four plus five plus six plus seven.", gap: 1.0)
+            await play("Open Glide, clear it and work out one plus two plus three plus four plus five plus six plus seven plus eight plus nine plus one plus two plus three plus four plus five plus six plus seven.", gap: 1.0)
             await play("Stop.", gap: 1.2)
         }
         engine.nameOnly = false
@@ -808,7 +808,7 @@ extension HUDState {
     }
 
     private static func save(_ rows: [[String: Any]]) {
-        let file = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/Dive/bench.json")
+        let file = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/OpenGlide/bench.json")
         try? JSONSerialization.data(withJSONObject: rows, options: [.prettyPrinted, .sortedKeys]).write(to: file)
         NSApp.terminate(nil)
     }

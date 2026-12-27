@@ -25,19 +25,19 @@ public enum OpenTalk: Equatable, Sendable {
         return words.stops.contains(k) ? .stop : .request
     }
 
-    /// How speech recognition writes the name. "Osmo drive" and "Ozmo dive" are the same word misheard.
-    /// Czech and Slovak speech can write it as it sounds: "Osmo dajv".
-    private static let name = #"(?i)^\s*(?:(?:hey|hi|okay|ok|ahoj|hallo|hej)[, ]+)?(?:(?:osmo|ozmo|asmo|osmos)[\s.,-]*(?:dive|divé|drive|dyve|dives|died|dajv|dajf|dejv)|dive)"#
+    /// How speech recognition writes the name. "Open glider" and "Open Clyde" are the same words misheard.
+    /// Czech and Slovak speech can write it as it sounds: "Open glajd".
+    private static let name = #"(?i)^\s*(?:(?:hey|hi|okay|ok|ahoj|hallo|hej)[, ]+)?(?:open[\s.,-]*(?:glide|glides|glider|glyde|clyde|glajd)|glide)"#
 
     /// Only the name, so the request comes next.
     public static func calls(_ text: String) -> Bool { text.range(of: name + #"[\s,.!?:]*$"#, options: .regularExpression) != nil }
 
-    /// The request after Dive's name. Then there is no doubt who the words are for.
+    /// The request after OpenGlide's name. Then there is no doubt who the words are for.
     public static func direct(_ text: String) -> String? {
         guard let r = text.range(of: name + #"\b[,.!?: ]+(?=\S)"#, options: .regularExpression) else { return nil }
         let rest = String(text[r.upperBound...])
-        // "Dive into the report" is ordinary speech.
-        return rest.range(of: #"(?i)^(in|into|deep|deeper|bar|down)\b"#, options: .regularExpression) == nil ? rest : nil
+        // "Glide down the page" is ordinary speech.
+        return rest.range(of: #"(?i)^(in|into|over|through|path|down)\b"#, options: .regularExpression) == nil ? rest : nil
     }
 
     /// The owner means the thing under the pointer.

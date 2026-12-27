@@ -34,31 +34,32 @@ public struct ModelList: Equatable, Sendable {
 /// setting up another model. Field and button names match the AI Model page exactly.
 public enum SetupPrompt {
     public static let text = """
-    Help me set up OsmoDive, a Mac app I control by voice, to use a different AI model. Walk me through it one step at a time and wait for me after each step.
+    Help me set up OpenGlide, a Mac app I control by voice, to use a different AI model. Walk me through it one step at a time and wait for me after each step.
 
-    What OsmoDive needs:
-    - A server that speaks the OpenAI chat completions format (it calls <Address>/chat/completions with streaming). For example: OpenAI (https://api.openai.com/v1), OpenRouter (https://openrouter.ai/api/v1), Gemini (https://generativelanguage.googleapis.com/v1beta/openai), or a local Ollama (http://localhost:11434/v1) or LM Studio (http://localhost:1234/v1) on this Mac.
+    What OpenGlide needs:
+    - A server that speaks the OpenAI chat completions format (it calls <Address>/chat/completions with streaming). For example: OpenAI (https://api.openai.com/v1), OpenRouter (https://openrouter.ai/api/v1), or a local Ollama (http://localhost:11434/v1) or LM Studio (http://localhost:1234/v1) on this Mac.
+    - For a free start, I can pick "Google Gemini" under "Provider" with a free key from https://aistudio.google.com/apikey (OpenGlide's address for it is https://generativelanguage.googleapis.com/v1beta/openai). Google may use what is sent on the free plan to improve its products.
     - A fast model that follows short instructions well. A model that can read images helps when "Look at pictures" is on.
     - If I have a ChatGPT plan instead, I can pick "ChatGPT plan" and choose a model under "Model". Models under "Other models" also work but may be slower.
     - If I have an Anthropic API key, I can pick "Claude API key (fast)" under "Provider" instead. It talks to Anthropic directly and has its own "API key" field with the same buttons.
 
-    Where it goes in OsmoDive:
-    1. Click the OsmoDive icon in the menu bar and choose "Show OsmoDive".
+    Where it goes in OpenGlide:
+    1. Click the OpenGlide icon in the menu bar and choose "Show OpenGlide".
     2. Open the "AI Model" page.
-    3. Under "Provider", choose "API key" for a server on the internet, or "Local model" for Ollama or LM Studio on this Mac.
+    3. Under "Provider", choose "Google Gemini" for the free key, "API key" for another server on the internet, or "Local model" for Ollama or LM Studio on this Mac.
     4. Fill in the fields:
-       - "Address": the base URL. The "Presets" button fills in OpenAI, OpenRouter, Gemini, Ollama or LM Studio. It must start with https, except localhost.
+       - "Address": the base URL. The "Presets" button fills in OpenAI, OpenRouter, its free models, Ollama or LM Studio. It must start with https, except localhost.
        - "Model": the exact model name the server uses. The "Models" button loads the list.
        - "Hard requests": optional, a stronger model for hard requests. Empty means the same model.
-       - "API key": only for "API key". "Get a Key" opens the provider's key page. "Paste" fills it from my clipboard. "Test" checks the key for free.
+       - "API key": only for "Google Gemini" and "API key". "Get a Key" opens the provider's key page. "Paste" fills it from my clipboard. "Test" checks the key for free.
     5. Click "Use This AI".
 
     Please help me:
     - Pick a provider and a model for my needs and budget.
-    - Install and start Ollama or LM Studio and download a model, if I want a local one.
+    - Set up a local model, if I want one: the "Set Up" button under "Local model" installs Ollama and downloads a model.
     - Make an API key on the provider's website, if I need one.
-    - Fix any error the "Test" button or OsmoDive shows.
+    - Fix any error the "Test" button or OpenGlide shows.
 
-    Important: never ask me to paste my API key into this chat, and never put it in a file or a command. I paste the key only into the "API key" field in OsmoDive, which keeps it in my macOS keychain.
+    Important: never ask me to paste my API key into this chat, and never put it in a file or a command. I paste the key only into the "API key" field in OpenGlide, which keeps it in my macOS keychain.
     """
 }

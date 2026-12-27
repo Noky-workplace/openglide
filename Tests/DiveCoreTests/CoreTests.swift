@@ -100,11 +100,11 @@ private func verdict(_ s: Step, _ t: Target? = nil, focus: Target? = nil, app: S
 }
 
 @Test func namingAndPointing() {
-    #expect(OpenTalk.direct("Dive, open Notes") == "open Notes" && OpenTalk.direct("Hey Dive open Notes") == "open Notes")
-    #expect(OpenTalk.direct("Osmo Dive, open Notes") == "open Notes" && OpenTalk.direct("hey osmodive open Notes") == "open Notes" && OpenTalk.direct("Osmo, open Notes") == nil)
-    #expect(OpenTalk.direct("Dive into the report") == nil && OpenTalk.direct("Dive") == nil && OpenTalk.direct("open Dive now") == nil)
-    for t in ["Osmo Dive.", "OsmoDive", "Hey, Osmo Drive!", "Ozmo dive?"] { #expect(OpenTalk.calls(t), "\(t)") }
-    #expect(OpenTalk.direct("Ozmo drive, open Notes") == "open Notes" && !OpenTalk.calls("Osmo Dive, open Notes") && !OpenTalk.calls("open Notes") && OpenTalk.direct("Osmo died, open notes.") == "open notes." && OpenTalk.direct("drive to work") == nil)
+    #expect(OpenTalk.direct("Glide, open Notes") == "open Notes" && OpenTalk.direct("Hey Glide open Notes") == "open Notes")
+    #expect(OpenTalk.direct("Open Glide, open Notes") == "open Notes" && OpenTalk.direct("hey openglide open Notes") == "open Notes" && OpenTalk.direct("Osmo, open Notes") == nil)
+    #expect(OpenTalk.direct("Glide into the report") == nil && OpenTalk.direct("Glide") == nil && OpenTalk.direct("open Drive now") == nil)
+    for t in ["Open Glide.", "OpenGlide", "Hey, Open Glider!", "Open Clyde?"] { #expect(OpenTalk.calls(t), "\(t)") }
+    #expect(OpenTalk.direct("Open glider, open Notes") == "open Notes" && !OpenTalk.calls("Open Glide, open Notes") && !OpenTalk.calls("open Notes") && OpenTalk.direct("Open Clyde, open notes.") == "open notes." && OpenTalk.direct("drive to work") == nil)
     #expect(OpenTalk.points("what is this") && OpenTalk.points("Click that one") && !OpenTalk.points("open Notes"))
     #expect(Prompt.turn(app: "A", targets: [], request: "open this", history: [], pointing: "The owner is pointing at control 3").contains("\nThe owner is pointing at control 3\nRequest: open this"))
 }

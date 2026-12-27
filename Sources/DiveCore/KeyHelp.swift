@@ -6,18 +6,18 @@ public enum KeyHelp {
         public let name: String
         /// The provider's page where the owner makes a key.
         public let page: URL
-        /// How its keys start, when that is known.
-        let prefix: String
+        /// How its keys start, when that is known. Any one of them counts.
+        let prefixes: [String]
     }
 
     public static let providers: [String: Provider] = [
-        "api.openai.com": Provider(name: "OpenAI", page: URL(string: "https://platform.openai.com/api-keys")!, prefix: "sk-"),
-        "openrouter.ai": Provider(name: "OpenRouter", page: URL(string: "https://openrouter.ai/settings/keys")!, prefix: "sk-or-"),
-        "generativelanguage.googleapis.com": Provider(name: "Gemini", page: URL(string: "https://aistudio.google.com/apikey")!, prefix: "AIza"),
-        "api.anthropic.com": Provider(name: "Anthropic", page: URL(string: "https://platform.claude.com/settings/keys")!, prefix: "sk-ant-"),
+        "api.openai.com": Provider(name: "OpenAI", page: URL(string: "https://platform.openai.com/api-keys")!, prefixes: ["sk-"]),
+        "openrouter.ai": Provider(name: "OpenRouter", page: URL(string: "https://openrouter.ai/settings/keys")!, prefixes: ["sk-or-"]),
+        "generativelanguage.googleapis.com": Provider(name: "Gemini", page: URL(string: "https://aistudio.google.com/apikey")!, prefixes: ["AIza", "AQ."]),
+        "api.anthropic.com": Provider(name: "Anthropic", page: URL(string: "https://platform.claude.com/settings/keys")!, prefixes: ["sk-ant-"]),
     ]
 
-    /// The provider behind a server address, when OsmoDive knows it.
+    /// The provider behind a server address, when OpenGlide knows it.
     public static func provider(for server: URL?) -> Provider? { server?.host.flatMap { providers[$0.lowercased()] } }
 
     /// The key in copied text, or nil when the text does not look like a key for this server.
@@ -26,7 +26,7 @@ public enum KeyHelp {
         let key = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard (20...512).contains(key.count), key.unicodeScalars.allSatisfy({ $0.isASCII && $0.value > 32 && $0.value < 127 }) else { return nil }
         guard let p = provider(for: server) else { return key }
-        guard key.hasPrefix(p.prefix) else { return nil }
+        guard p.prefixes.contains(where: key.hasPrefix) else { return nil }
         // An OpenRouter or Anthropic key also starts with "sk-", but it is not an OpenAI key.
         if p.name == "OpenAI", key.hasPrefix("sk-or-") || key.hasPrefix("sk-ant-") { return nil }
         return key
@@ -57,9 +57,10 @@ public struct KeyCheck: Equatable, Sendable {
 
 extension ServerSession {
     /// Checks a key with calls that cost nothing: the model list, or OpenRouter's key page. Never asks the model anything.
-    /// Lines are OsmoDive's own words, never the server's, so no part of the key can show.
+    /// Lines are OpenGlide's own words, never the server's, so no part of the key can show.
     public static func check(_ server: URL, key: String?, model: String, timeout: TimeInterval = 10,
                              configuration: URLSessionConfiguration = .ephemeral) async -> KeyCheck {
+        if GeminiSession.serves(server) { return await GeminiSession.check(key: key, model: model, timeout: timeout, configuration: configuration) }
         guard let key = key?.trimmingCharacters(in: .whitespacesAndNewlines), !key.isEmpty else { return KeyCheck(ok: false, line: "Type or paste a key first.") }
         configuration.timeoutIntervalForRequest = timeout
         configuration.urlCache = nil; configuration.httpShouldSetCookies = false
@@ -86,8 +87,7 @@ extension ServerSession {
             let rows = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["data"] as? [[String: Any]] ?? []
             let names = rows.compactMap { $0["id"] as? String }
             let wanted = model.trimmingCharacters(in: .whitespacesAndNewlines)
-            // Gemini lists names as "models/gemini-...", and both forms work.
-            if !wanted.isEmpty, !names.isEmpty, !names.contains(wanted), !names.contains("models/" + wanted) {
+            if !wanted.isEmpty, !names.isEmpty, !names.contains(wanted) {
                 return KeyCheck(ok: false, line: "The key works, but this server has no model \(wanted.prefix(60)).")
             }
             return KeyCheck(ok: true, line: wanted.isEmpty || names.isEmpty ? "The key works." : "The key works and the model is there.")
@@ -96,7 +96,7 @@ extension ServerSession {
         }
     }
 
-    private static func refusal(_ code: Int) -> String? {
+    static func refusal(_ code: Int) -> String? {
         switch code {
         case 200: nil
         case 401, 403: "The server did not accept this key."

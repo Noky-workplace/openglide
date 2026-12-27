@@ -9,7 +9,7 @@ enum SpokenSettingsLinks {
     static let kokoro = SpokenVoice.server(address: "http://localhost:8880/v1", model: "kokoro", voice: "af_heart")
 }
 
-/// "Spoken replies" on the Listening page: when OsmoDive speaks its answers, the voice, and the speed.
+/// "Spoken replies" on the Listening page: when OpenGlide speaks its answers, the voice, and the speed.
 /// The connected voice conversation above it keeps its own voice.
 struct SpokenRepliesSettings<M: DiveModel>: View {
     @ObservedObject var engine: M
@@ -50,7 +50,7 @@ struct SpokenRepliesSettings<M: DiveModel>: View {
 
     private var footer: String? {
         var lines: [String] = []
-        if settings.voice.sendsText { lines.append("The text OsmoDive speaks goes to \(settings.voice.company).") }
+        if settings.voice.sendsText { lines.append("The text OpenGlide speaks goes to \(settings.voice.company).") }
         if blocked { lines.append("Private mode is on, so the Mac voice speaks instead.") }
         if settings.voice.kind == .server, !settings.voice.sendsText { lines.append("A server at localhost keeps the text on this Mac.") }
         return lines.isEmpty ? nil : lines.joined(separator: " ")
@@ -129,7 +129,7 @@ struct SpokenRepliesSettings<M: DiveModel>: View {
     @ViewBuilder private var systemExtras: some View {
         if speaker.personal == .ask {
             RowDivider()
-            SettingRow("Personal Voice", symbol: "person.crop.circle.fill", tint: .indigo, detail: "Let OsmoDive speak in the voice you made on this Mac.") {
+            SettingRow("Personal Voice", symbol: "person.crop.circle.fill", tint: .indigo, detail: "Let OpenGlide speak in the voice you made on this Mac.") {
                 Button("Allow") { speaker.allowPersonalVoice() }
             }
         }

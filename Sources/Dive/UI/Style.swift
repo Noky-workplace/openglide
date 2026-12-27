@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// Spacing, type and shared pieces for every OsmoDive screen. Change a value here, not in a view.
+/// Spacing, type and shared pieces for every OpenGlide screen. Change a value here, not in a view.
 enum Space {
     static let xs: CGFloat = 4, s: CGFloat = 8, m: CGFloat = 12, l: CGFloat = 16, xl: CGFloat = 24, xxl: CGFloat = 32
     /// Corner radius of a settings group and of the overlay.
@@ -16,7 +16,7 @@ extension Font {
 }
 
 extension Color {
-    /// The OsmoDive accent, a deep sky blue that reads on light and dark.
+    /// The OpenGlide accent, a deep sky blue that reads on light and dark.
     static let dive = Color(nsColor: NSColor(name: "dive") { a in
         a.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? NSColor(red: 0.36, green: 0.62, blue: 1, alpha: 1) : NSColor(red: 0.04, green: 0.42, blue: 0.95, alpha: 1)
     })

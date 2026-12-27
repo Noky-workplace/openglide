@@ -58,7 +58,7 @@ public enum TalkShortcut: Equatable, Hashable, Sendable {
         }
     }
 
-    /// Anonymous usage data gets this, never the keys.
+    /// Only what kind of shortcut it is, never the keys.
     public var kind: String {
         switch self {
         case .single(let s): s.rawValue.lowercased()
@@ -140,7 +140,7 @@ public enum TalkShortcut: Equatable, Hashable, Sendable {
     /// Why this shortcut cannot be used, in one line. Nil when it can.
     public var refusal: String? {
         guard case .key(let code, let m, let label) = self else { return nil }
-        if code == 53 { return "Escape stops OsmoDive and answers No, so it cannot be the talk shortcut." }
+        if code == 53 { return "Escape stops OpenGlide and answers No, so it cannot be the talk shortcut." }
         if Self.functionKeys[code] != nil { return nil }
         // The owner's label, and the same key on a US keyboard, so a Cyrillic or French layout gets the same answer.
         let labels = [label, Self.label(code, typed: nil)]
@@ -231,7 +231,7 @@ public struct TalkPress: Sendable {
     /// The keys are down from recording them. They start nothing until they were up once.
     public mutating func ignoreUntilUp() { state = .spent }
 
-    /// OsmoDive is about to press these same keys for a request.
+    /// OpenGlide is about to press these same keys for a request.
     public mutating func ourOwnPress(at now: Double) { deafUntil = now + 0.3 }
 
     private mutating func end(at now: Double) -> Action {

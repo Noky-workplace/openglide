@@ -3,14 +3,14 @@ import Combine
 import DiveCore
 import SwiftUI
 
-/// Checks GitHub for a newer OsmoDive at launch and once a day, and updates the clone it was built from.
-/// The clone's folder is written by Support/install to ~/Library/Application Support/OsmoDive/source.
+/// Checks GitHub for a newer OpenGlide at launch and once a day, and updates the clone it was built from.
+/// The clone's folder is written by Support/install to ~/Library/Application Support/OpenGlide/source.
 @MainActor final class Updater: ObservableObject {
     static let shared = Updater()
 
     /// The version in this app's Info.plist, set from the VERSION file by Support/build-app. Nil outside an app bundle.
     nonisolated static let current = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String
-    nonisolated static let sourceFile = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/OsmoDive/source")
+    nonisolated static let sourceFile = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/OpenGlide/source")
 
     @Published private(set) var available: Release?
     @Published private(set) var working = false
@@ -89,8 +89,8 @@ import SwiftUI
 
     /// A .command file opens in Terminal with no extra permission.
     private static func script(clone: String, page: URL) -> URL? {
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("OsmoDive-update-\(UUID().uuidString)")
-        let file = dir.appendingPathComponent("Update OsmoDive.command")
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("OpenGlide-update-\(UUID().uuidString)")
+        let file = dir.appendingPathComponent("Update OpenGlide.command")
         let text = Updates.terminalScript(clone: clone, page: page)
         do {
             try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -107,7 +107,7 @@ import SwiftUI
     @objc func update() { Updater.shared.update() }
 }
 
-/// "Update available" with an Update button, at the top of the OsmoDive window.
+/// "Update available" with an Update button, at the top of the OpenGlide window.
 struct UpdateBanner: View {
     @ObservedObject var updater = Updater.shared
     var body: some View {
@@ -120,7 +120,7 @@ struct UpdateCard: View {
     let tag: String, working: Bool
     let update: () -> Void
     var body: some View {
-        SettingRow("Update available", symbol: "arrow.down.circle.fill", tint: .dive, detail: "OsmoDive \(tag) is out.") {
+        SettingRow("Update available", symbol: "arrow.down.circle.fill", tint: .dive, detail: "OpenGlide \(tag) is out.") {
             Button("Update") { update() }.buttonStyle(.borderedProminent).tint(.dive).disabled(working)
         }
         .background(Color.dive.opacity(0.08), in: RoundedRectangle(cornerRadius: Space.card, style: .continuous))
@@ -135,7 +135,7 @@ struct UpdateToggle: View {
     var body: some View {
         ToggleRow(title: "Check for updates", symbol: "arrow.triangle.2.circlepath", tint: .green,
                   detail: privacy.isOn ? "Off in private mode. Update by hand: git pull && Support/install."
-                                       : "Once a day, OsmoDive asks GitHub for the newest version.",
+                                       : "Once a day, OpenGlide asks GitHub for the newest version.",
                   isOn: Binding(get: { updater.enabled && !privacy.isOn }, set: { updater.enabled = $0 }))
             .disabled(privacy.isOn)
     }

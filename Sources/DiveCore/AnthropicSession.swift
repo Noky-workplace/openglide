@@ -13,7 +13,7 @@ public final class AnthropicSession: Brain, @unchecked Sendable {
     nonisolated(unsafe) static var retryAfter = 1.0
     /// One line for the local log when the warm request fails. It holds no key and none of the server's words.
     nonisolated(unsafe) static var note: (String) -> Void = { line in
-        let folder = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/Dive")
+        let folder = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/OpenGlide")
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let file = folder.appendingPathComponent("brain.log"), row = Data("\(ISO8601DateFormatter().string(from: Date())) \(line)\n".utf8)
         if let h = try? FileHandle(forWritingTo: file) { h.seekToEndOfFile(); h.write(row); try? h.close() } else { try? row.write(to: file) }

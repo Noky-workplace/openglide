@@ -53,7 +53,7 @@ final class LocalDictation: SpeechSource {
     init(locale: Locale, report: @escaping (SpeechUpdate) -> Void) throws {
         guard let recognizer = SFSpeechRecognizer(locale: locale), recognizer.isAvailable,
             recognizer.supportsOnDeviceRecognition
-        else { throw DiveError("macOS cannot hear this language on this Mac yet. Set up Parakeet speech in the OsmoDive window, or add the language under Keyboard > Dictation.") }
+        else { throw DiveError("macOS cannot hear this language on this Mac yet. Set up Parakeet speech in the OpenGlide window, or add the language under Keyboard > Dictation.") }
         self.recognizer = recognizer
         self.report = report
         begin()

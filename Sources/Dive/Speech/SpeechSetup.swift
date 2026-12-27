@@ -19,12 +19,12 @@ import Foundation
     }
     /// Show the offer: Apple silicon, nothing installed yet.
     var needed: Bool { Self.supported && SpeechLanguage.current.model != nil && !Parakeet.installed }
-    static let intel = "This Mac has an Intel chip, so OsmoDive uses Apple's speech recognition. The better speech model needs Apple silicon."
+    static let intel = "This Mac has an Intel chip, so OpenGlide uses Apple's speech recognition. The better speech model needs Apple silicon."
 
     /// `done` runs on the main actor after a good install.
     func start(model: SpeechLanguage.Model, script: String? = Bundle.main.path(forResource: "setup-speech", ofType: nil), done: @escaping () -> Void) {
         guard Self.supported, process == nil else { return }
-        guard let script else { Usage.setup("speech", "failed", kind: "installer_missing"); return state = .failed("The installer is missing from this copy of OsmoDive. Reinstall the app.") }
+        guard let script else { return state = .failed("The installer is missing from this copy of OpenGlide. Reinstall the app.") }
         let p = Process(), out = Pipe()
         p.executableURL = URL(fileURLWithPath: "/bin/zsh")
         p.arguments = [script, model.rawValue]
@@ -44,14 +44,12 @@ import Foundation
             DispatchQueue.main.async { MainActor.assumeIsolated {
                 guard let self else { return }
                 self.process = nil
-                let seconds = Date().timeIntervalSince(self.began)
-                if code == 0, Parakeet.installed(model) { self.state = .done; Usage.setup("speech", "done", seconds: seconds); Usage.speech("parakeet", installSeconds: seconds); done() }
-                else { Usage.setup("speech", "failed", kind: "install_exit_\(code)", seconds: seconds); self.state = .failed(tail.last.isEmpty ? "The install stopped. Check your internet connection and try again." : tail.last) }
+                if code == 0, Parakeet.installed(model) { self.state = .done; done() }
+                else { self.state = .failed(tail.last.isEmpty ? "The install stopped. Check your internet connection and try again." : tail.last) }
             } }
         }
-        do { try p.run() } catch { Usage.setup("speech", "failed", kind: "launch_failed"); return state = .failed("The install could not start.") }
+        do { try p.run() } catch { return state = .failed("The install could not start.") }
         began = Date()
-        Usage.setup("speech", "started")
         process = p
         state = .running("Starting the install")
     }

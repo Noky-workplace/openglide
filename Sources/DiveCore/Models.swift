@@ -14,14 +14,17 @@ public struct ModelChoice: Codable, Equatable, Sendable {
     }
 
     /// Next turns a request may start early and throw away. A local model answers one at a time, so there it would only be in the way.
-    public var earlyTurns: Int { switch kind { case .claude, .chatgpt: 2; case .api: 1; case .local: 0 } }
+    /// Gemini's free plan counts requests per minute and per day, so none is thrown away there.
+    public var earlyTurns: Int { if isGemini { return 0 }; return switch kind { case .claude, .chatgpt: 2; case .api: 1; case .local: 0 } }
     /// Plans started while the owner is still talking. Each one costs usage, or slows a local model down.
-    public var earlyPlans: Int { switch kind { case .claude, .chatgpt: 3; case .api: 1; case .local: 0 } }
+    public var earlyPlans: Int { if isGemini { return 0 }; return switch kind { case .claude, .chatgpt: 3; case .api: 1; case .local: 0 } }
 
-    public static let presets: [(name: String, kind: Kind, address: String)] = [
-        ("Ollama", .local, "http://localhost:11434/v1"), ("LM Studio", .local, "http://localhost:1234/v1"),
-        ("OpenAI", .api, "https://api.openai.com/v1"), ("OpenRouter", .api, "https://openrouter.ai/api/v1"),
-        ("Gemini", .api, "https://generativelanguage.googleapis.com/v1beta/openai"),
+    public static let presets: [(name: String, kind: Kind, address: String, model: String)] = [
+        ("Ollama", .local, "http://localhost:11434/v1", ""), ("LM Studio", .local, "http://localhost:1234/v1", ""),
+        ("OpenAI", .api, "https://api.openai.com/v1", ""), ("OpenRouter", .api, "https://openrouter.ai/api/v1", ""),
+        // OpenRouter picks one of its free models for each request.
+        ("OpenRouter, free models", .api, "https://openrouter.ai/api/v1", "openrouter/free"),
+        ("Gemini", .api, GeminiSession.address, GeminiSession.quickModel),
     ]
 
     /// The server to call. "Local" must be this Mac, and any other server must be encrypted,
@@ -42,6 +45,12 @@ public struct ModelChoice: Codable, Equatable, Sendable {
     }
     public var isClaudeKey: Bool { kind == .api && (try? server()).map(AnthropicSession.serves) == true }
 
+    /// Google Gemini with a free key from Google AI Studio.
+    public static func gemini(model: String = GeminiSession.quickModel, strong: String = GeminiSession.strongModel) -> ModelChoice {
+        ModelChoice(.api, address: GeminiSession.address, model: model, strong: strong)
+    }
+    public var isGemini: Bool { kind == .api && (try? server()).map(GeminiSession.serves) == true }
+
     /// Keys are saved per server, so a key never goes to another one.
     public var keyName: String? { (try? server()).flatMap { u in u.host.map { $0.lowercased() + (u.port.map { ":\($0)" } ?? "") } } }
 
@@ -49,7 +58,7 @@ public struct ModelChoice: Codable, Equatable, Sendable {
     public func brains(folder: URL, apps: [String], key: String?) throws -> (fast: Brain, spare: Brain, strong: Brain) {
         switch kind {
         case .claude:
-            // Empty means the tested default. The owner can pick Haiku for the quick lanes in the OsmoDive window.
+            // Empty means the tested default. The owner can pick Haiku for the quick lanes in the OpenGlide window.
             let pick = model.trimmingCharacters(in: .whitespaces), hard = strong.trimmingCharacters(in: .whitespaces)
             let quick = pick.isEmpty ? ClaudeSession.quickModel : pick
             return (ClaudeSession(model: quick, quick: true, folder: folder, apps: apps),
@@ -64,6 +73,12 @@ public struct ModelChoice: Codable, Equatable, Sendable {
             let pick = model.trimmingCharacters(in: .whitespaces), hard = strong.trimmingCharacters(in: .whitespaces)
             let quick = AnthropicSession(model: pick.isEmpty ? AnthropicSession.quickModel : pick, key: key, strong: false, apps: apps)
             return (quick, quick, AnthropicSession(model: hard.isEmpty ? AnthropicSession.strongModel : hard, key: key, strong: true, apps: apps))
+        case .api where isGemini:
+            guard let key, !key.isEmpty else { throw BrainError("Paste your free Gemini key first.") }
+            let pick = model.trimmingCharacters(in: .whitespaces), hard = strong.trimmingCharacters(in: .whitespaces)
+            let quick = pick.isEmpty ? GeminiSession.quickModel : pick
+            let light = GeminiSession(model: quick, key: key, apps: apps)
+            return (light, light, GeminiSession(model: hard.isEmpty ? quick : hard, fallback: quick, key: key, apps: apps))
         case .local, .api:
             let url = try server()
             if model.trimmingCharacters(in: .whitespaces).isEmpty { throw BrainError("Choose a model first.") }
