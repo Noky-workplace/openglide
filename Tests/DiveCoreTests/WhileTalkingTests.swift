@@ -52,5 +52,8 @@ private func interim(_ s: String) -> String { say(["interimInputTranscription": 
 @Test func aPauseDoesNotSplitASentence() {
     #expect(OpenTalk.joins("send a message to", "anna that I am late") && OpenTalk.joins("open notes", "and write milk"))
     #expect(!OpenTalk.joins("open notes", "open safari") && !OpenTalk.joins("play some jazz", "what is the weather"))
+    #expect(OpenTalk.joins("play some music", "by Miles Davis") && OpenTalk.joins("find the file", "budget", gap: 0.5) && !OpenTalk.joins("find the file", "budget", gap: 1.5))
+    #expect(!OpenTalk.joins("go to next month", "go to today please", gap: 0.3) && !OpenTalk.joins("go to next month", "yeah I told him", gap: 0.3) && OpenTalk.joins("go to the", "next month", gap: 0.3))
+    #expect(!OpenTalk.joins("find the file", "no the other one", gap: 0.2) && !OpenTalk.joins("find the file", "stop", gap: 0.2))
     #expect(!OpenTalk.joins("send a message to", "stop") && !OpenTalk.joins("send a message to", "no open safari") && !OpenTalk.joins("yes", "and write milk"))
 }

@@ -27,10 +27,10 @@ extension ModelChoice {
     static var saved: ModelChoice {
         get {
             var choice = UserDefaults.standard.data(forKey: "ai").flatMap { try? JSONDecoder().decode(ModelChoice.self, from: $0) } ?? ModelChoice(.claude)
-            // Once, with 0.1.7: Opus before every step was slow. It now thinks once about each complicated order, and the owner can pick the old way again.
-            if !testing, !UserDefaults.standard.bool(forKey: "opusPlans") {
-                UserDefaults.standard.set(true, forKey: "opusPlans")
-                if choice.kind == .claude, choice.model == ClaudeSession.strongModel { choice.model = ""; UserDefaults.standard.set(try? JSONEncoder().encode(choice), forKey: "ai") }
+            // Once, with 0.1.8: Opus 5.6 is quicker than 5.5 and saw more in the same test. 5.5 stays in the list.
+            if !testing, !UserDefaults.standard.bool(forKey: "opus56") {
+                UserDefaults.standard.set(true, forKey: "opus56")
+                if choice.kind == .claude, choice.model == "claude-opus-5-5" { choice.model = ClaudeSession.strongModel; UserDefaults.standard.set(try? JSONEncoder().encode(choice), forKey: "ai") }
             }
             return choice
         }
@@ -161,10 +161,10 @@ struct ModelPicker<M: DiveModel>: View {
                 }
             }
             if draft.kind == .claude {
-                SettingsSection("Model", footer: "Sonnet starts at once. For complicated orders Opus thinks about the whole order at the same time and guides the rest. Opus for every step thinks before each one, so it is slower and uses your plan faster.") {
+                SettingsSection("Model", footer: "Sonnet starts at once. For complicated orders Opus thinks about the whole order at the same time and guides the rest. Opus for every step understands the most. It thinks shortly before each step and uses your plan faster.") {
                     field("Model") {
                         Picker("Model", selection: $form.draft.model) {
-                            ForEach(claudeModels([("", "Sonnet acts, Opus plans (recommended)"), ("claude-opus-5-5", "Opus 5.5 for every step (slower)"), ("claude-haiku-5-5", "Haiku 5.5 (less exact)")], draft.model), id: \.0) { Text($0.1).tag($0.0) }
+                            ForEach(claudeModels([("", "Sonnet acts, Opus plans (quickest)"), ("claude-opus-5-6", "Opus 5.6 for every step (smartest)"), ("claude-opus-5-5", "Opus 5.5 for every step (slower)"), ("claude-haiku-5-5", "Haiku 5.5 (less exact)")], draft.model), id: \.0) { Text($0.1).tag($0.0) }
                         }
                         .labelsHidden()
                     }

@@ -198,7 +198,13 @@ private final class NoBrain: Brain {
     private final class Opened { var app: (url: URL, bundle: String, at: ContinuousClock.Instant, touches: Int)? }
     private struct Spot { let at: CGPoint, near: CGFloat }
     /// A plan the AI started on words that may not be final. None of its steps run until the final words match.
-    private struct Guess { var key: String, shot: Shot, brain: Brain, lines: AsyncThrowingStream<String, Error>, places: [Place]? }
+    private struct Guess { var key: String, shot: Shot, brain: Brain, lines: AsyncThrowingStream<String, Error>, places: [Place]?, seen: Seen? }
+    /// A picture of the front window, and the open windows when it was taken.
+    private struct Seen { let picture: Glimpse, windows: [Place] }
+    /// The AI that could not take a picture, so it gets no more of them.
+    private var blind: ModelChoice?
+    /// Said once that macOS does not allow pictures, so the owner knows why the AI cannot see.
+    private var toldBlind = false
     private var ahead = Ahead()
     /// Says which app to open while the owner still talks. Only with a Claude plan, where a small extra question costs almost nothing.
     private var scout: Brain?, scouting = false, scoutMisses = 0
@@ -232,6 +238,9 @@ private final class NoBrain: Brain {
     @Published var takesOver = !testing && (UserDefaults.standard.object(forKey: "takesOver") as? Bool ?? true) { didSet { if !testing { UserDefaults.standard.set(takesOver, forKey: "takesOver") } } }
     /// This talk already ended the work before it.
     private var tookOver = false
+    /// Requests that hold still while the owner talks. They end when the new words turn out to be a request, and go on when it was only noise
+    /// or talk between people. Ending them at the first word lost 25 of 54 requests on the owner's Mac (2026-12-28).
+    private var contested = Set<Int>()
     /// Separate tasks joined by "also", "at the same time" or "meanwhile" run as parallel requests. On at first.
     @Published var simultaneous = testing || (UserDefaults.standard.object(forKey: "simultaneous") as? Bool ?? true) { didSet { if !testing { UserDefaults.standard.set(simultaneous, forKey: "simultaneous") } } }
     /// The spoken request instant mode started parts of, while the owner still talks.
@@ -317,6 +326,10 @@ private final class NoBrain: Brain {
             // Open apps first: they are the ones the owner talks about.
             (self?.known ?? []) + NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular }.compactMap(\.localizedName) + (self?.apps.names ?? [])
         }
+        cloud.onSettling = { [weak self] text in if self?.handsFree == true { self?.mic.settling(text) } }
+        mic.onDropped = { [weak self] why, seconds, top, floor in
+            self?.write(["lane": "dropped", "why": why, "seconds": (seconds * 10).rounded() / 10, "loudest": Double((top * 10000).rounded() / 10000), "room": Double((floor * 10000).rounded() / 10000), "at": Int(Date().timeIntervalSince1970)])
+        }
         cloud.onProblem = { [weak self] m in self?.tell(m) }
         tuneEar()
         voice.locale = language.id
@@ -341,11 +354,11 @@ private final class NoBrain: Brain {
         }
         mic.onPartial = { [weak self] text, paused in guard let self else { return }; self.makeWay(text); self.partial(self.whole(text), paused: paused) }
         mic.onWords = { [weak self] text, quiet in self?.heard(text, quiet: quiet) }
-        mic.onCleared = { [weak self] in self?.dropLive() }
-        mic.onMissed = { [weak self] in self?.dropLive(); if let self, !self.running, !self.nameOnly { self.finish("I missed that. Say it again.") } }
+        mic.onCleared = { [weak self] in self?.goOn(); self?.dropLive() }
+        mic.onMissed = { [weak self] in self?.goOn(); self?.dropLive(); if let self, !self.running, !self.nameOnly { self.finish("I missed that. Say it again.") } }
         mic.onHeld = { [weak self] other in
             guard let self, self.handsFree else { return }
-            self.begin()
+            self.goOn(); self.begin()
             guard !self.running else { return }
             let name = other.flatMap { b in NSWorkspace.shared.runningApplications.first { $0.bundleIdentifier == b }?.localizedName } ?? "another app"
             self.hide?.cancel()
@@ -425,21 +438,46 @@ private final class NoBrain: Brain {
               OpenTalk.takesOver(text, needsName: nameOnly && calledUntil < .now),
               // "Faster" and "slower" are for the scroll that runs. Anything else ends it anyway.
               !jobs.contains(where: { $0.pace != nil }) else { return }
-        let busy = running
         tookOver = true
-        dropWork()
-        if busy { headStart() }
+        // "Stop" never waits.
+        if OpenTalk.kind(OpenTalk.direct(text) ?? text) == .stop { return dropWork("stop") }
+        speaker.stop()
+        guard running else { return }
+        contested = Set(jobs.map(\.id))
+        headStart()
     }
+
+    /// The new words were not a request, so the work before them goes on.
+    private func goOn() { contested = []; quietUntil = .now }
+
+    /// The new request does something: what ran before it ends now. Parts of the same order and requests it builds on stay.
+    private func supersede() {
+        guard takesOver, job.owner == nil else { return }
+        let mine = job
+        let old = jobs.filter { o in o.id < mine.id && o.owner == nil && o.released != mine.released && (o.live == nil || o.live != mine.live) && !mine.after.contains { $0 === o } }
+        guard !old.isEmpty else { return }
+        waiting.removeAll()
+        old.forEach { $0.mark.cut = "new words" }
+        let used = old.compactMap(\.brain).filter { $0 !== mine.brain }
+        stopParts(old)
+        for (i, b) in used.enumerated() where !used[..<i].contains(where: { $0 === b }) { b.stop(); b.warm() }
+        if used.contains(where: { $0 === fast }), !used.contains(where: { $0 === spare }), mine.brain !== spare { swap(&fast, &spare) }
+    }
+
+    private var others: [Job] { jobs.filter { $0 !== job } }
+    private func lines(_ list: [Job]) -> [String] { list.map { "#\($0.id) \(Prompt.quote($0.text, 160)) (now: \(Prompt.quote($0.line, 80)))" } }
 
     /// The words with the half sentence before them, when the owner only stopped to think and nothing was done with it yet.
     private func whole(_ text: String) -> String {
-        guard takesOver, handsFree, let h = half, h.job.ended, !h.job.failed, h.job.mark.steps == 0, !h.job.mark.said, question == nil,
-              h.at.duration(to: talkAt) < .milliseconds(2500), OpenTalk.joins(h.text, text) else { return text }
+        guard takesOver, handsFree, let h = half, !h.job.failed, !["stop", "touch"].contains(h.job.mark.cut), h.job.mark.steps == 0, !h.job.mark.said, question == nil,
+              h.at.duration(to: talkAt) < .milliseconds(2500), OpenTalk.joins(h.text, text, gap: h.at.duration(to: talkAt).ms / 1000) else { return text }
         return h.text.trimmingCharacters(in: CharacterSet(charactersIn: " .!?,…")) + " " + text
     }
 
     /// Ends every running and waiting request, what it says and what its AI still writes. The other AI session stays warm for the new words.
-    private func dropWork() {
+    private func dropWork(_ why: String = "key") {
+        contested = []
+        jobs.forEach { $0.mark.cut = why }
         waiting.removeAll(); speaker.stop()
         let old = jobs, used = old.compactMap(\.brain)
         guard !old.isEmpty else { return }
@@ -493,13 +531,16 @@ private final class NoBrain: Brain {
         // In instant mode the next words belong to the parts that already run.
         if running, handsFree, !speaker.isSpeaking, !said.open { holdStill(text) }
         defer { if instant { instantly(text, paused: paused) } }
-        guard !running, hands == nil, question == nil, waiting.isEmpty, ahead.touches == touches else { ahead.miss = ahead.touches == touches ? "busy" : "touched"; return }
+        // Work that holds still for these words does not keep the AI from thinking about them.
+        let free = !running || !contested.isEmpty
+        guard free, hands.map(contested.contains) ?? true, question == nil, waiting.isEmpty, ahead.touches == touches else { ahead.miss = ahead.touches == touches ? "busy" : "touched"; return }
         if handsFree, speaker.isAudible, !mic.echoCancelled { ahead.miss = "speaking"; return }
         fast.wake()
         let named = OpenTalk.direct(text), text = named ?? text
         let key = text.searchKey, same = paused || key == ahead.last
         ahead.last = key
         if ahead.spot == nil, OpenTalk.points(text) { ahead.spot = spot() }
+        if running { return same ? guess(text, key, direct: named != nil, paused: paused) : () }
         for lead in Live.opens(text).dropFirst(ahead.did.count) {
             // A name that cannot grow into another app's name is enough. Otherwise wait for the next word or a pause.
             guard let (url, exact) = apps.find(lead.name), exact, url.pathExtension == "app", let bundle = Bundle(url: url)?.bundleIdentifier,
@@ -508,7 +549,7 @@ private final class NoBrain: Brain {
             openEarly(lead.name, url, bundle)
         }
         askScout(text, key, direct: named != nil)
-        if same { guess(text, key, direct: named != nil) }
+        if same { guess(text, key, direct: named != nil, paused: paused) }
     }
 
     /// Opens an app and reads its window while the owner still talks.
@@ -559,7 +600,7 @@ private final class NoBrain: Brain {
             // The plans made so far were for another window, so one more is allowed.
             self.ahead.guesses = max(0, self.ahead.guesses - 1)
             self.openEarly(name, url, bundle)
-            self.guess(text, self.ahead.last == key ? key : "", direct: direct)
+            self.guess(text, self.ahead.last == key ? key : "", direct: direct, paused: false)
         }
     }
 
@@ -600,11 +641,16 @@ private final class NoBrain: Brain {
     }
 
     /// At most three early plans for one request, and fewer with other AIs, since each one uses the owner's plan or money.
-    private func guess(_ text: String, _ key: String, direct: Bool) {
+    private func guess(_ text: String, _ key: String, direct: Bool, paused: Bool) {
         var r = router
         guard !key.isEmpty, ahead.guesses < ai.earlyPlans, ahead.guess?.key != key else { return }
-        guard OpenTalk.kind(text) == .request, OpenTalk.pause(after: text) < 1 else { ahead.miss = "unfinished"; return }
-        guard r.match(text, now: ProcessInfo.processInfo.systemUptime) == nil else { ahead.miss = "router"; return }
+        guard OpenTalk.kind(text) == .request, paused || OpenTalk.pause(after: text) < 1 else { ahead.miss = "unfinished"; return }
+        // "Open the second video" looks like an app name until no such app is found, see work().
+        switch r.match(text, now: ProcessInfo.processInfo.systemUptime) {
+        case nil: break
+        case .steps(let steps)?: if case .open(let name)? = steps.first, apps.find(name) == nil { break }; fallthrough
+        default: ahead.miss = "router"; return
+        }
         let id = ahead.id, opening = ahead.shot, first = early
         Task { [weak self] in
             let base: Shot? = if let opening { await opening.value } else { await first?.value }
@@ -613,16 +659,19 @@ private final class NoBrain: Brain {
                 if let self, self.ahead.id == id, self.ahead.last == key { self.ahead.miss = base == nil ? "no scan" : "not ready" }
                 return
             }
-            // The older plan is still being written in that session.
-            if self.ahead.guess != nil { swap(&self.fast, &self.spare) }
             self.ahead.guesses += 1
             let (seen, note, _) = await self.pointed(shot, OpenTalk.points(text) ? self.ahead.spot : nil)
-            guard self.ahead.id == id else { return }
+            let glimpse = await self.glance(seen), words = glimpse == nil ? await self.screen.words(seen.pid) : []
+            // Newer words have their own plan.
+            guard self.ahead.id == id, self.ahead.last == key else { return }
+            // The older plan is still being written in that session.
+            if self.ahead.guess != nil, !self.running { swap(&self.fast, &self.spare) }
+            let brain = self.running ? self.lease(not: self.ahead.guess?.brain) : self.fast
             let places = self.places(text)
             self.takeCounsel(text, seen)
-            let turn = Prompt.turn(app: seen.app, targets: seen.targets, request: text, history: self.ahead.did, openMic: self.handsFree && !direct, pointing: note, talk: self.recent,
-                                   windows: places, screens: places == nil ? [] : Look.screens(), pictures: self.pictures, names: self.known)
-            self.ahead.guess = Guess(key: key, shot: seen, brain: self.fast, lines: self.fast.lines(for: turn), places: places)
+            let turn = Prompt.turn(app: seen.app, targets: seen.targets, request: text, history: self.ahead.did, openMic: self.handsFree && !direct, text: words, pointing: note, talk: self.recent, others: self.lines(self.jobs),
+                                   windows: places, screens: places == nil ? [] : Look.screens(), pictures: self.pictures, picture: glimpse?.picture, names: self.known)
+            self.ahead.guess = Guess(key: key, shot: seen, brain: brain, lines: brain.lines(for: turn, picture: glimpse?.picture), places: places, seen: glimpse)
         }
     }
 
@@ -837,7 +886,7 @@ private final class NoBrain: Brain {
 
     private func heard(_ text: String, quiet: Double) {
         // The owner has finished. Any part instant mode started is now an ordinary request.
-        defer { dropLive() }
+        defer { dropLive(); goOn() }
         guard handsFree else { return }
         // Without echo cancelling, Dive would answer its own voice.
         if speaker.isAudible, !mic.echoCancelled { return }
@@ -850,7 +899,10 @@ private final class NoBrain: Brain {
             reply(false)
         }
         makeWay(text)
+        let own = text
         var text = whole(text)
+        // The rest of a sentence: the half that already runs ends, and the whole sentence starts.
+        if text != own, let h = half, !h.job.ended { h.job.mark.cut = "more words"; stopParts([h.job]); if let b = h.job.brain, b !== ahead.guess?.brain { b.stop(); b.warm() } }
         if OpenTalk.calls(text) {
             calledUntil = .now + .seconds(8); quietUntil = max(quietUntil, .now + .seconds(3))
             return running ? () : finish("Yes?")
@@ -862,7 +914,7 @@ private final class NoBrain: Brain {
         // Someone else may be talking. Only "stop" needs no name.
         if nameOnly, words == nil, ![.stop, .off].contains(OpenTalk.kind(text)) { return }
         switch OpenTalk.kind(words ?? text) {
-        case .ignore: return
+        case .ignore: return write(["lane": "dropped", "why": "filler", "at": Int(Date().timeIntervalSince1970)])
         case .off: setHandsFree(false)
         case .stop:
             guard running || !waiting.isEmpty || speaker.isSpeaking || tookOver else { return }
@@ -908,13 +960,14 @@ private final class NoBrain: Brain {
         guard running || listening, ContinuousClock.now > grace else { return }
         // Nothing has happened yet, so a click is the owner carrying on, not taking over.
         if handsFree, running, !escape, jobs.allSatisfy({ $0.mark.steps == 0 }) { return }
+        jobs.forEach { $0.mark.cut = "touch" }
         halt()
     }
 
     /// The owner ends everything that runs.
     private func halt() {
         half = nil
-        for j in jobs { j.mark.stopped = true; Self.$current.withValue(j) { log() } }
+        for j in jobs { j.mark.stopped = true; if j.mark.cut.isEmpty { j.mark.cut = "stop" }; Self.$current.withValue(j) { log() } }
         stop(); finish("Stopped")
     }
 
@@ -941,6 +994,8 @@ private final class NoBrain: Brain {
     }
 
     /// Test mode only.
+    /// Test mode only: hands-free without a microphone or a speech model. The test gives the words itself.
+    func testTalking() { takesOver = true; handsFree = true; finish("Listening") }
     func calculatorDisplay() async -> [String] {
         guard let front = Front.current(), front.bundle == "com.apple.calculator" else { return [] }
         return await screen.texts(front.pid)
@@ -1063,6 +1118,7 @@ private final class NoBrain: Brain {
         let others = jobs, changes = OpenTalk.corrects(text)
         // Words from the owner's own key press are certainly for the one running request. An open microphone hears others too, so there the AI decides.
         let target = !queued && changes && others.count == 1 && (!handsFree || named != nil) ? others.first : nil
+        if takesOver, !queued, !voice, jobs.count >= Self.most { dropWork("new words") }
         guard target != nil || changes || jobs.count < Self.most else {
             if waiting.count < 5 { waiting.append(text); show("Next: \(text)") }
             return
@@ -1095,7 +1151,7 @@ private final class NoBrain: Brain {
         jobs.append(j)
         Self.$current.withValue(j) {
             show(text)
-            if let target { begin(); j.trail = [take(target)] } else if deciding { j.deciding = .now + .seconds(5) }
+            if let target { begin(); j.trail = [take(target)] } else if deciding { j.deciding = .now + .seconds(takesOver ? 9 : 5) }
             j.trail += notes
             j.task = Task { [weak self] in
                 guard let self else { return }
@@ -1160,6 +1216,7 @@ private final class NoBrain: Brain {
 
     /// Nothing is clicked or typed while the owner talks, or until it is clear what the new words change.
     private var still: Bool {
+        if contested.contains(job.id) { return true }
         // A part instant mode started goes on while the owner says the rest, until a correction is heard.
         if let acts = said.acts(job.live) { if !acts { return true } } else if listening && question == nil || quietUntil > .now { return true }
         return jobs.contains { $0 !== job && ($0.deciding ?? .now) > .now }
@@ -1298,7 +1355,9 @@ private final class NoBrain: Brain {
         // Remember the window now. Another request can bring its own to the front a moment later.
         let first = await here()
         if job.start == nil { job.start = first?.bundle }
-        switch job.earlier.isEmpty ? router.match(text, now: ProcessInfo.processInfo.systemUptime) ?? Sites.inApp(text, bundle: first?.bundle ?? "").map({ .steps([$0]) }) : nil {
+        let known: Local? = job.earlier.isEmpty ? router.match(text, now: ProcessInfo.processInfo.systemUptime) ?? Sites.inApp(text, bundle: first?.bundle ?? "").map({ .steps([$0]) }) : nil
+        if known != nil { job.deciding = nil; supersede() }
+        switch known {
         case .stop: show("Stopped"); return
         case .steps(let steps):
             if case .open(let name)? = steps.first, apps.find(name) == nil { break }
@@ -1403,6 +1462,24 @@ private final class NoBrain: Brain {
         try await takeHands(); defer { dropHands() }
         reclaimed += 1
         try await apps.open(o.url)
+    }
+
+    /// With "Look at pictures" on, the AI sees the front window with every turn. Without that it knew only the names of controls, asked for a
+    /// picture in none of 171 requests on the owner's Mac (2026-12-28), and missed what anyone could see. Not for a local AI: few can see, and it is slow.
+    private var watches: Bool {
+        guard #available(macOS 14, *) else { return false }
+        return pictures && ai.kind != .local && blind != ai && Look.allowed
+    }
+
+    private func glance(_ shot: Shot) async -> Seen? {
+        guard watches, !shot.window.isInfinite, shot.pid != Self.center()?.pid else { return nil }
+        final class Box { var picture: Glimpse?, done = false }
+        let box = Box(), windows = Look.windows()
+        let work = Task { box.picture = try? await Look.take(shot.pid, shot.window, whole: false); box.done = true }
+        // A picture helps, but no request waits long for one.
+        for _ in 0..<70 where !box.done { try? await Task.sleep(nanoseconds: 10_000_000) }
+        if !box.done { work.cancel() }
+        return box.picture.map { Seen(picture: $0, windows: windows) }
     }
 
     /// The window list, when the words are about where things are.
@@ -1515,6 +1592,10 @@ private final class NoBrain: Brain {
 
     private func plan(_ request: String, _ first: Shot, did: [String] = [], guess: Guess? = nil, pointing: String = "") async throws {
         mark.lane = ai.kind.rawValue
+        if pictures, !testing, !toldBlind, !Look.allowed {
+            toldBlind = true; CGRequestScreenCaptureAccess()
+            tell("I can't see your screen yet. Allow OpenGlide under Screen & System Audio Recording, then reopen it")
+        }
         let named = job.direct
         if job.counsel == nil, job.owner == nil, Advice.needed(request) { job.counsel = counsel(on: request, first) }
         var history = did { didSet { trail = history } }
@@ -1523,18 +1604,22 @@ private final class NoBrain: Brain {
         var written: [String] = [], before: [String] = [], listed: [Target] = [], repeats = 0, slips = 0
         var wordsOnly = false
         var windows = guess == nil ? places(job.earlier + " " + request) : nil
-        job.places = guess?.places ?? []; job.picture = nil; job.looks = 0
+        job.places = guess?.places ?? []; job.picture = guess?.seen?.picture; job.seen = guess?.seen?.windows ?? []; job.looks = 0
+        if let p = job.picture { mark.pictures += 1; mark.pixels += p.width * p.height }
+        // Without a picture the AI at least reads the text on the first screen.
+        var glimpsed = false
         // The next turn, started while the screen was still settling. It runs only if its words match the turn the settled screen gives.
-        var next: (turn: String, shot: Shot, brain: Brain, lines: AsyncThrowingStream<String, Error>, sent: ContinuousClock.Instant, advice: String?)?
+        var next: (turn: String, shot: Shot, brain: Brain, lines: AsyncThrowingStream<String, Error>, sent: ContinuousClock.Instant, advice: String?, seen: Task<Seen?, Never>)?
         var budget = NextTurn(allowed: ai.earlyTurns)
-        func ask(for shot: Shot, picture: Glimpse?, advice: String?) -> String {
-            Prompt.turn(app: shot.app, targets: shot.targets, request: request, history: Prompt.recent(history), openMic: handsFree && !named, text: text, pointing: pointing, talk: recent, others: job.owner != nil ? [] : jobs.filter { o in o !== job && !job.after.contains { $0 === o } }.map { "#\($0.id) \(Prompt.quote($0.text, 160)) (now: \(Prompt.quote($0.line, 80)))" },
-                        windows: windows, screens: windows == nil ? [] : Look.screens(), pictures: pictures && job.looks < Glimpse.most, picture: picture, names: known, advice: advice)
+        /// The turn without its picture, see `Prompt.add`.
+        func ask(for shot: Shot, advice: String?) -> String {
+            Prompt.turn(app: shot.app, targets: shot.targets, request: request, history: Prompt.recent(history), openMic: handsFree && !named, text: text, pointing: pointing, talk: recent, others: job.owner != nil ? [] : lines(others.filter { o in !job.after.contains { $0 === o } }),
+                        windows: windows, screens: windows == nil ? [] : Look.screens(), pictures: pictures && job.looks < Glimpse.most, names: known, advice: advice)
         }
         let began = ContinuousClock.now, awakeFor = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .idleDisplaySleepDisabled], reason: "Working on a request")
         defer {
             ProcessInfo.processInfo.endActivity(awakeFor)
-            if job.looks > 0 { [fast, spare, strong, extra].forEach { $0?.forget() } }
+            [fast, spare, strong, extra].forEach { $0?.forget() }
         }
         rounds: for _ in 0..<60 {
             // The same plan on the same screen again means it is stuck.
@@ -1545,10 +1630,9 @@ private final class NoBrain: Brain {
                 history.append("stuck: the same steps changed nothing, so find another way"); show("Trying another way")
             }
             if began.duration(to: .now) > .seconds(1200) { throw DiveError("That took over 20 minutes, so I stopped.") }
-            let picture = pictures ? job.picture : nil
             // Thoughts that came after the next turn was started early wait one round, else that turn would be lost.
             let advice = next != nil ? next?.advice : job.counsel?.text
-            let turn = ask(for: shot, picture: picture, advice: advice)
+            var turn = ask(for: shot, advice: advice)
             if advice != nil, ready == nil { mark.advised += 1 }
             pointing = ""
             if let windows { job.places = windows }
@@ -1559,7 +1643,8 @@ private final class NoBrain: Brain {
             var begun: AsyncThrowingStream<String, Error>?
             budget.round()
             if let early = next {
-                if early.turn == turn, early.brain === brain, picture == nil, Self.same(early.shot, shot) {
+                if early.turn == turn, early.brain === brain, job.picture == nil, Self.same(early.shot, shot) {
+                    if let s = await early.seen.value { job.picture = s.picture; job.seen = s.windows; mark.pictures += 1; mark.pixels += s.picture.width * s.picture.height }
                     begun = early.lines; budget.took(); mark.lead += early.sent.duration(to: sent).ms
                 } else {
                     budget.drop()
@@ -1568,7 +1653,20 @@ private final class NoBrain: Brain {
                 }
                 next = nil; mark.nextUsed = budget.used; mark.nextDropped = budget.dropped
             }
-            let lines = Step.pieces(ready?.lines ?? begun ?? brain.lines(for: turn, picture: pictures ? picture : nil))
+            if ready == nil, begun == nil {
+                if job.picture == nil, job.looks < Glimpse.most {
+                    let start = ContinuousClock.now
+                    if let s = await glance(shot) { job.picture = s.picture; job.seen = s.windows; mark.pictures += 1; mark.pixels += s.picture.width * s.picture.height }
+                    if watches { mark.glance += start.duration(to: .now).ms }
+                    try Task.checkCancellation()
+                }
+                if job.picture == nil, !glimpsed, text.isEmpty {
+                    text = await words(shot); turn = ask(for: shot, advice: advice); text = []
+                }
+            }
+            glimpsed = true
+            let picture = pictures ? job.picture : nil
+            let lines = Step.pieces(ready?.lines ?? begun ?? brain.lines(for: Prompt.add(picture, to: turn), picture: picture))
             if ready != nil { mark.guessed = true; ready = nil }
             mark.rounds += 1
             var reading = false, seeing: Bool?, listing = false, again = false, ended = false, started = false
@@ -1587,7 +1685,13 @@ private final class NoBrain: Brain {
                 // Words before the first step are never run. After it, an unreadable line stops everything.
                 if Step.parse(line) == nil { unread = testing ? String(line.prefix(60)) : ""; if !started { continue } }
                 started = true
-                if case .take? = Step.parse(line) {} else { job.deciding = nil }
+                switch Step.parse(line) {
+                case .take?: break
+                // Nothing to do: it was not a request, so what ran before goes on.
+                case .done? where mark.steps == 0 && !mark.said: job.deciding = nil
+                case nil: job.deciding = nil
+                default: job.deciding = nil; supersede()
+                }
                 guard var step = Step.parse(line) else {
                     slips += 1
                     if slips > 3 { throw DiveError("I got a plan I could not read, so I stopped.") }
@@ -1677,6 +1781,8 @@ private final class NoBrain: Brain {
                     let free: Bool = switch step { case .open, .web, .notifications, .back, .window: true; default: false }
                     do {
                         moved = true
+                        // The picture shows the screen before this step.
+                        if case .point = step {} else { job.picture = nil }
                         selected = if case .click(let n) = step, shot.targets.indices.contains(n - 1), shot.targets[n - 1].role == "row",
                                       Step.opener(n - 1, in: shot.targets, rows: rows(shot)) == nil { shot.targets[n - 1] } else { nil }
                         if let did = try await perform(step, in: free ? nil : shot) { history.append(did) } else { again = true }
@@ -1696,7 +1802,7 @@ private final class NoBrain: Brain {
                 slips += 1
                 if slips > 2 { throw e }
                 // Some models cannot take pictures. Go on without one.
-                if job.picture != nil { job.looks = Glimpse.most; history.append("failed: \(e.localizedDescription) Go on without pictures") }
+                if picture != nil { job.looks = Glimpse.most; if ai.kind == .api { blind = ai }; history.append("failed: \(e.localizedDescription) Go on without pictures") }
                 again = true; started = true
             }
             // A stopped run ends the stream early. That is not a bad plan.
@@ -1720,8 +1826,20 @@ private final class NoBrain: Brain {
                 let plain = !reading && seeing == nil && !listing && windows == nil && panel == nil && slips == 0 && brain !== strong && budget.ready
                 let free = plain && (fast === spare || lease(not: brain) !== brain)
                 shot = try await settled(after: shot, early: free ? { read in
-                    let advice = self.job.counsel?.text, turn = ask(for: read, picture: nil, advice: advice)
-                    next = (turn, read, brain, brain.lines(for: turn), .now, advice)
+                    let advice = self.job.counsel?.text, turn = ask(for: read, advice: advice), session = brain
+                    let seen = Task { await self.glance(read) }
+                    let lines = !self.watches ? session.lines(for: turn) : AsyncThrowingStream { out in
+                        let work = Task {
+                            let picture = await seen.value?.picture
+                            do {
+                                try Task.checkCancellation()
+                                for try await line in session.lines(for: Prompt.add(picture, to: turn), picture: picture) { out.yield(line) }
+                                out.finish()
+                            } catch { out.finish(throwing: error) }
+                        }
+                        out.onTermination = { _ in work.cancel() }
+                    }
+                    next = (turn, read, session, lines, .now, advice, seen)
                 } : nil)
             } else { shot = try await look() }
             if reading { for line in await words(shot) where !text.contains(line) { text.append(line) } }
@@ -2065,7 +2183,7 @@ private final class NoBrain: Brain {
 
     fileprivate struct Mark {
         var why = "", lane = "", speech = 0.0, scan = 0.0, asked = false, failed = false, stopped = false, said = false, read = false, rounds = 0, mismatched = 0, guesses = 0, guessed = false, ignored = false, pointed = false, together = 1, ahead: Double?
-        var brain: Double?, first: Double?, steps = 0, pictures = 0, pixels = 0
+        var brain: Double?, first: Double?, steps = 0, pictures = 0, pixels = 0, glance = 0.0
         var settle = 0.0, settles = 0, lead = 0.0, nextUsed = 0, nextDropped = 0
         /// Instant mode: ms from the start of this part to the end of talk. Simultaneous: how many parts the request had.
         var instant: Double?, split = 0
@@ -2073,6 +2191,8 @@ private final class NoBrain: Brain {
         var kind = ""
         /// Why the request had no early plan.
         var miss = ""
+        /// What ended it before it was done: a stop word, new words, more words of the same sentence, a touch or the key.
+        var cut = ""
         /// Questions to the scout, and whether it opened the app.
         var scouts = 0, scouted = false, scoutEnd = "", scoutMS = 0.0
         /// Rounds that had the strong AI's thoughts.
@@ -2096,13 +2216,16 @@ private final class NoBrain: Brain {
         if aiHears, !cloud.trouble.isEmpty { row["ai_listening_problem"] = cloud.trouble }
         if let b = mark.brain { row["brain_first_ms"] = Int(b) }
         // About 750 pixels per token, from Anthropic's own rule.
-        row["pictures"] = mark.pictures; row["picture_tokens"] = mark.pixels / 750
+        row["pictures"] = mark.pictures; if mark.glance > 0 { row["picture_ms"] = Int(mark.glance) }; row["sees"] = Look.allowed; row["picture_tokens"] = mark.pixels / 750
         row["ignored"] = mark.ignored; row["said"] = mark.said; row["pointed"] = mark.pointed; row["words"] = request.split(separator: " ").count
         // The wait for a still screen between rounds, and how much of it the AI was already thinking.
         if mark.settles > 0 { row["settles"] = mark.settles; row["settle_ms"] = Int(mark.settle) }
         if mark.nextUsed + mark.nextDropped > 0 { row["next_used"] = mark.nextUsed; row["next_dropped"] = mark.nextDropped; row["next_lead_ms"] = Int(mark.lead) }
         row["early_plans"] = mark.guesses; row["early_plan_used"] = mark.guessed
         if !mark.miss.isEmpty { row["early_plan_miss"] = mark.miss }
+        if !mark.cut.isEmpty { row["cut"] = mark.cut }
+        row["at"] = Int(Date().timeIntervalSince1970); row["version"] = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
+        if ai.kind == .claude { row["model"] = ai.model.isEmpty ? "default" : ai.model }
         // Below zero: before the owner finished talking.
         if let a = mark.ahead { row["live_open_ms"] = Int(a) }
         if mark.scouts > 0 { row["scout_asked"] = mark.scouts; row["scout_opened"] = mark.scouted; row["scout_end"] = mark.scoutEnd; row["scout_ms"] = Int(mark.scoutMS) }
@@ -2121,6 +2244,10 @@ private final class NoBrain: Brain {
             if let home { Task { let t = await screen.title(home); if let i = talk.firstIndex(where: { $0.done.id == id }) { talk[i].done.title = t } } }
         }
         trail = []
+        write(row)
+    }
+
+    private func write(_ row: [String: Any]) {
         let folder = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/OpenGlide")
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let file = folder.appendingPathComponent("timings.jsonl")

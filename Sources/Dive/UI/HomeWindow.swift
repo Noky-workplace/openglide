@@ -440,7 +440,7 @@ private struct ActionsPage<M: DiveModel>: View {
         }
         SettingsSection("Screen") {
             ToggleRow(title: "Look at pictures", symbol: "photo.fill", tint: .indigo,
-                      detail: newEnough ? "When a request needs it, your AI gets one picture of the window or screen." : "Needs macOS 14 or later.",
+                      detail: newEnough ? "With every request, your AI gets a picture of the window in front, with everything it shows. It is sent to the AI you chose, never saved, and not taken of password apps. A local AI gets none by itself." : "Needs macOS 14 or later.",
                       isOn: Binding(get: { engine.pictures }, set: { engine.setPictures($0) }))
                 .disabled(!newEnough && !engine.pictures)
         }

@@ -12,6 +12,8 @@ public struct RoomEar: Sendable {
     private var sum: Float = 0, parts = 0
     private var above = 0.0
     private var loudest: Float = 0
+    /// How much louder than the room a voice must be. Gemini tells words from noise by itself, so with it a quiet voice may count.
+    public var least: Float = 0.006, times: Float = 3
     public init() {}
 
     public var floor: Float { recent.min() ?? 0 }
@@ -25,7 +27,7 @@ public struct RoomEar: Sendable {
         }
         guard recent.count >= 4 else { return nil }   // the first 0.2 s only learn the room
         loudest = max(level, loudest * 0.998)
-        let line = voiced ? max(0.0025, floor * 1.8, loudest * 0.1) : max(0.006, floor * 3)
+        let line = voiced ? max(0.0025, floor * 1.8, loudest * 0.1) : max(least, floor * times)
         if level >= line {
             above += seconds; quiet = voiced ? 0 : quiet; lastVoice = voiced ? end : lastVoice
             if !voiced, above >= 0.039 {

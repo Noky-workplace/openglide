@@ -42,7 +42,9 @@ public final class ClaudeSession: Brain, @unchecked Sendable {
     public typealias Reply = AsyncThrowingStream<String, Error>.Continuation
     /// The quick lanes. Haiku 5.5 can write its first step sooner, but on the on-screen bench (2026-12-21) it took two rounds for each
     /// sum that Sonnet 5.5 did in one, and got one wrong. Offline it planned 19 of 30 sums right, Sonnet 30 of 30.
-    public static let quickModel = "claude-sonnet-5-5", strongModel = "claude-opus-5-5"
+    /// Opus 5.6 at low effort, with a picture of real screens, planned 17 of 17 orders without a clear mistake on the owner's Mac (2026-12-28, one run each)
+    /// and was quicker than Opus 5.5: 1.6 against 2.0 seconds to the first words, median. Sonnet 5.5 took 1.3 seconds and got one wrong.
+    public static let quickModel = "claude-sonnet-5-5", strongModel = "claude-opus-5-6"
     /// Only these can answer without thinking first. Every other model runs at low effort in the quick lanes.
     static func thinksFirst(_ model: String) -> Bool { !(model.hasPrefix("claude-sonnet-5-5") || model.hasPrefix("claude-haiku-")) }
     /// The effort for Claude Code. Nil leaves it alone, because thinking is off. A quick lane that already runs a strong model
@@ -63,7 +65,7 @@ public final class ClaudeSession: Brain, @unchecked Sendable {
     private var lastWord = ContinuousClock.now
     private var reply: Reply?
     private var busy = false
-    private var pictured = false, stale = false
+    private var stale = false
     private var waiting: [(String, Glimpse?, Reply, UUID)] = []
 
     public init(model: String, quick: Bool, folder: URL, apps: [String] = [], deeper: Bool = false, rules: String? = nil) {
@@ -111,10 +113,14 @@ public final class ClaudeSession: Brain, @unchecked Sendable {
 
     public func stop() { queue.async { self.teardown(nil) } }
 
-    /// A conversation keeps its pictures. Once the request that needed them ends, start a clean one.
+    /// How many turns one conversation may hold. A new process needs about 3 seconds before its first answer, so a long one is
+    /// renewed between requests, and in the middle of a request only as a last resort.
+    static let long = 8, longest = 24
+
+    /// A request ended. A conversation keeps its screens and pictures, so after some turns start a clean one.
     public func forget() {
         queue.async {
-            guard self.pictured else { return }
+            guard self.turns >= Self.long else { return }
             self.stale = true
             if !self.busy { self.renew() }
         }
@@ -133,7 +139,6 @@ public final class ClaudeSession: Brain, @unchecked Sendable {
         do { try start() } catch { out.finish(throwing: error); return next() }
         busy = true; text = ""; turns += 1; reply = out
         turnID += 1; answers = 0; lastWord = .now
-        if picture != nil { pictured = true }
         watch(turnID, slow: picture != nil)
         let content: Any = picture.map { [["type": "image", "source": ["type": "base64", "media_type": "image/jpeg", "data": $0.base64]], ["type": "text", "text": turn]] as [[String: Any]] } ?? turn
         let message: [String: Any] = ["type": "user", "message": ["role": "user", "content": content]]
@@ -182,7 +187,7 @@ public final class ClaudeSession: Brain, @unchecked Sendable {
                 } else { self.read(data) }
             }
         }
-        buffer = Data(); turns = 0; pictured = false; stale = false
+        buffer = Data(); turns = 0; stale = false
         try p.run()
         process = p; input = stdin.fileHandleForWriting
     }
@@ -227,7 +232,7 @@ public final class ClaudeSession: Brain, @unchecked Sendable {
                 }
                 reply = nil; busy = false
                 // Old target lists only add delay and cost. Start clean.
-                if turns >= 16 || stale { renew() }
+                if turns >= Self.longest || stale { renew() }
                 next()
             default: continue
             }
