@@ -10,7 +10,12 @@ folder="$(mktemp -d)"; trap 'rm -rf "$folder"' EXIT
 ditto .build/OpenGlide.app "$folder/OpenGlide.app"
 ln -s /Applications "$folder/Applications"
 rm -f .build/OpenGlide.dmg
-hdiutil create -quiet -volname OpenGlide -srcfolder "$folder" -format UDZO .build/OpenGlide.dmg
+# hdiutil now and then fails for a moment, such as when the system still reads the new files, so it gets three tries.
+for try in 1 2 3; do
+  hdiutil create -ov -volname OpenGlide -srcfolder "$folder" -format UDZO .build/OpenGlide.dmg && break
+  [ $try = 3 ] && { echo "The disk image could not be made."; exit 1; }
+  sleep 5
+done
 hdiutil verify -quiet .build/OpenGlide.dmg
 (cd .build && shasum -a 256 OpenGlide.dmg > OpenGlide.dmg.sha256)
 echo "Built .build/OpenGlide.dmg for $archs"
