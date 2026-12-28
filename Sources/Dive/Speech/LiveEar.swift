@@ -31,6 +31,9 @@ import Foundation
     var names: () -> [String] = { [] }
     /// The owner paused and the words stand still, a moment before they are certain.
     var onSettling: (String) -> Void = { _ in }
+    /// All sound of this talk so far, and whether the owner paused or let the key go. The live screen model hears it too.
+    var onSound: ([Float], Bool) -> Void = { _, _ in }
+    var onClear: () -> Void = {}
     /// Why it cannot hear, told once until it works again.
     var onProblem: (String) -> Void = { _ in }
     /// After a failure the speech on this Mac takes over for a while.
@@ -61,7 +64,7 @@ import Foundation
     func append(_ buffer: AVAudioPCMBuffer) {
         guard sound.count < 180 * 16000, let more = resampler.convert(buffer) else { return }
         sound += more
-        if sound.count - sent >= 1600 { push() }
+        if sound.count - sent >= 1600 { push(); onSound(sound, false) }
     }
 
     func peek() async -> String? { latest() }
@@ -74,6 +77,7 @@ import Foundation
     }
 
     func finish() async -> String? {
+        onSound(sound, true)
         let text = await settle()
         // Ready for the next talk, unless that one already began.
         if !active { clear() }
@@ -83,6 +87,7 @@ import Foundation
     func hear(_ samples: [Float], last: Bool) async -> String? {
         if samples.count < sent { clear() }
         sound = samples; active = true
+        onSound(samples, last)
         if last { return await settle() }
         self.last = false
         if socket == nil { wake() }
@@ -125,7 +130,7 @@ import Foundation
     private func dropAnswer() { let a = answer; answer = nil; a?.reply.resume(returning: nil) }
 
     func clear() {
-        giveUp()
+        giveUp(); onClear()
         // An open turn on the server would mix into the next talk.
         let used = turning || waiting > 0
         if used { close() }

@@ -386,6 +386,21 @@ private struct ListeningPage<M: DiveModel>: View {
                       detail: "It acts while you still talk. Sending, deleting and paying wait until you finish.",
                       badge: "Beta", isOn: $engine.instant)
         }
+        SettingsSection("Live screen", footer: "While you talk, your voice and pictures of your whole screen go to Google. On Google's free plan, Google may use them to improve its products, and people may see them. Turn it off for private work. Password apps are left out, and nothing is saved on this Mac.") {
+            ToggleRow(title: "Live screen", symbol: "eye.fill", tint: .purple,
+                      detail: engine.aiHears ? "Gemini hears you and watches the screen, about one picture a second, and starts the first step. Your AI does the rest." : "Needs AI listening, with your Gemini key.",
+                      badge: "Beta", isOn: Binding(get: { engine.liveScreen }, set: { engine.setLiveScreen($0) }))
+                .disabled(!engine.aiHears && !engine.liveScreen)
+            if engine.liveScreen {
+                RowDivider()
+                SettingRow("Test", symbol: "checkmark.circle.fill", tint: .green, detail: engine.liveScreenState.isEmpty ? "Three spoken test orders on a drawn picture. Nothing of yours is in it." : engine.liveScreenState) {
+                    if engine.liveScreenBusy { ProgressView().controlSize(.small) } else { Button("Test Again") { engine.testLiveScreen() }.disabled(!engine.aiHears) }
+                }
+            }
+        }
+        if engine.liveScreen, !Look.allowed {
+            Notice(text: "Allow OpenGlide under Screen & System Audio Recording, then reopen it.", button: "Open Settings") { openPrivacy("Privacy_ScreenCapture") }
+        }
         SettingsSection("Bar on screen") {
             ToggleRow(title: "Only when I need it", symbol: "text.bubble.fill", tint: .blue,
                       detail: "Shows answers, problems and questions, then goes away. Off: it also shows every step.", isOn: $engine.quietBar)

@@ -1,0 +1,53 @@
+#!/usr/bin/env python3
+"""Stands in for a Gemini Live model in .github/workflows/orders.yml. It needs `pip install websockets`.
+The sound of a test order is one steady number, which says what to answer. Real speech gets the answers of the self-test, in its order.
+It refuses text answers for one model, as Google does for models that can only speak, so the app has to change over."""
+import asyncio, base64, json, os, re, struct, time
+import websockets
+log = open(os.path.expanduser("~/stand-in-gemini.jsonl"), "a")
+def note(**o): log.write(json.dumps({"at": round(time.time(), 2), **o}) + "\n"); log.flush()
+
+async def serve(ws):
+    setup = json.loads(await ws.recv())["setup"]
+    model, tool = setup["model"], "tools" in setup
+    note(setup=model, tool=tool, compression="contextWindowCompression" in setup)
+    if not tool and model.endswith("gemini-4-live"): return await ws.close(1007, "Request contains an invalid argument: response modality TEXT")
+    await ws.send(json.dumps({"setupComplete": {}}))
+    order = pictures = sound = turns = tested = 0; text = ""; size = 0
+    async def answer(order, text):
+        def click(name):
+            m = re.search(r"^(\d+) button (%s)$" % name, text, re.M)
+            return [f'click {m[1]} "{m[2]}"', "done"] if m else ["look"]
+        if order == 1: steps = click("next month")
+        elif order == 2: steps = click("Today")
+        elif order == 3:
+            spot = open(os.path.expanduser("~/spot.txt")).read() if os.path.exists(os.path.expanduser("~/spot.txt")) else ""
+            steps = [f'point {spot} "arrow"', "done"] if spot else ["look"]
+        elif order == 4: steps = ["look"]
+        elif order == 5: return
+        else: steps = [['point 750 700 "red circle"', "done"], ['click 2 "Save"', "done"], ["open Calendar", "done"]][(order - 6) % 3]
+        await asyncio.sleep(0.4)
+        note(order=order, steps=steps)
+        if tool: await ws.send(json.dumps({"toolCall": {"functionCalls": [{"id": str(time.time()), "name": "act", "args": {"steps": "\n".join(steps)}}]}}))
+        else:
+            await ws.send(json.dumps({"serverContent": {"modelTurn": {"parts": [{"text": "\n".join(steps)}]}}}).encode())
+            await ws.send(json.dumps({"serverContent": {"turnComplete": True}}))
+    async for message in ws:
+        row = json.loads(message)
+        if "toolResponse" in row: continue
+        part = row["realtimeInput"]
+        if "activityStart" in part: pictures = sound = size = 0; text = ""; order = 0; real = False
+        elif "audio" in part:
+            data = base64.b64decode(part["audio"]["data"]); values = struct.unpack("<%dh" % (len(data) // 2), data); sound += len(values)
+            if min(values) != max(values): real = True
+            order = round(values[-1] / 327.67)
+        elif "video" in part: pictures += 1; size = len(part["video"]["data"]) * 3 // 4
+        elif "text" in part: text = part["text"]
+        elif "activityEnd" in part:
+            if real: order = 6 + tested; tested += 1
+            note(end=order, sound_ms=sound // 16, pictures=pictures, picture_bytes=size, controls=len(re.findall(r"^\d+ ", text, re.M)))
+            if text: asyncio.ensure_future(answer(order, text))
+
+async def main():
+    async with websockets.serve(serve, "127.0.0.1", 8765, max_size=1 << 24): await asyncio.Future()
+asyncio.run(main())

@@ -322,6 +322,7 @@ extension HUDState {
         var rows: [[String: Any]] = []
         if CommandLine.arguments.contains("--bench-hands") { rows = await hands(engine); return save(rows) }
         if CommandLine.arguments.contains("--bench-orders") { rows = await orders(engine); return save(rows) }
+        if CommandLine.arguments.contains("--bench-sight") { rows = await sight(engine); return save(rows) }
         if CommandLine.arguments.contains("--bench-hold") { rows = await hold(engine); return save(rows) }
         if CommandLine.arguments.contains("--bench-live") { rows = await live(engine); return save(rows) }
         if CommandLine.arguments.contains("--bench-outline") {
@@ -603,6 +604,64 @@ extension HUDState {
         await part("new order during work") { await say("go to next month"); try? await sleepMS(100); await say("go to today please") }
         await part("sentence in two halves") { await say("go to the"); try? await sleepMS(300); await say("next month") }
         await part("stop during work") { await say("go to next month"); try? await sleepMS(100); await say("stop") }
+        return rows
+    }
+
+    private static func place(_ e: AXUIElement) -> CGRect? {
+        var p: CFTypeRef?, s: CFTypeRef?, at = CGPoint.zero, size = CGSize.zero
+        guard AXUIElementCopyAttributeValue(e, kAXPositionAttribute as CFString, &p) == .success, AXUIElementCopyAttributeValue(e, kAXSizeAttribute as CFString, &s) == .success,
+              let p, let s, AXValueGetValue(p as! AXValue, .cgPoint, &at), AXValueGetValue(s as! AXValue, .cgSize, &size) else { return nil }
+        return CGRect(origin: at, size: size)
+    }
+
+    /// Orders for the live screen model, with a stand-in for it. The sound is one number, which tells the stand-in the order.
+    private static func sight(_ engine: Engine) async -> [[String: Any]] {
+        var rows: [[String: Any]] = []
+        engine.fence = ["com.apple.iCal"]; engine.asks = false; engine.testTalking()
+        if Look.allowed { engine.setPictures(true) }
+        engine.testEye(URL(string: "ws://127.0.0.1:8765")!)
+        try? await sleepMS(2500)
+        func say(_ text: String, _ code: Int) async {
+            engine.mic.onSpeech()
+            var sound: [Float] = []
+            func on(_ ms: Int) async { sound += Array(repeating: Float(code) * 0.01, count: ms * 16); engine.testSound(sound, false); try? await sleepMS(ms) }
+            let all = text.split(separator: " ")
+            for n in 1...all.count { await on(140); engine.mic.onPartial(all.prefix(n).joined(separator: " "), false) }
+            await on(250); engine.testSound(sound, true); engine.mic.onPartial(text, true)
+            try? await sleepMS(400); engine.testSoundOver(); engine.mic.onWords(text, 0.65)
+        }
+        func part(_ name: String, _ body: () async -> Void) async {
+            await body()
+            for _ in 0..<600 where engine.running { try? await sleepMS(25) }
+            try? await sleepMS(700)
+            var row: [String: Any] = ["mode": name, "status": engine.status, "clicked": engine.clicked, "plan": engine.planned, "pictures_allowed": Look.allowed, "screen_pictures": engine.eye.watch.count]
+            for k in ["steps", "cut", "first_action_ms", "total_ms", "early_plan_used", "rounds", "live_screen", "live_screen_ms", "live_screen_model"] { row[k] = engine.lastTiming[k] }
+            if let front = Front.current() { row["app"] = front.name; row["shows"] = await Screen().words(front).filter { $0.contains("202") && $0.count < 40 }.prefix(3).map { $0 } }
+            rows.append(row)
+        }
+        // Where the Next month button really is, from 0 to 1000 across the screen, so the stand-in can point at it.
+        if let front = Front.current(), let shot = await Screen().scan(front), let i = shot.targets.firstIndex(where: { $0.label.lowercased() == "next month" }), let r = place(shot.items[i].element), let s = NSScreen.screens.first?.frame {
+            try? "\(Int(r.midX / s.width * 1000)) \(Int(r.midY / s.height * 1000))".write(toFile: NSHomeDirectory() + "/spot.txt", atomically: true, encoding: .utf8)
+        }
+        await part("click from the list") { await say("go to next month", 1) }
+        await part("click again") { await say("go to today please", 2) }
+        await part("point in the live picture") { await say("the little arrow on the right", 3) }
+        await part("passed to the other AI") { await say("go to today please", 4) }
+        await part("no answer") { await say("go to next month", 5) }
+        await part("back") { await say("go to today please", 2) }
+        // A pause in the middle: the first answer must be dropped, and only the whole order counts.
+        await part("owner goes on") {
+            engine.mic.onSpeech(); engine.mic.onPartial("go to today", false)
+            let half = Array(repeating: Float(0.02), count: 9600)
+            engine.testSound(half, false); engine.testSound(half, true); engine.mic.onPartial("go to today", true)
+            try? await sleepMS(250)
+            let all = half + Array(repeating: Float(0.01), count: 9600)
+            engine.testSound(all, false); engine.mic.onPartial("go to today no go to next month", false)
+            try? await sleepMS(300)
+            engine.testSound(all, true); engine.mic.onPartial("go to today no go to next month", true)
+            try? await sleepMS(400); engine.testSoundOver(); engine.mic.onWords("go to today no go to next month", 0.65)
+        }
+        rows.append(["mode": "self-test", "rows": await LiveEyeTest.run(key: "test") { _ in }.map { "\($0)" }])
         return rows
     }
 

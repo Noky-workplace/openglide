@@ -119,6 +119,7 @@ With ElevenLabs, or a server that is not on this Mac, the text OpenGlide speaks 
 - **Your own shortcut:** in the OpenGlide window, open "Listening" and press "Record", then the keys you want. It can be right Option, right Command, right Control, the Globe key, an F-key, or a key with modifiers such as Control+Option+Space. Holding and tapping twice work the same with each. "Reset" brings back right Option. OpenGlide refuses keys you type with and common shortcuts such as Command+C, and says why. It cannot always tell that another app uses the same keys. If both react, pick another one.
 - **Point:** say "this" or "here" with the pointer on something, or look at it with eye tracking on.
 - **Eye tracking (experimental):** rough, an area of the screen rather than a point. Press "Set up again" and follow the dots for about 40 seconds. It then learns from where you click. "Show a ring where I look" shows its guess.
+- **Live screen (beta):** off at first, under Listening. Needs AI listening with your Gemini key. While you talk, a Gemini Live model hears you and gets pictures of your whole screen, about one a second, and starts the first step. The AI you picked works on the same order at the same time, and does the rest. Your voice and those pictures go to Google. On Google's free plan, Google may use them to improve its products, and people may see them. Password apps are left out by macOS, and no picture is saved on your Mac. Switching it on runs a test with a drawn picture and your Mac's voice; the result is saved in `~/Library/Logs/OpenGlide/live-test.json`. It has not been tested with a real key yet.
 - **Windows by place:** "close the app above Claude", "go to the window on the left". It works from the places of your open windows and needs no picture.
 - **Look at pictures:** off at first. Needs macOS 14 or later. Switch it on: OpenGlide understands much more when it sees what you see. The AI you chose then gets a picture of the front window with every request and after every change, and can ask for the whole screen. Those pictures leave your Mac when that AI is in the cloud, such as Claude, ChatGPT or Gemini. A local AI gets a picture only when it asks for one.
 - **Long jobs:** one request can take up to 60 rounds or 20 minutes. It looks at the screen after each round and keeps notes between apps.
@@ -201,6 +202,8 @@ With ElevenLabs or a server that is not on this Mac as the voice for spoken repl
 
 With a connected voice model (off at first), that company also gets your voice while the conversation is on, the requests its model passes on and, when the model asks, the name of the app in front with the names of its controls and its visible text.
 
+With Live screen on, pictures of your whole screen also go to Google while you talk, in hands-free also when the talk is not for OpenGlide.
+
 With AI listening, the sound of each talk goes to Google while you speak, and in hands-free that is anything said near the microphone. On Google's free plan, Google may use it to improve its products, and people may hear it. It is on by itself only when Gemini is the AI you picked, and you can switch it off under Listening. It has not been tested with a real account yet.
 
 In hands-free, talk that is not a command also goes to the AI, which is told to ignore it. With "Only listen after OpenGlide" on, talk without the name stays on your Mac. While "Look at pictures" is on, such talk also sends a picture of the front window. Audio leaves the Mac only with a connected voice model. Camera pictures never leave the Mac. With a local model and OpenGlide's own voice, this list goes only to that model on your Mac. Websites and searches you ask for open in your browser as usual.
@@ -218,7 +221,7 @@ Private mode is one switch under General > Privacy that stops OpenGlide's own ba
 To set it from Terminal, run `OPENGLIDE_PRIVATE=1 Support/install`, or `OPENGLIDE_PRIVATE=0` to turn it off.
 
 ## What it cannot do
-- Follow video or games live. It sees single pictures, and only with "Look at pictures" on.
+- Follow video or games live. It sees single pictures, about one a second at best with Live screen on.
 - Work well in apps that name their buttons badly while "Look at pictures" is off.
 - Track your eyes precisely. A webcam gives an area, not a point, and the accuracy has not been measured.
 

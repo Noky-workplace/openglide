@@ -43,6 +43,7 @@ import SwiftUI
             ("window-home-listening", window(model { $0.handsFree = true; $0.aiHears = true; $0.hasEarKey = true }, .home)),
             ("window-home-ai-listening-off", window(model { $0.hasEarKey = true }, .home)),
             ("window-listening-ai", window(model { $0.aiHears = true; $0.hasEarKey = true }, .listening, height: 900)),
+            ("window-listening-live", window(model { $0.aiHears = true; $0.hasEarKey = true; $0.liveScreen = true; $0.liveScreenState = "Works with gemini-4-live: 3 of 3 test orders right, first step 0.6 s after the last word." }, .listening, height: 1500)),
             ("overlay-0-quiet-answer", hud(HUDState(status: "Your next meeting is the design review with Sam and Priya at 3 PM in the Lisbon room. It runs for one hour.", whole: true))),
             ("window-home-first-run", window(model { $0.speechInstalled = false; $0.speechReady = false }, .home, fresh, height: 720)),
             ("window-home-speech-installing", window(model { $0.speechInstalled = false; $0.speechSetup.preview(.running("Step 2 of 3: downloading the speech model")) }, .home)),
