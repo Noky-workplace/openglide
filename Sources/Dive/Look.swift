@@ -55,6 +55,8 @@ enum Look {
         guard !area.isNull, area.width > 8, area.height > 8 else { throw Miss("That window is not on a screen.") }
         let setup = SCStreamConfiguration(), (width, height) = Glimpse.size(area)
         setup.width = width; setup.height = height; setup.showsCursor = false
+        // Without this a screen with normal pixels leaves part of the picture empty, and every place in it is wrong.
+        setup.scalesToFit = true
         setup.sourceRect = area.offsetBy(dx: -display.frame.minX, dy: -display.frame.minY)
         guard let image = try? await captureImage14(filter: filter, setup: setup),
               let jpeg = NSBitmapImageRep(cgImage: image).representation(using: .jpeg, properties: [.compressionFactor: Glimpse.quality]) else { throw Miss("macOS did not give me a picture.") }

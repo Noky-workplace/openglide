@@ -8,7 +8,7 @@ Hold **right Option**, say what you want, let go. Or click **Start Listening**, 
 - **Free to use:** start with a free Google Gemini key, or a model that runs on your own Mac.
 - **Your choice of AI:** Gemini, local models, Claude, ChatGPT, OpenRouter, or any server with the OpenAI chat format.
 - **Fast:** simple commands run with no AI call at all.
-- **Names first, pictures only when needed:** it reads the names of buttons, fields and rows through macOS Accessibility. If you switch it on, the AI can ask for one picture when names are not enough.
+- **It sees your screen, if you allow it:** it reads the names of buttons, fields and rows through macOS Accessibility. With "Look at pictures" on, the AI also gets a picture of the window in front with every request.
 - **No tracking:** OpenGlide collects no usage data. Speech becomes text on your Mac, unless you connect a cloud voice model yourself.
 
 OpenGlide is built on [OsmoDive](https://github.com/shreyvaughn/osmodive) by Shrey Vaughn, which did most of the work. See [Credits](#credits).
@@ -120,7 +120,7 @@ With ElevenLabs, or a server that is not on this Mac, the text OpenGlide speaks 
 - **Point:** say "this" or "here" with the pointer on something, or look at it with eye tracking on.
 - **Eye tracking (experimental):** rough, an area of the screen rather than a point. Press "Set up again" and follow the dots for about 40 seconds. It then learns from where you click. "Show a ring where I look" shows its guess.
 - **Windows by place:** "close the app above Claude", "go to the window on the left". It works from the places of your open windows and needs no picture.
-- **Look at pictures:** off at first. Needs macOS 14 or later. Switch it on for images, charts, drawings and buttons without a name. The AI gets one picture of the app in use, inside the area of its window, or of the whole screen. The AI chooses which, and is told to ask only when a request needs it. A request can use up to eight. Names stay the default, because they are faster and more exact.
+- **Look at pictures:** off at first. Needs macOS 14 or later. Switch it on: OpenGlide understands much more when it sees what you see. The AI you chose then gets a picture of the front window with every request and after every change, and can ask for the whole screen. Those pictures leave your Mac when that AI is in the cloud, such as Claude, ChatGPT or Gemini. A local AI gets a picture only when it asks for one.
 - **Long jobs:** one request can take up to 60 rounds or 20 minutes. It looks at the screen after each round and keeps notes between apps.
 - **Follow-ups:** "no, the other one" works. It remembers the last eight things you asked, what came of them and where, until you quit the app. This stays in memory and is never written to disk.
 - **Interrupt it:** speak while it works and it stops clicking and typing until it knows what you mean. "No, the other one" or "make it blue" changes the running request, and it keeps the steps that were right. A separate wish runs next to it. "Stop" ends everything, and what you say next can correct the stopped request. In hands-free, other voices in the room can hold it still for up to about 10 seconds.
@@ -195,7 +195,7 @@ Simple commands send nothing. For everything else, your chosen AI gets:
 - the name of the app in front, the names of your installed apps, and the names of visible controls (a list row can contain an email subject, for example)
 - the visible text of a window, when the request needs reading
 - the names and places of your open windows, when you talk about where something is
-- a picture of one window or the whole screen, only with "Look at pictures" on and only when a request needs to see. It can hold anything visible there, such as messages. OpenGlide leaves its own window and known password apps out, and never saves a picture to disk
+- with "Look at pictures" on: a picture of the front window with every request and after every step that changes the screen, sometimes of the whole screen. It can hold anything visible there, such as messages. OpenGlide leaves its own window and known password apps out, and never saves a picture to disk
 
 With ElevenLabs or a server that is not on this Mac as the voice for spoken replies (off at first), that company gets the text OpenGlide speaks, such as "Opened Notes" or a short answer about your screen. The Mac voice and a server at localhost keep it on your Mac.
 
@@ -203,7 +203,7 @@ With a connected voice model (off at first), that company also gets your voice w
 
 With AI listening, the sound of each talk goes to Google while you speak, and in hands-free that is anything said near the microphone. On Google's free plan, Google may use it to improve its products, and people may hear it. It is on by itself only when Gemini is the AI you picked, and you can switch it off under Listening. It has not been tested with a real account yet.
 
-In hands-free, talk that is not a command also goes to the AI, which is told to ignore it. With "Only listen after OpenGlide" on, talk without the name stays on your Mac. Anything said near the microphone could also lead to a picture while "Look at pictures" is on. Audio leaves the Mac only with a connected voice model. Camera pictures never leave the Mac. With a local model and OpenGlide's own voice, this list goes only to that model on your Mac. Websites and searches you ask for open in your browser as usual.
+In hands-free, talk that is not a command also goes to the AI, which is told to ignore it. With "Only listen after OpenGlide" on, talk without the name stays on your Mac. While "Look at pictures" is on, such talk also sends a picture of the front window. Audio leaves the Mac only with a connected voice model. Camera pictures never leave the Mac. With a local model and OpenGlide's own voice, this list goes only to that model on your Mac. Websites and searches you ask for open in your browser as usual.
 
 OpenGlide has no account and no server of its own. Timings are written to `~/Library/Logs/OpenGlide/timings.jsonl` on your Mac, without your words. It sends no usage data to anyone.
 
@@ -228,7 +228,7 @@ To set it from Terminal, run `OPENGLIDE_PRIVATE=1 Support/install`, or `OPENGLID
 |---|---|---|
 | Price | Free and open source (MIT), with free AI models or a plan you already have | Uses the limits of a paid ChatGPT plan |
 | AI | Gemini, local models, Claude, ChatGPT, OpenRouter and others | ChatGPT |
-| Reads the screen | Control names first, one picture only when needed and if you allow it | A live video of the whole desktop |
+| Reads the screen | Control names, and a picture with every request if you allow it | A live video of the whole desktop |
 | Source code | Public | Closed |
 
 ## How it works
@@ -236,7 +236,7 @@ To set it from Terminal, run `OPENGLIDE_PRIVATE=1 Support/install`, or `OPENGLID
 2. Speech becomes text (`Speech/`). With AI listening, Gemini hears it while you talk (`LiveEar.swift`). Otherwise Apple shows live words and NVIDIA Parakeet decides the final text, both on the Mac.
 3. `Router.swift` runs simple commands with no AI call.
 4. Anything else goes to the AI as a numbered list of control names. It answers with one step per line, and each step runs as it arrives. If it needs another look, the next turn starts on the first good read of the new screen and is used only if two later reads agree (`NextTurn.swift`).
-5. When names are not enough, the AI can ask for a picture (`Look.swift`), if you allow it.
+5. With "Look at pictures" on, each turn carries a picture of the front window (`Look.swift`).
 6. `Safety.swift` checks every step.
 
 To add another AI, write one type that follows `Brain` (`ClaudeSession.swift`) and add it to `Models.swift`.

@@ -10,28 +10,28 @@ private func oldPause(_ text: String) -> Double {
 }
 
 @Test func onlyABareOpenAppEndsQuickly() {
-    for t in ["Open Notes.", "open notes", "Open Safari", "Launch Spotify", "Switch to Slack", "Go to Gmail.", "Open Chrome and go to Gmail"] { #expect(OpenTalk.pause(after: t) == 0.6, "\(t)") }
+    for t in ["Open Notes.", "open notes", "Open Safari", "Launch Spotify", "Switch to Slack", "Go to Gmail.", "Open Chrome and go to Gmail"] { #expect(OpenTalk.pause(after: t) == 0.5, "\(t)") }
     // Punctuation alone, or an app name that is a common noun, never shortens the wait.
     for t in ["Play some jazz.", "What is the weather?", "Open Spotify and play jazz.", "Send it.", "Close this window!", "Write some notes", "Play some music", "Take some photos", "Check my calendar", "Open the maps", "Read my messages.", "Take a look", "Make a call", "Send a text", "What can", "Open Mail, "] {
-        #expect(OpenTalk.pause(after: t) >= 0.8, "\(t)")
+        #expect(OpenTalk.pause(after: t) >= 0.65, "\(t)")
     }
     for t in ["Take a look", "Make a call", "Send a text", "Open Mail."] { #expect(OpenTalk.pause(after: t) < 1, "\(t)") }
 }
 
 @Test func unfinishedSentencesWait() {
     for t in ["Open Spotify and", "Open Spotify and.", "Then", "Write a note to", "Search for", "Send it to the", "Open Notes and then", "Make a folder called", "Reply because", "Open Safari, "] {
-        #expect(OpenTalk.pause(after: t) >= 1.6, "\(t)")
+        #expect(OpenTalk.pause(after: t) >= 1.3, "\(t)")
     }
-    for t in ["Open", "open.", "Please", "Search", "Type", "Click"] { #expect(OpenTalk.pause(after: t) >= 1.6, "\(t)") }
+    for t in ["Open", "open.", "Please", "Search", "Type", "Click"] { #expect(OpenTalk.pause(after: t) >= 1, "\(t)") }
     for t in ["Open Notes,", "Open Notes...", "Open Notes\u{2026}"] { #expect(OpenTalk.pause(after: t) >= 1.6, "\(t)") }
-    #expect(OpenTalk.pause(after: "Open Spotify and") == 2.2)
+    #expect(OpenTalk.pause(after: "Open Spotify and") == 1.8)
 }
 
 @Test func pauseKeepsTheEngineContract() {
     // Engine plans early only when the pause is under 1 s, so whole requests stay under it and unfinished ones stay over it.
-    #expect(OpenTalk.pause(after: "Open Notes.") < 1 && OpenTalk.pause(after: "set a timer for 5") < 1 && OpenTalk.pause(after: "Play some jazz.") < 1 && OpenTalk.pause(after: "") == 0.8)
+    #expect(OpenTalk.pause(after: "Open Notes.") < 1 && OpenTalk.pause(after: "set a timer for 5") < 1 && OpenTalk.pause(after: "Play some jazz.") < 1 && OpenTalk.pause(after: "") == 0.65)
     #expect(OpenTalk.pause(after: "open") >= 1 && OpenTalk.pause(after: "and") >= 1)
-    #expect(OpenTalk.pause(after: "Open Notes.") < oldPause("Open Notes.") && OpenTalk.pause(after: "Open Spotify and") == oldPause("Open Spotify and"))
+    #expect(OpenTalk.pause(after: "Open Notes.") < oldPause("Open Notes.") && OpenTalk.pause(after: "Open Spotify and") < oldPause("Open Spotify and"))
 }
 
 private struct Rng { var s: UInt64
@@ -67,7 +67,8 @@ private struct Rng { var s: UInt64
             } else if ["and", "to", "for", "called", "a", "the"].contains(words[i].lowercased()) { gap = rng.lognormal(0.6, 0.5) }
             else if rng.next() < 0.04 { gap = rng.lognormal(0.5, 0.5) }
             if gap > oldPause(text) { oldCut = true }
-            if gap > OpenTalk.pause(after: text) { newCut = true }
+            // Words that come within a second of the end still join the first half, so only longer gaps lose anything.
+            if gap > OpenTalk.pause(after: text) + OpenTalk.quickGap { newCut = true }
         }
         var final = words.joined(separator: " ")
         if rng.next() < 0.8 { final += "." }

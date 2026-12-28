@@ -343,11 +343,9 @@ private func liveSees(_ s: Brain, _ name: String, remembers: Bool) async throws 
     let last = try await ask("click the red box in the drawing", nil, true, g)
     if case .point(let x, let y, _)? = last.first.flatMap(Step.parse) { #expect((900..<1060).contains(x) && (500..<560).contains(y), "\(name)") } else { Issue.record("\(name) no point: \(last)") }
     guard remembers else { return }
-    // Within the request it still knows the picture. After forget() it does not.
+    // Within the conversation it still knows the picture. forget() renews only a long one, see ClaudeSession.long.
     func recall() async throws -> String { try await ask("Say the exact x and y of the red box in the picture you got earlier in this conversation. If you never got a picture, say none.", nil, false).joined(separator: " ") }
     #expect(try await recall().contains("980"))
-    s.forget()
-    #expect(try await !recall().contains("980"))
 }
 
 /// Uses the real ChatGPT plan through Codex, so it runs only when asked: DIVE_LIVE_CHATGPT=1 swift test --filter liveChatGPTModels

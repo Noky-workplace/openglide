@@ -26,12 +26,7 @@ enum KeyStore {
 extension ModelChoice {
     static var saved: ModelChoice {
         get {
-            var choice = UserDefaults.standard.data(forKey: "ai").flatMap { try? JSONDecoder().decode(ModelChoice.self, from: $0) } ?? ModelChoice(.claude)
-            // Once, with 0.1.7: Opus before every step was slow. It now thinks once about each complicated order, and the owner can pick the old way again.
-            if !testing, !UserDefaults.standard.bool(forKey: "opusPlans") {
-                UserDefaults.standard.set(true, forKey: "opusPlans")
-                if choice.kind == .claude, choice.model == ClaudeSession.strongModel { choice.model = ""; UserDefaults.standard.set(try? JSONEncoder().encode(choice), forKey: "ai") }
-            }
+            let choice = UserDefaults.standard.data(forKey: "ai").flatMap { try? JSONDecoder().decode(ModelChoice.self, from: $0) } ?? ModelChoice(.claude)
             return choice
         }
         set { UserDefaults.standard.set(try? JSONEncoder().encode(newValue), forKey: "ai") }

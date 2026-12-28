@@ -65,7 +65,11 @@ final class Mono16 {
     /// Test mode only: how long each read took, in ms, and whether it gave words.
     private(set) var reads: [String] = []
     private var words: String?
-    /// The owner is in the middle of saying something.
+    /// The words so far, and when they last changed. In steady noise the sound never gets quiet, so then still words end a talk.
+    private var latest = "", latestAt = 0.0
+    /// A talk that came to nothing: why, how long it was, how loud, and how loud the room is. For the timing log, never any words.
+    var onDropped: (String, Double, Float, Float) -> Void = { _, _, _, _ in }
+    private var top: Float = 0
 
     init(_ pick: @escaping () -> Ear) { self.pick = pick; ear = pick() }
 
@@ -150,30 +154,38 @@ final class Mono16 {
     func feed(_ block: SpeechBlock) {
         blocks += 1; lastBlock = ProcessInfo.processInfo.systemUptime
         var edges: [RoomEar.Edge] = []
+        // Gemini tells words from noise by itself, so a quiet voice may start a talk.
+        if !open { let cloud = pick() is LiveEar; boundary.least = cloud ? 0.0035 : 0.006; boundary.times = cloud ? 2.2 : 3 }
         let levels = Self.levels(block.buffer), step = Double(block.buffer.frameLength) / block.buffer.format.sampleRate / Double(max(1, levels.count))
         for (i, level) in levels.enumerated() {
             if let edge = boundary.hear(level, seconds: step, end: block.time - Double(levels.count - 1 - i) * step) { edges.append(edge) }
+            top = max(top, level)
             if testing { peak = max(peak, level); floor = boundary.floor }
         }
         if testing { begun += edges.filter { $0 == .began }.count }
         samples += resampler.convert(block.buffer) ?? []
         if edges.contains(.began) {
-            if !open { open = true; voicedFrom = boundary.onset ?? block.time; peeked = voicedFrom + 0.2; ear = pick(); ear.wake(); woken = block.time; onSpeech() }
+            if !open { open = true; top = 0; voicedFrom = boundary.onset ?? block.time; peeked = voicedFrom + 0.2; ear = pick(); ear.wake(); woken = block.time; onSpeech() }
             // More speech: what was heard so far is only the first part.
             turn += 1; words = nil; asked = false; tries = 0
         }
         if boundary.voiced, block.time - woken > 1 { woken = block.time; ear.wake() }
         guard open else { if samples.count > 8000 { samples.removeFirst(samples.count - 8000) }; return }   // half a second before the first word
-        if !asked, !peeking, block.time - peeked > 0.2, samples.count < 15 * 16000 { peeked = block.time; peek() }
+        if !asked, !peeking, block.time - peeked > 0.2, samples.count < (ear is LiveEar ? 40 : 15) * 16000 { peeked = block.time; peek() }
         // Steady sound this long is music or a crowd, not a request.
-        if samples.count > 40 * 16000 { clear(); return onCleared() }
-        guard !boundary.voiced else { return }
+        if samples.count > 40 * 16000 { drop("too long"); clear(); boundary = RoomEar(); return onCleared() }
+        // Noise that goes on hides the pause after the last word. The words themselves show it.
+        let noisy = boundary.voiced && !latest.isEmpty && block.time - latestAt > 1.2, quiet = noisy ? block.time - latestAt : boundary.quiet
+        guard !boundary.voiced || noisy else { return }
         // Clicks and key taps are shorter than any word.
-        if boundary.quiet >= 0.35, (boundary.lastVoice ?? 0) - voicedFrom < 0.15 { clear(); return onCleared() }
-        if boundary.quiet >= 0.35, !asked { read() }
-        if let words, boundary.quiet >= OpenTalk.pause(after: words) {
+        if quiet >= 0.35, (boundary.lastVoice ?? 0) - voicedFrom < 0.12 { clear(); return onCleared() }
+        if quiet >= 0.25, !asked { read() }
+        if let words, quiet >= OpenTalk.pause(after: words) {
+            if words.isEmpty { drop("no words") }
             clear()
-            if !words.isEmpty { onWords(words, boundary.quiet) } else { onCleared() }
+            // Learn the noise as the new quiet, or the next talk would never begin.
+            if noisy { boundary = RoomEar() }
+            if !words.isEmpty { onWords(words, quiet) } else { onCleared() }
         }
     }
 
@@ -185,9 +197,17 @@ final class Mono16 {
             guard let self else { return }
             let text = await self.ear.hear(self.samples, last: false)
             self.peeking = false
-            if let text, !text.isEmpty, id == self.talk, self.open { self.onPartial(text, false) }
+            if let text, !text.isEmpty, id == self.talk, self.open {
+                if text != self.latest { self.latest = text; self.latestAt = self.lastBlock }
+                self.onPartial(text, false)
+            }
         }
     }
+
+    /// The owner paused, and these are most likely all the words.
+    func settling(_ text: String) { if open, asked, words == nil { onPartial(text, true) } }
+
+    private func drop(_ why: String) { onDropped(why, Double(samples.count) / 16000, top, boundary.floor) }
 
     /// Reads during the pause, so the words are ready when the pause is long enough.
     private func read() {
@@ -204,11 +224,11 @@ final class Mono16 {
                 if OpenTalk.kind(text) == .stop { self.clear(); return self.onWords(text, self.boundary.quiet) }
                 self.words = text
                 if !text.isEmpty { self.onPartial(text, true) }
-            } else if self.tries < 2 { self.asked = false } else { self.clear(); self.onMissed() }
+            } else if self.tries < 2 { self.asked = false } else { self.drop("not heard"); self.clear(); self.onMissed() }
         }
     }
 
-    private func clear() { talk += 1; open = false; asked = false; words = nil; tries = 0; turn += 1; samples.removeAll(keepingCapacity: true); ear.clear() }
+    private func clear() { talk += 1; latest = ""; open = false; asked = false; words = nil; tries = 0; turn += 1; samples.removeAll(keepingCapacity: true); ear.clear() }
 
     private func release() {
         reader?.cancel(); reader = nil

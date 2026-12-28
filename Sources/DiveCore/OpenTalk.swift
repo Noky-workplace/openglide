@@ -65,11 +65,13 @@ public enum OpenTalk: Equatable, Sendable {
     }
 
     /// The owner paused in the middle of a sentence and goes on: both halves are one request. Only when the first half led to nothing,
-    /// and either it stopped short or the new words carry on from it. A new command stands alone.
-    public static func joins(_ old: String, _ new: String, words: Spoken = .current) -> Bool {
+    /// and either it stopped short, the new words carry on from it, or they came almost at once. A new command stands alone.
+    /// `gap`: seconds between the end of the first half and the new words.
+    public static let quickGap = 1.0
+    public static func joins(_ old: String, _ new: String, gap: Double = 2, words: Spoken = .current) -> Bool {
         guard kind(old, words: words) == .request, kind(new, words: words) == .request, !corrects(new, words: words), direct(new) == nil else { return false }
         let first = plain(new).split(separator: " ").first.map(String.init) ?? ""
-        return pause(after: old, words: words) >= 1 || carriesOn.contains(first)
+        return gap < quickGap || pause(after: old, words: words) >= 1 || carriesOn.contains(first)
     }
     private static let carriesOn: Set<String> = ["and", "or", "to", "in", "into", "on", "with", "for", "from", "about", "that", "which", "saying", "called", "named", "because", "then", "at", "by", "of"]
 
@@ -89,15 +91,16 @@ public enum OpenTalk: Equatable, Sendable {
 
     /// Seconds of quiet that end a request: long when the sentence is plainly unfinished, short only for a bare "open <app>".
     /// Punctuation from a partial read is a guess, so it never shortens the wait.
-    /// Engine treats anything under 1 as a whole request it may start planning, so keep unfinished at 1 or more.
+    /// Engine treats anything under 1 as a whole request it may start planning while the owner still talks, so keep unfinished at 1 or more.
     public static func pause(after text: String, words spoken: Spoken = .current) -> Double {
         let words = plain(text).split(separator: " ").map(String.init)
-        guard let last = words.last else { return 0.8 }
-        if spoken.unfinished.contains(last) { return 2.2 }
+        guard let last = words.last else { return 0.65 }
+        if spoken.unfinished.contains(last) { return 1.8 }
         let tail = text.trimmingCharacters(in: .whitespacesAndNewlines)
         if tail.hasSuffix(",") || tail.hasSuffix("...") || tail.hasSuffix("\u{2026}") || tail.hasSuffix("-") { return 1.6 }
-        if needsObject.contains(last) { return 1.6 }
-        return opensApp(words) ? 0.6 : 0.8
+        // "Play", "send" or "read" alone is often the whole order. If more follows, both halves are joined.
+        if needsObject.contains(last) { return words.count == 1 ? 1.0 : 1.3 }
+        return opensApp(words) ? 0.5 : 0.65
     }
 
     /// An open microphone hears other people and videos, so it can refuse a risky step but never approve one.
