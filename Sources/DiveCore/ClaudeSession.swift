@@ -13,12 +13,15 @@ public protocol Brain: AnyObject {
     func prime(_ turn: String)
     /// Ends a `prime` that is no longer of use.
     func unprime()
+    /// Nothing is being answered, so a question starts at once. One that answers several at a time is always idle.
+    var idle: Bool { get }
 }
 public extension Brain {
     func forget() {}
     func wake() {}
     func prime(_ turn: String) {}
     func unprime() {}
+    var idle: Bool { true }
     func lines(for turn: String) -> AsyncThrowingStream<String, Error> { lines(for: turn, picture: nil) }
 }
 
@@ -117,6 +120,7 @@ public final class ClaudeSession: Brain, @unchecked Sendable {
         }
     }
 
+    public var idle: Bool { queue.sync { !busy && waiting.isEmpty } }
     public func stop() { queue.async { self.teardown(nil) } }
 
     /// How many turns one conversation may hold. A new process needs about 3 seconds before its first answer, so a long one is
