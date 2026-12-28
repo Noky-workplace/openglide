@@ -187,7 +187,7 @@ struct ModelPicker<M: DiveModel>: View {
                 }
             }
             if draft.isGemini {
-                SettingsSection("Free key", footer: "The key is kept in your login keychain. On Google's free plan, Google may use what OpenGlide sends to improve its products, and people may read it. That includes your request and the names and text it reads on screen. For private work, pick a local model.") {
+                SettingsSection("Free key", footer: "The key is kept in your login keychain. On Google's free plan, Google may use what OpenGlide sends to improve its products, and people may read it. That includes your voice, your request, and the names and text it reads on screen. You can turn off AI listening under Listening. For private work, pick a local model.") {
                     field("API key") {
                         SecureField("Gemini API key", text: $form.key, prompt: Text("Empty keeps the saved key"))
                         Button("Paste") { paste() }.fixedSize().accessibilityHint("Fills the key from the clipboard")

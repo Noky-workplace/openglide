@@ -1,7 +1,7 @@
 import Foundation
 
 /// The language OpenGlide listens in. Apple's on-device dictation hears it while the owner talks,
-/// and Parakeet, when installed for it, writes the final words. Either way the audio stays on this Mac.
+/// and Parakeet, when installed for it, writes the final words. Either way the audio stays on this Mac, unless AI listening is on: then Gemini hears it.
 public struct SpeechLanguage: Hashable, Sendable, Identifiable {
     /// A BCP-47 tag, such as cs-CZ.
     public let id: String

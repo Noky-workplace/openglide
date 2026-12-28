@@ -27,8 +27,8 @@ final class Voice {
     private var appleText: String?   // Apple's final text, kept as the backup
     private var useParakeet = false
 
-    /// Set before start. Nil means Apple only.
-    var parakeet: Parakeet?
+    /// Parakeet or Gemini, set before start. Nil means Apple only.
+    var parakeet: Ear?
     /// Which engine produced the last phrase.
     private(set) var heardBy = ""
 
@@ -67,7 +67,8 @@ final class Voice {
                 SFSpeechRecognizer.requestAuthorization { continuation.resume(returning: $0) }
             }
             guard id == self.generation else { return }
-            guard auth == .authorized else {
+            // Apple's own recognition is only the backup when a better one listens.
+            guard auth == .authorized || (self.useParakeet && self.parakeet?.ready == true) else {
                 self.fail("Allow Speech Recognition in Privacy & Security to use voice.")
                 return
             }
@@ -99,10 +100,13 @@ final class Voice {
         }
         if let backend {
             source = backend
-        } else if hold, useParakeet, Parakeet.installed, !AppleSpeech.hearsOnDevice(self.locale) {
+        } else if hold, useParakeet, parakeet?.ready == true, !AppleSpeech.hearsOnDevice(self.locale) || SFSpeechRecognizer.authorizationStatus() != .authorized {
             source = HeardLater(report: callback)
         } else {
-            source = try LocalDictation(locale: locale, report: callback)
+            do { source = try LocalDictation(locale: locale, report: callback) } catch {
+                guard hold, useParakeet, parakeet?.ready == true else { throw error }
+                source = HeardLater(report: callback)
+            }
         }
         guard format == node.outputFormat(forBus: 0) else {
             throw DiveError("The microphone changed. Restart voice.")
@@ -279,7 +283,7 @@ final class Voice {
     /// level meter and Apple must also have heard speech.
     private func settle(_ words: String?) {
         pending = false
-        if let words, !words.isEmpty, words.count <= 1400, onsetTime != nil || !text.isEmpty { return deliver(words, by: "parakeet") }
+        if let words, !words.isEmpty, words.count <= 1400, onsetTime != nil || !text.isEmpty { return deliver(words, by: parakeet?.name ?? "") }
         if let appleText { return deliver(appleText, by: "apple") }
         // Apple is still working. Its own result or the drain timeout ends this.
     }

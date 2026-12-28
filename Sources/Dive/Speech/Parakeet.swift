@@ -5,7 +5,10 @@ import Foundation
 /// NVIDIA Parakeet, kept warm in a local helper process. It decides the final
 /// text of a request. Any failure returns nil and Apple's result is used instead.
 /// v2 hears English, v3 the other languages in SpeechLanguage. The model follows the chosen language.
-@MainActor final class Parakeet {
+@MainActor final class Parakeet: Ear {
+    let name = "parakeet"
+    func hear(_ samples: [Float], last _: Bool) async -> String? { await hear(samples) }
+    func clear() {}
     private static let home = FileManager.default.homeDirectoryForCurrentUser.path
     /// Made by Support/setup-speech, which the app runs from its window.
     private static let python = home + "/Library/Application Support/OpenGlide/speech/bin/python"

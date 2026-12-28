@@ -30,7 +30,7 @@ final class Mono16 {
 }
 
 /// The hands-free microphone. A pause ends each request, and it keeps listening while Dive works.
-/// Audio stays in memory on this Mac and is dropped after each pause.
+/// Audio stays in memory and is dropped after each pause. With AI listening on, each talk also goes to Gemini.
 @MainActor final class OpenMic {
     var onSpeech: () -> Void = {}
     /// The words, and the seconds of quiet since the last one.
@@ -51,7 +51,9 @@ final class Mono16 {
     private(set) var echoCancelled = false
     private(set) var format = ""
 
-    private let parakeet: Parakeet
+    /// What hears the next talk. A talk that began stays with the one it began with.
+    private let pick: () -> Ear
+    private var ear: Ear
     private var engine: AVAudioEngine?
     private var reader: Task<Void, Never>?, watch: Task<Void, Never>?
     private var change: NSObjectProtocol?
@@ -65,7 +67,7 @@ final class Mono16 {
     private var words: String?
     /// The owner is in the middle of saying something.
 
-    init(_ parakeet: Parakeet) { self.parakeet = parakeet }
+    init(_ pick: @escaping () -> Ear) { self.pick = pick; ear = pick() }
 
     func start(cancelEcho: Bool = true) async throws {
         stop()
@@ -156,11 +158,11 @@ final class Mono16 {
         if testing { begun += edges.filter { $0 == .began }.count }
         samples += resampler.convert(block.buffer) ?? []
         if edges.contains(.began) {
-            if !open { open = true; voicedFrom = boundary.onset ?? block.time; peeked = voicedFrom + 0.2; parakeet.wake(); woken = block.time; onSpeech() }
+            if !open { open = true; voicedFrom = boundary.onset ?? block.time; peeked = voicedFrom + 0.2; ear = pick(); ear.wake(); woken = block.time; onSpeech() }
             // More speech: what was heard so far is only the first part.
             turn += 1; words = nil; asked = false; tries = 0
         }
-        if boundary.voiced, block.time - woken > 1 { woken = block.time; parakeet.wake() }
+        if boundary.voiced, block.time - woken > 1 { woken = block.time; ear.wake() }
         guard open else { if samples.count > 8000 { samples.removeFirst(samples.count - 8000) }; return }   // half a second before the first word
         if !asked, !peeking, block.time - peeked > 0.2, samples.count < 15 * 16000 { peeked = block.time; peek() }
         // Steady sound this long is music or a crowd, not a request.
@@ -181,7 +183,7 @@ final class Mono16 {
         let id = talk
         Task { [weak self] in
             guard let self else { return }
-            let text = await self.parakeet.hear(self.samples)
+            let text = await self.ear.hear(self.samples, last: false)
             self.peeking = false
             if let text, !text.isEmpty, id == self.talk, self.open { self.onPartial(text, false) }
         }
@@ -194,7 +196,7 @@ final class Mono16 {
         Task { [weak self] in
             guard let self else { return }
             let from = ContinuousClock.now
-            let text = await self.parakeet.hear(self.samples)
+            let text = await self.ear.hear(self.samples, last: true)
             if testing { self.reads.append("\(Int(from.duration(to: .now) / .milliseconds(1))) \(text == nil ? "nothing" : "words")") }
             guard id == self.turn, self.open else { return }
             if let text {
@@ -206,7 +208,7 @@ final class Mono16 {
         }
     }
 
-    private func clear() { talk += 1; open = false; asked = false; words = nil; tries = 0; turn += 1; samples.removeAll(keepingCapacity: true) }
+    private func clear() { talk += 1; open = false; asked = false; words = nil; tries = 0; turn += 1; samples.removeAll(keepingCapacity: true); ear.clear() }
 
     private func release() {
         reader?.cancel(); reader = nil

@@ -24,6 +24,15 @@ import SwiftUI
     /// The Parakeet helper answered.
     var speechReady: Bool { get }
     func setUpSpeech()
+    /// Gemini listens, and whether its key is saved.
+    var aiHears: Bool { get }
+    var hasEarKey: Bool { get }
+    func setAIHears(_ on: Bool)
+    func saveEarKey(_ key: String) throws
+    /// Something good enough for listening without a key held is set up.
+    var canListen: Bool { get }
+    /// The bar shows only answers, problems and questions.
+    var quietBar: Bool { get set }
     /// The language OpenGlide listens in.
     var language: SpeechLanguage { get }
     func setLanguage(_ language: SpeechLanguage)
@@ -51,7 +60,7 @@ import SwiftUI
 }
 
 extension DiveModel {
-    var doubleTapHint: String { "Double-tap \(talkKey.shortcut.short) to switch hands-free on or off from anywhere." }
+    var doubleTapHint: String { "Double-tap \(talkKey.shortcut.short) to start or stop listening from anywhere." }
 }
 
 extension Engine: DiveModel {
@@ -61,7 +70,7 @@ extension Engine: DiveModel {
     /// With a voice model connected, the double tap starts a conversation with it (see toggleHands in main.swift).
     var doubleTapHint: String {
         let p = VoiceChoice.saved.provider
-        return p == .local ? "Double-tap right ⌥ to switch hands-free on or off from anywhere."
+        return p == .local ? "Double-tap right ⌥, or click the menu bar icon, to start or stop listening from anywhere."
             : "Double-tap right ⌥ to start or end a conversation with \(p.title). Hands-free here stays OpenGlide's own speech."
     }
     func toggleVoice() { VoiceLink.shared.toggle(self) }
@@ -85,6 +94,12 @@ extension Engine: DiveModel {
     @Published var aiProblem: String?
     @Published var needsAI = false
     @Published var instant = false
+    @Published var aiHears = false
+    @Published var hasEarKey = false
+    @Published var quietBar = true
+    var canListen: Bool { speechInstalled || aiHears }
+    func setAIHears(_ on: Bool) { aiHears = on }
+    func saveEarKey(_ key: String) throws { hasEarKey = true; aiHears = true }
     @Published var simultaneous = true
     let speechSetup = SpeechSetup()
     /// Basic voices only, as on a Mac where no Premium voice was downloaded.

@@ -1,7 +1,7 @@
 # OpenGlide
 **Talk to your Mac and AI clicks, types and scrolls for you.** OpenGlide is a free, open-source alternative to OpenAI's Skydive. It works with free AI models, with the Claude or ChatGPT plan you already have, or with your own API key.
 
-Hold **right Option**, say what you want, let go. Or switch on hands-free and just talk.
+Hold **right Option**, say what you want, let go. Or click **Start Listening**, or the menu bar icon, and just talk.
 
 "Open Notes and write a shopping list." "Where are my AirPods?" "Keep scrolling." "I don't like this one, show me something else."
 
@@ -18,7 +18,7 @@ OpenGlide is built on [OsmoDive](https://github.com/shreyvaughn/osmodive) by Shr
 ## What you need
 - macOS 14 or later, on Apple silicon or Intel
 - One AI from [the table below](#choose-your-ai). Two of them are free
-- For hands-free and the best speech recognition (NVIDIA Parakeet): Apple silicon and about 2.5 GB of disk space. Without it, OpenGlide uses Apple's speech recognition
+- For good speech recognition and hands-free, one of these: a free Gemini key for **AI listening**, or NVIDIA Parakeet on this Mac (Apple silicon, about 2.5 GB of disk space). Without either, OpenGlide uses Apple's speech recognition, which mishears much more
 
 ## Install
 1. Download `OpenGlide.dmg` from the [releases page](https://github.com/Noky-workplace/openglide/releases), open it and drag OpenGlide to Applications.
@@ -106,7 +106,8 @@ OpenGlide says its short answers out loud. Under Listening > Spoken replies you 
 With ElevenLabs, or a server that is not on this Mac, the text OpenGlide speaks goes to that company. If a cloud voice fails or sends no sound within 4 seconds, the Mac voice says the line and the settings show why. In private mode a cloud voice is not used: the Mac voice speaks instead. A server at localhost still works. The connected speech-to-speech conversation keeps its own voice.
 
 ## Use it
-- **Talk:** hold right Option, or tap it twice for hands-free. Letting go ends a request. In hands-free, a short pause ends it.
+- **Bar on screen:** it shows answers, problems and questions, then goes away. While you hold the key it also shows your words. To see every step too, switch off "Only when I need it" under Listening.
+- **Talk:** hold right Option, or tap it twice for hands-free. A click on the menu bar icon also starts and stops hands-free, and a right-click opens its menu. Letting go ends a request. In hands-free, a short pause ends it.
 - **Several at once:** start a second or third request while the first one runs. They think at the same time and take turns with the mouse and keyboard. A request for an app that is busy waits. Say "also", "at the same time" or "meanwhile" between separate tasks, such as "send Anna a message and also start a timer for 10 minutes", and they run side by side in the same way, unless one needs the other ("send it", "that one"). Without those words, one request stays one request.
 - **Instant mode:** on at first. You can switch it off in the OpenGlide window. Parts you have finished start while you say the rest. In "open Mail, check the inbox, then open Notes", it opens Mail and checks the inbox before you finish. A part is finished when the next one starts with "then", "and then", "also", a comma or a full stop and a command word, or "and" with a new command. In hands-free, a short pause finishes only a short command such as "close this window" or "mute". While you hold the key, a breath of about half a second finishes "zoom in" or "switch to Mail" too, and about one second finishes "click Save", "search for Coldplay" or "play the first song", so it acts before you let go. If you then add words to that part ("search for Pink... Floyd"), it holds still and carries on with the full words. A part that was already done is not undone: it tells you, and does what you said in the end. "Search for Coldplay" with Spotify in front uses no AI. The part you are still saying waits until you finish. Each part waits for the one before it. A message ("text Anna...", "reply to Tom...") is one part up to "also". Sending, deleting, paying, Return, and anything it would ask about wait until you finish. "Actually", "no" or "stop" holds every part. If you stop part way, or it does not hear your last words, the parts stop.
 - **Stop:** say "stop", or click or press any key. That ends every running request. "Stop listening" ends hands-free.
@@ -195,6 +196,8 @@ With ElevenLabs or a server that is not on this Mac as the voice for spoken repl
 
 With a connected voice model (off at first), that company also gets your voice while the conversation is on, the requests its model passes on and, when the model asks, the name of the app in front with the names of its controls and its visible text.
 
+With AI listening, the sound of each talk goes to Google while you speak, and in hands-free that is anything said near the microphone. On Google's free plan, Google may use it to improve its products, and people may hear it. It is on by itself only when Gemini is the AI you picked, and you can switch it off under Listening. It has not been tested with a real account yet.
+
 In hands-free, talk that is not a command also goes to the AI, which is told to ignore it. With "Only listen after OpenGlide" on, talk without the name stays on your Mac. Anything said near the microphone could also lead to a picture while "Look at pictures" is on. Audio leaves the Mac only with a connected voice model. Camera pictures never leave the Mac. With a local model and OpenGlide's own voice, this list goes only to that model on your Mac. Websites and searches you ask for open in your browser as usual.
 
 OpenGlide has no account and no server of its own. Timings are written to `~/Library/Logs/OpenGlide/timings.jsonl` on your Mac, without your words. It sends no usage data to anyone.
@@ -225,7 +228,7 @@ To set it from Terminal, run `OPENGLIDE_PRIVATE=1 Support/install`, or `OPENGLID
 
 ## How it works
 1. Key down: the app scans the front window while you talk (`Screen.swift`).
-2. Speech becomes text on the Mac (`Speech/`). Apple shows live words and NVIDIA Parakeet decides the final text.
+2. Speech becomes text (`Speech/`). With AI listening, Gemini hears it while you talk (`LiveEar.swift`). Otherwise Apple shows live words and NVIDIA Parakeet decides the final text, both on the Mac.
 3. `Router.swift` runs simple commands with no AI call.
 4. Anything else goes to the AI as a numbered list of control names. It answers with one step per line, and each step runs as it arrives. If it needs another look, the next turn starts on the first good read of the new screen and is used only if two later reads agree (`NextTurn.swift`).
 5. When names are not enough, the AI can ask for a picture (`Look.swift`), if you allow it.

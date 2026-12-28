@@ -15,6 +15,11 @@ struct Pill: View {
 
 extension HUDState {
     @MainActor init(_ engine: Engine) {
+        // Quiet: only what the owner needs, so no steps and no "listening" while the microphone stays on.
+        if engine.quietBar, engine.question == nil, !engine.listening {
+            self.init(status: engine.notice ?? "", talkKey: engine.talkKey.shortcut.short, whole: true)
+            return
+        }
         self.init(status: engine.status, question: engine.question, listening: engine.listening, handsFree: engine.handsFree,
                   running: engine.running, rows: engine.rows.map { HUDState.Line(id: $0.id, text: $0.text) }, talkKey: engine.talkKey.shortcut.short)
     }
@@ -34,10 +39,11 @@ extension HUDState {
     private var engine: Engine!
     private var panel: NSPanel!
     private var item: NSStatusItem!
+    private var menu: NSMenu!
     private let modes = [NSMenuItem(title: "Never ask", action: #selector(setMode), keyEquivalent: ""), NSMenuItem(title: "Ask before risky steps", action: #selector(setMode), keyEquivalent: "")]
     private var watch: [Any] = []
     private var bag = Set<AnyCancellable>()
-    private let hands = NSMenuItem(title: "Hands-free", action: #selector(toggleHands), keyEquivalent: "")
+    private let hands = NSMenuItem(title: "Keep listening", action: #selector(toggleHands), keyEquivalent: "")
     private let name = NSMenuItem(title: "Only listen after \"OpenGlide\"", action: #selector(toggleName), keyEquivalent: "")
     private var home: NSWindow!
 
@@ -107,7 +113,11 @@ extension HUDState {
         access.target = self; access.image = NSImage(systemSymbolName: "accessibility", accessibilityDescription: nil); menu.addItem(access)
         menu.addItem(.separator())
         menu.addItem(withTitle: "Quit OpenGlide", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
-        item.menu = menu
+        self.menu = menu
+        // One click starts or stops listening. A right-click, or a click with Control, opens the menu.
+        item.button?.target = self; item.button?.action = #selector(clickedIcon)
+        item.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
+        item.button?.toolTip = "Click to start or stop listening. Right-click for the menu."
         if !testing { Updater.shared.attach(menu); Updater.shared.start() }
 
         StalePermissions.clear(pictures: engine.pictures)
@@ -188,11 +198,23 @@ extension HUDState {
         }
         asked = engine.question
         panel.ignoresMouseEvents = engine.question == nil
-        guard engine.visible else { return panel.orderOut(nil) }
+        guard engine.quietBar ? engine.question != nil || engine.listening || engine.notice != nil : engine.visible else { return panel.orderOut(nil) }
         panel.layoutIfNeeded()
         let area = (NSScreen.main ?? NSScreen.screens[0]).visibleFrame
         panel.setFrameOrigin(NSPoint(x: area.midX - panel.frame.width / 2, y: area.minY + 28))
         panel.orderFrontRegardless()
+    }
+
+    @objc private func clickedIcon() {
+        let e = NSApp.currentEvent
+        if e?.type != .rightMouseUp, e?.modifierFlags.contains(.control) != true {
+            // Nothing can hear yet: show what is missing.
+            if !engine.handsFree, !engine.canListen || engine.needsAI || !AXIsProcessTrusted() { showHome() }
+            return toggleHands()
+        }
+        item.menu = menu
+        item.button?.performClick(nil)
+        item.menu = nil
     }
 
     @objc private func toggleHands() {
@@ -463,7 +485,7 @@ extension HUDState {
         var rows: [[String: Any]] = []
         for _ in 0..<200 where !engine.speechReady { try? await sleepMS(100) }
         for echo in [false, true] {
-            let mic = OpenMic(engine.parakeet)
+            let mic = OpenMic { engine.parakeet }
             var missed = 0, heard = false, count = 0, problem = ""
             mic.onWords = { t, _ in count += 1; if t.lowercased().contains("elephant") { heard = true } }
             mic.onMissed = { missed += 1 }

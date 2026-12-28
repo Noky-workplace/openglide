@@ -95,6 +95,38 @@ private final class NoBrain: Brain {
         didSet { if !testing { UserDefaults.standard.set(asks, forKey: "asks") } }
     }
 
+    /// The bar shows only answers, problems and questions. Off: it also shows each step.
+    @Published var quietBar = UserDefaults.standard.object(forKey: "quietBar") as? Bool ?? true { didSet { if !testing { UserDefaults.standard.set(quietBar, forKey: "quietBar") } } }
+    /// What the quiet bar shows now, for a few seconds.
+    @Published private(set) var notice: String?
+    private var noticeEnd: Task<Void, Never>?
+
+    /// Gemini listens, with the owner's key. Without a choice of their own it is on when Gemini is also the AI they picked.
+    @Published private(set) var aiHears = false
+    let cloud = LiveEar()
+    /// What hears the owner now. Parakeet also covers for Gemini when that fails.
+    var ear: Ear { aiHears && cloud.ready ? cloud : parakeet }
+    var hasEarKey: Bool { cloud.key != nil }
+    var canListen: Bool { aiHears && hasEarKey || Parakeet.installed }
+
+    func setAIHears(_ on: Bool) {
+        if !testing { UserDefaults.standard.set(on, forKey: "aiHears") }
+        tuneEar()
+        if handsFree, !canListen { setHandsFree(false, "Set up AI listening or Parakeet speech first.") }
+    }
+
+    func saveEarKey(_ key: String) throws { try KeyStore.save(key, for: LiveWords.host); setAIHears(true) }
+
+    /// Reads the choice and the key again.
+    private func tuneEar() {
+        guard !testing else { return }
+        let stored = UserDefaults.standard.object(forKey: "aiHears") as? Bool
+        cloud.key = KeyStore.read(LiveWords.host).flatMap { $0.isEmpty ? nil : $0 }
+        cloud.language = language.id
+        aiHears = cloud.key != nil && (stored ?? ai.isGemini)
+        if !aiHears { cloud.stop() }
+    }
+
     /// The microphone stays on and each pause ends a request. Always off at launch.
     @Published private(set) var handsFree = false
     private var waiting: [String] = []
@@ -102,7 +134,7 @@ private final class NoBrain: Brain {
     private var lastUse = ContinuousClock.now
     /// Spoken replies. Replaces the line it is saying with a new one.
     let speaker = Speaker()
-    private(set) lazy var mic = OpenMic(parakeet)
+    private(set) lazy var mic = OpenMic { [weak self] in self?.ear ?? Parakeet(script: nil) }
 
     let voice = Voice(), parakeet = Parakeet(), speechSetup = SpeechSetup()
     /// The language OpenGlide listens and speaks in. English until the owner picks another.
@@ -192,6 +224,8 @@ private final class NoBrain: Brain {
     private var grace = ContinuousClock.now
     private(set) var lastTiming: [String: Any] = [:]
     /// Test mode only: the first words of a line that could not be read.
+    /// Gemini gave words for the talk that is going on.
+    private var earSpoke = false
     private(set) var unread = ""
     /// Test mode only: the plan lines of the last request.
     private(set) var planned: [String] = []
@@ -237,8 +271,14 @@ private final class NoBrain: Brain {
         fast.warm()
         if spare !== fast { spare.warm() }
         voice.parakeet = parakeet
+        cloud.names = { [weak self] in
+            // Open apps first: they are the ones the owner talks about.
+            NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular }.compactMap(\.localizedName) + (self?.apps.names ?? [])
+        }
+        cloud.onProblem = { [weak self] m in self?.tell(m) }
+        tuneEar()
         voice.locale = language.id
-        voice.onText = { [weak self] t in if let self, self.listening, self.question == nil, !t.isEmpty { self.status = t } }
+        voice.onText = { [weak self] t in if let self, self.listening, self.question == nil, !t.isEmpty, !self.earSpoke { self.status = t } }
         voice.onError = { [weak self] m in self?.listening = false; self?.dropLive(); self?.finish(m) }
         voice.onPhrase = { [weak self] text, _ in self?.handle(text) }
         voice.onHoldFinished = { [weak self] in
@@ -246,7 +286,7 @@ private final class NoBrain: Brain {
             self.listening = false
             self.dropLive()
             self.watchEyes()
-            if self.question == nil { if let left = self.jobs.last { self.status = left.line } else { self.finish(self.status) } }
+            if self.question == nil { if let left = self.jobs.last { self.status = left.line } else if self.status == "Listening" { self.finish("I did not hear anything. Try again.") } else { self.finish(self.status, quiet: true) } }
         }
         mic.onSpeech = { [weak self] in
             guard let self else { return }
@@ -314,12 +354,18 @@ private final class NoBrain: Brain {
         listening = true
         fast.wake()
         watchEyes()
+        let ear = self.ear
+        voice.parakeet = ear; earSpoke = false
         if microphone { voice.start(holdToTalk: true, appleOnly: question != nil) } else { parakeet.begin() }
         guard question == nil else { return }
         Task { [weak self, id = ahead.id] in
             while let self, self.listening, self.ahead.id == id {
                 try? await sleepMS(120)
-                if let text = await self.parakeet.peek(), self.listening, self.ahead.id == id { self.partial(text, paused: false) }
+                if let text = await ear.peek(), self.listening, self.ahead.id == id {
+                    // The better ears write the line. Apple's guess would only replace it with worse words.
+                    if ear === self.cloud { self.earSpoke = true; if self.question == nil { self.status = text } }
+                    self.partial(text, paused: false)
+                }
             }
         }
     }
@@ -511,7 +557,7 @@ private final class NoBrain: Brain {
         let done = e.kept.map { run[$0].job.text }.joined(separator: ", ")
         // A part that finished on words the owner did not say in the end is not undone. The owner is told.
         let off = e.mismatch.map { run[$0].job.text }.joined(separator: ", ")
-        if !off.isEmpty { show("Already did: \(off). You said: \(rest)") }
+        if !off.isEmpty { show("Already did: \(off). You said: \(rest)"); tell("Already did: \(off). You said: \(rest)") }
         var notes = e.kept.isEmpty ? [] : ["note: the owner said this in the same breath, after: \(Prompt.quote(done, 300))"]
         if !off.isEmpty { notes.append("note: while the owner talked, this already ran on words they did not say in the end: \(Prompt.quote(off, 300)). Do not undo it unless they ask.") }
         let tail = launch(rest, named: named != nil, after: Array(kept.suffix(1)), target: target, scan: nil, before: Ahead(),
@@ -599,8 +645,8 @@ private final class NoBrain: Brain {
         UserDefaults.standard.set(new.id, forKey: SpeechLanguage.key)
         voice.stop()
         voice.locale = new.id
-        parakeet.use(new.model)
-        if handsFree, !Parakeet.installed { setHandsFree(false, "Hands-free needs the speech model for \(new.name). Set it up in the OpenGlide window.") }
+        parakeet.use(new.model); cloud.language = new.id
+        if handsFree, !canListen { setHandsFree(false, "Hands-free needs the speech model for \(new.name). Set it up in the OpenGlide window.") }
     }
 
     func setHandsFree(_ on: Bool, _ message: String? = nil, microphone: Bool = true) {
@@ -611,18 +657,18 @@ private final class NoBrain: Brain {
         if on { awakeToken = ProcessInfo.processInfo.beginActivity(options: [.userInitiatedAllowingIdleSystemSleep, .latencyCritical], reason: "Hands-free listening") }
         else if let t = awakeToken { ProcessInfo.processInfo.endActivity(t); awakeToken = nil }
         watchEyes()
-        guard on else { mic.stop(); return finish(message ?? "Hands-free off") }
-        guard Parakeet.installed else { return setHandsFree(false, "Hands-free needs the speech model. Set it up in the OpenGlide window first.") }
+        guard on else { mic.stop(); return finish(message ?? "Stopped listening") }
+        guard canListen else { return setHandsFree(false, "Set up AI listening or Parakeet speech in the OpenGlide window first.") }
         guard AXIsProcessTrusted() else { setHandsFree(false); return finish("Turn on OpenGlide in System Settings, Privacy & Security, Accessibility") }
         show("Starting hands-free")
         lastUse = .now
         Task { [weak self] in
-            for _ in 0..<200 where self?.parakeet.ready == false { try? await sleepMS(100) }
+            for _ in 0..<200 where self?.ear.ready == false { try? await sleepMS(100) }
             guard let self, self.handsFree else { return }
-            guard self.parakeet.ready else { return self.setHandsFree(false, "The speech model did not start. Quit and reopen OpenGlide.") }
+            guard self.ear.ready else { return self.setHandsFree(false, "The speech model did not start. Quit and reopen OpenGlide.") }
             do { if microphone { try await self.mic.start() } } catch { return self.setHandsFree(false, error.localizedDescription) }
             guard self.handsFree else { return self.mic.stop() }
-            self.finish(self.nameOnly ? "Hands-free is on. Start with \"OpenGlide\"." : "Hands-free is on. Just talk.")
+            self.finish(self.nameOnly ? "Listening. Start with \"OpenGlide\"." : "Listening. Just talk, no key needed.")
             while self.handsFree {
                 try? await sleepMS(15_000)
                 if self.handsFree, !self.running, self.lastUse.duration(to: .now) > .seconds(1800) { self.setHandsFree(false, "Hands-free off after 30 quiet minutes") }
@@ -749,6 +795,7 @@ private final class NoBrain: Brain {
         talk = []; trail = []
         (fast, spare, strong) = new
         ai = choice; aiProblem = nil; needsAI = false
+        tuneEar()
         fast.warm()
         if spare !== fast { spare.warm() }
         if !testing { ModelChoice.saved = choice }
@@ -769,7 +816,7 @@ private final class NoBrain: Brain {
         fast.warm(); if spare !== fast { spare.warm() }
     }
 
-    func shutdown() { gaze.stop(); mic.stop(); stop(); fast.stop(); spare.stop(); strong.stop(); extra?.stop(); parakeet.stop() }
+    func shutdown() { gaze.stop(); mic.stop(); stop(); fast.stop(); spare.stop(); strong.stop(); extra?.stop(); parakeet.stop(); cloud.stop() }
 
     // MARK: connected voice model (VoiceLink)
 
@@ -917,7 +964,7 @@ private final class NoBrain: Brain {
         if failure != nil { waiting.removeAll { OpenTalk.follows($0) } }
         let last = j.mark.said && failure == nil
         onEnded?(j.id, failure ?? j.line, failure != nil)
-        finish(failure ?? j.line, long: last)
+        finish(failure ?? j.line, long: last, quiet: failure == nil)
         next()
     }
 
@@ -1444,7 +1491,7 @@ private final class NoBrain: Brain {
                     brain = strong; mark.lane = ai.kind.rawValue + "-strong"; again = true; show("Thinking harder")
                 case .note(let words): history.append("note: \(Prompt.quote(words, 600))")
                 case .say(let words):
-                    show(words); mark.said = true
+                    show(words); tell(words); mark.said = true
                     if speaker.settings.when.speaks(handsFree: handsFree) { speaker.say(words, language: language.id) }
                 default:
                     // Opening something does not use the control list, so a change of app must not skip it.
@@ -1860,7 +1907,7 @@ private final class NoBrain: Brain {
 
     /// Times only. Nothing that was said or shown is written to disk.
     private func log() {
-        var row: [String: Any] = ["lane": mark.lane, "speech_ms": Int(mark.speech), "heard_by": handsFree ? "parakeet" : voice.heardBy, "hands_free": handsFree, "why": mark.why, "scan_ms": Int(mark.scan), "steps": mark.steps,
+        var row: [String: Any] = ["lane": mark.lane, "speech_ms": Int(mark.speech), "heard_by": handsFree ? ear.name : voice.heardBy, "hands_free": handsFree, "why": mark.why, "scan_ms": Int(mark.scan), "steps": mark.steps,
                                   "asked": mark.asked, "failed": mark.failed, "stopped_by_owner": mark.stopped, "asks_mode": asks, "rounds": mark.rounds, "wrong_name": mark.mismatched, "total_ms": Int(job.released.duration(to: .now).ms), "together": mark.together]
         if let b = mark.brain { row["brain_first_ms"] = Int(b) }
         // About 750 pixels per token, from Anthropic's own rule.
@@ -1894,6 +1941,12 @@ private final class NoBrain: Brain {
         if let h = try? FileHandle(forWritingTo: file) { _ = try? h.seekToEnd(); try? h.write(contentsOf: data); try? h.close() } else { try? data.write(to: file) }
     }
 
+    /// A line for the quiet bar. It goes away by itself.
+    private func tell(_ text: String) {
+        noticeEnd?.cancel(); notice = text
+        noticeEnd = Task { [weak self] in try? await sleepMS(Int(HUDState.seconds(for: text) * 1000)); if !Task.isCancelled { self?.notice = nil } }
+    }
+
     private func show(_ text: String) {
         if let j = Self.current {
             // A stopped request has nothing more to say, and a waiting question must stay readable.
@@ -1903,9 +1956,11 @@ private final class NoBrain: Brain {
         }
         hide?.cancel(); status = text; visible = true
     }
-    func finish(_ text: String, long: Bool = false) {
+    /// `quiet`: nothing the owner needs to read, such as a step that worked. The quiet bar leaves it out.
+    func finish(_ text: String, long: Bool = false, quiet: Bool = false) {
         // A waiting question must stay readable until it is answered.
         if question != nil { return }
+        if !quiet { tell(text) }
         hide?.cancel(); status = text; visible = true
         hide = Task { [weak self] in try? await sleepMS(long ? 9000 : 2500); if !Task.isCancelled {
             // While work goes on or the microphone is on, the pill stays up to show it.

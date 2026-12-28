@@ -34,6 +34,8 @@ private func count(_ s: String) -> Int { s.split(separator: " ").filter { $0 != 
 @Test func hudFitsRepliesButNeverQuestionsOrLiveWords() {
     let long = Array(repeating: "word", count: 30).joined(separator: " ")
     #expect(HUDState(status: long).shown.contains("…"))
+    #expect(HUDState(status: long, whole: true).shown == long)
+    #expect(HUDState.seconds(for: "Stopped") == 3 && HUDState.seconds(for: String(repeating: "word ", count: 80)) == 15)
     #expect(HUDState(status: long, question: long).shown == long)
     #expect(HUDState(status: long, listening: true).shown == long)
 }

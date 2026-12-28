@@ -11,7 +11,7 @@
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
   <key>CFBundleIconFile</key><string>Dive</string>
-  <key>NSMicrophoneUsageDescription</key><string>OpenGlide listens while you hold the talk key or while hands-free is on. Speech is turned into text on this Mac.</string>
+  <key>NSMicrophoneUsageDescription</key><string>OpenGlide listens while you hold the talk key or while it keeps listening. Speech is turned into text on this Mac, or by Google Gemini if you turn on AI listening.</string>
   <key>NSCameraUsageDescription</key><string>Only for eye tracking, which is off until you turn it on. Pictures are measured on this Mac and never saved or sent.</string>
   <key>NSSpeechRecognitionUsageDescription</key><string>OpenGlide turns your request into text on this Mac.</string>
 </dict></plist>
