@@ -292,6 +292,8 @@ private final class NoBrain: Brain {
     /// What already started while the owner is still talking.
     private struct Ahead {
         var id = 0, touches = 0, last = "", guesses = 0
+        /// When the words last changed.
+        var lastAt = ContinuousClock.now
         var did: [String] = [], names: [String] = []
         var at: ContinuousClock.Instant?
         var shot: Task<Shot?, Never>?
@@ -341,7 +343,7 @@ private final class NoBrain: Brain {
         nerve?.stop(); nerve = nil
         // Sonnet 5.5 without thinking starts to answer as soon as Haiku does (0.8 seconds each on the owner's Mac, 2026-12-28), so there it would gain nothing.
         guard reflex, ai.kind == .claude, ai.thinksFirst || testing else { return }
-        nerve = ClaudeSession(model: Reflex.model, quick: true, folder: Self.folder, rules: Reflex.instructions(apps: apps.names), oneLine: true)
+        nerve = ClaudeSession(model: Reflex.model, quick: true, folder: Self.folder, rules: Reflex.instructions(apps: apps.names), oneLine: true, effort: Reflex.effort)
         nerve?.warm()
     }
     /// The chosen AI's answer, with a harmless first step from the small AI in front of it when that comes sooner.
@@ -687,6 +689,7 @@ private final class NoBrain: Brain {
         fast.wake()
         let named = OpenTalk.direct(text), text = named ?? text
         let key = text.searchKey, same = paused || key == ahead.last
+        if key != ahead.last { ahead.lastAt = .now }
         ahead.last = key
         if ahead.spot == nil, OpenTalk.points(text) { ahead.spot = spot() }
         if running { return same ? guess(text, key, direct: named != nil, paused: paused) : () }
@@ -799,6 +802,8 @@ private final class NoBrain: Brain {
     private func guess(_ text: String, _ key: String, direct: Bool, paused: Bool) {
         var r = router
         guard !key.isEmpty, ahead.guesses < ai.earlyPlans, ahead.guess?.key != key else { return }
+        // Before a pause the words mostly go on. Plans for half sentences kept both sessions busy when the real order came (9 of 11 orders with three plans, 2026-12-28).
+        if !paused, ai.kind == .claude, !guessAlways, ahead.guesses >= 1 || ahead.lastAt.duration(to: .now) < .milliseconds(350) { return }
         guard OpenTalk.kind(text) == .request, paused || OpenTalk.pause(after: text) < 1 else { ahead.miss = "unfinished"; return }
         // "Open the second video" looks like an app name until no such app is found, see work().
         switch r.match(text, now: ProcessInfo.processInfo.systemUptime) {
@@ -823,6 +828,7 @@ private final class NoBrain: Brain {
             guard self.ahead.id == id, self.ahead.last == key else { return }
             // The older plan is still being written in that session.
             if self.ahead.guess != nil, !self.running { swap(&self.fast, &self.spare) }
+            if !self.running, !self.guessAlways, !self.fast.idle, self.spare.idle { swap(&self.fast, &self.spare) }
             let brain = self.running ? self.lease(not: self.ahead.guess?.brain) : self.fast
             let places = self.places(text)
             self.takeCounsel(text, seen)
@@ -1598,6 +1604,8 @@ private final class NoBrain: Brain {
     var quickOff = false
     /// Test mode only: no quick first step, to compare.
     var reflexOff = false
+    /// Test mode only: early plans for every half sentence, as before 0.2.4, to compare.
+    var guessAlways = false
     /// Does the first parts of an order that name an app or a control exactly, up to the first one that does not.
     /// `all`: nothing is left. A step that Safety would ask about stays with the AI's plan, which asks in the usual way.
     private func quick(_ text: String, _ early: Task<Shot?, Never>?) async throws -> (did: [String], all: Bool, shot: Shot?) {
@@ -1919,6 +1927,8 @@ private final class NoBrain: Brain {
             }
             glimpsed = true
             let picture = pictures ? job.picture : nil
+            // A session can still be writing an early plan that came to nothing. Another one starts at once.
+            if ready == nil, begun == nil, brain !== strong, !guessAlways, !brain.idle { let b = lease(not: brain); if b.idle { brain = b; job.brain = b; mark.moved += 1 } }
             var other: Brain?, otherLeads = false
             let sentence = Prompt.add(picture, to: turn), asked = brain
             var answer = ready?.lines ?? begun ?? brain.lines(for: sentence, picture: picture)
@@ -2475,6 +2485,8 @@ private final class NoBrain: Brain {
         var quick = 0
         /// Turns that were asked twice because the first answer hung, and how often the second one led.
         var hedges = 0, hedgeWins = 0
+        /// Turns that went to another session because the first was busy.
+        var moved = 0
         /// The small AI's first steps, one for each turn it was asked in.
         var reflexes: [Reflex.Outcome] = []
         /// What the live screen model did for this request, and how soon after the last word.
@@ -2516,6 +2528,7 @@ private final class NoBrain: Brain {
         if let a = mark.ahead { row["live_open_ms"] = Int(a) }
         if mark.hedges > 0 { row["asked_twice"] = mark.hedges; row["second_led"] = mark.hedgeWins }
         if let c = job.brain as? ClaudeSession, mark.brain != nil { row["last_turn"] = c.lastFacts }
+        if mark.moved > 0 { row["session_busy"] = mark.moved }
         if !mark.reflexes.isEmpty {
             row["reflex"] = mark.reflexes.map(\.end); row["reflex_ms"] = mark.reflexes.map { Int($0.ms) }; row["reflex_lead_ms"] = mark.reflexes.map { Int($0.lead) }
         }

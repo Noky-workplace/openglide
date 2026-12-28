@@ -6,6 +6,9 @@ import Foundation
 public enum Reflex {
     /// Its answer is one short line and it sees no picture, so the quickest model does it.
     public static let model = "claude-haiku-5-5"
+    /// On 32 orders on the owner's Mac (2026-12-28) it was ahead of Opus 5.6 in all of them at low effort, by 0.46 seconds in the middle, and picked nothing wrong.
+    /// Without an effort it sometimes thought first and was behind twice.
+    public static let effort = "low"
     /// More steps than this wait for the chosen AI.
     public static let most = 3
 

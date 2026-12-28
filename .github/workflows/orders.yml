@@ -19,7 +19,7 @@ jobs:
           open -a Calendar; sleep 6
           .build/debug/Dive --bench-orders & p=$!
           sleep 10; open -a Calendar
-          for i in $(seq 240); do sleep 1; kill -0 $p 2>/dev/null || break; done; kill $p 2>/dev/null || true
+          for i in $(seq 330); do sleep 1; kill -0 $p 2>/dev/null || break; done; kill $p 2>/dev/null || true
           echo "--- result"; cat ~/Library/Logs/OpenGlide/bench.json
           echo "--- asked"; cat ~/stand-in.jsonl
           echo "--- log"; cat ~/Library/Logs/OpenGlide/timings.jsonl || true

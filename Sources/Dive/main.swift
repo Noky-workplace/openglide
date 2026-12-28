@@ -593,10 +593,23 @@ extension HUDState {
             for _ in 0..<600 where engine.running { try? await sleepMS(25) }
             try? await sleepMS(700)
             var row: [String: Any] = ["mode": name, "status": engine.status, "clicked": engine.clicked, "plan": engine.planned, "pictures_allowed": Look.allowed, "keys": engine.seenKeys]
-            for k in ["steps", "cut", "pictures", "picture_ms", "brain_first_ms", "first_action_ms", "total_ms", "early_plan_used", "early_plan_miss", "rounds"] { row[k] = engine.lastTiming[k] }
+            for k in ["steps", "cut", "pictures", "picture_ms", "brain_first_ms", "first_action_ms", "total_ms", "early_plan_used", "early_plan_miss", "early_plans", "session_busy", "reflex", "asked_twice", "rounds"] { row[k] = engine.lastTiming[k] }
             if let front = Front.current() { row["app"] = front.name; row["shows"] = await Screen().words(front).filter { $0.count > 60 || $0.contains("2027") || $0.contains("Today") }.prefix(5).map { String($0.prefix(90)) } }
             engine.seenKeys = []; rows.append(row)
         }
+        // Slow talk, read every 200 ms. The stand-in takes its time, so plans for half sentences are still being written when the order is complete.
+        func slowly(_ text: String) async {
+            engine.mic.onSpeech()
+            let all = text.split(separator: " ")
+            for n in 1...all.count { for _ in 0..<2 { try? await sleepMS(210); engine.mic.onPartial(all.prefix(n).joined(separator: " "), false) } }
+            try? await sleepMS(400); engine.mic.onPartial(text, true)
+            try? await sleepMS(250); engine.mic.onWords(text, 0.65)
+        }
+        for reflex in [false, true] { for always in [true, false] { for _ in 1...3 {
+            engine.reflex = reflex; engine.guessAlways = always; try? await sleepMS(1500)
+            await part("slow talk, \(always ? "before" : "now")\(reflex ? ", quick first step" : "")") { await slowly("I would like to see the following month") }
+        } } }
+        engine.reflex = false; engine.guessAlways = false
         await part("plain") { await say("go to next month") }
         await part("back") { await say("go to today please") }
         await part("picture") { await say("open christmas eve") }
@@ -722,6 +735,7 @@ extension HUDState {
             try? await sleepMS(500)
             rows.append(["mode": c.0, "way": way, "model": mine ? pick : Reflex.model, "ai": engine.ai.kind.rawValue, "line": a.line, "ms": a.ms, "result": result, "wanted": c.3, "facts": brain.lastFacts])
             brain.forget()
+            keep(rows)
         } }
         low.stop()
         quick.stop(); own.stop()
@@ -1037,11 +1051,12 @@ extension HUDState {
         return rows
     }
 
-    private static func save(_ rows: [[String: Any]]) {
+    private static func save(_ rows: [[String: Any]]) { keep(rows); NSApp.terminate(nil) }
+    /// What there is so far, so a stopped test loses nothing.
+    private static func keep(_ rows: [[String: Any]]) {
         let file = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/OpenGlide/bench.json")
         try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         try? JSONSerialization.data(withJSONObject: rows, options: [.prettyPrinted, .sortedKeys]).write(to: file)
-        NSApp.terminate(nil)
     }
 }
 
