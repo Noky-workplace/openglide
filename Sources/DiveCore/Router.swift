@@ -42,6 +42,9 @@ public struct Router {
         (#"(open )?(a )?new window"#, ["cmd", "n"]),
         (#"close (the |this |that |my )?(current )?tab"#, ["cmd", "w"]),
         (#"(reopen|re-open|bring back) (the )?(last )?closed tab|reopen (the )?last tab"#, ["cmd", "shift", "t"]),
+        (#"(reopen|re-open) the tab (that )?i (just )?closed"#, ["cmd", "shift", "t"]),
+        (#"minimi[sz]e (the |this |that |my )?(current )?window"#, ["cmd", "m"]),
+        (#"(make |put )(the |this |my )?window (in |into |to )?full ?screen|full ?screen (the |this |my )?window"#, ["cmd", "ctrl", "f"]),
         (#"(go to |switch to )?(the )?next tab"#, ["ctrl", "tab"]),
         (#"(go to |switch to )?(the )?previous tab"#, ["ctrl", "shift", "tab"]),
     ]
@@ -76,7 +79,7 @@ public struct Router {
         (["Stop", "cancel", "never mind"], "stops every running request"),
         (["Open Safari", "open the Notes app"], "opens or switches to an installed app"),
         (["Open a new tab in Safari", "new window in Chrome", "close the tab in Safari"], "brings that app to the front, then presses the shortcut"),
-        (["New tab", "new window", "close this tab", "reopen the closed tab", "next tab", "previous tab"], "presses the shortcut in the app in front"),
+        (["New tab", "new window", "close this tab", "reopen the closed tab", "next tab", "previous tab", "minimize this window"], "presses the shortcut in the app in front"),
         (["Copy", "paste", "undo", "redo", "select all", "zoom in", "zoom out", "page down", "page up"], "presses the shortcut in the app in front"),
         (["Command W", "Command-Shift-T", "press escape", "press command s"], "presses those keys"),
         (["Scroll down", "scroll up a little", "scroll down a lot"], "scrolls the page"),
@@ -100,9 +103,10 @@ public struct Router {
     }
 
     /// A later part of an order that needs no AI: "open Safari and open a new tab". Only what Safety lets through without a question.
-    public static func plain(_ part: String, bundle: String) -> [Step]? {
+    /// `opened`: the part before it opened the app in front.
+    public static func plain(_ part: String, bundle: String, opened: Bool = false) -> [Step]? {
         var r = Router()
-        let steps: [Step]? = switch r.match(part, now: 0) { case .steps(let s)?: s; case nil: Sites.inApp(part, bundle: bundle).map { [$0] }; default: nil }
+        let steps: [Step]? = switch r.match(part, now: 0) { case .steps(let s)?: s; case nil: (Sites.inApp(part, bundle: bundle) ?? (opened ? Sites.afterOpening(part, bundle: bundle) : nil)).map { [$0] }; default: nil }
         guard let steps, steps.allSatisfy({ s in
             switch s {
             case .key, .mac, .scroll: Safety.check(s, target: nil, focus: nil, bundle: bundle) == .allow
@@ -145,6 +149,7 @@ public struct Router {
             return .steps([.scroll(lines)])
         }
         lastScroll = nil
+        if low == "select all and copy" || low == "select everything and copy it" || low == "copy everything" || low == "copy all" { return .steps([.key(["cmd", "a"]), .key(["cmd", "c"])]) }
         if let keys = Self.fixed[low] { return .steps([.key(keys)]) }
         if let steps = Self.shortcut(text, low) { return .steps(steps) }
         if let keys = Self.chord(low) { return .steps([.key(keys)]) }

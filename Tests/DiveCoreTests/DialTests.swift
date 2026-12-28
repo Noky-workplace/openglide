@@ -35,3 +35,28 @@ import Testing
     #expect(Router.plain("turn the volume up", bundle: "com.spotify.client") == [.mac(.louder(12))])
     for s in ["close the tab", "press return", "type hello", "open Notes", "click Save", "stop", "write milk", "open YouTube"] { #expect(Router.plain(s, bundle: "com.apple.Safari") == nil, "\(s)") }
 }
+
+@Test func everydayPageAndWindowOrders() {
+    var r = Router()
+    let safari = "com.apple.Safari"
+    for s in ["go back", "Go back to the last page.", "previous page", "返上一頁", "上一页"] { #expect(Sites.inApp(s, bundle: safari) == .key(["cmd", "["]), "\(s)") }
+    for s in ["refresh the page", "reload", "重新整理", "刷新一下"] { #expect(Sites.inApp(s, bundle: safari) == .key(["cmd", "r"]), "\(s)"); #expect(Sites.inApp(s, bundle: "com.apple.mail") == nil, "\(s)") }
+    for s in ["go back to the restaurant", "go back to Notes", "refresh my memory", "the last page was good"] { #expect(Sites.inApp(s, bundle: safari) == nil, "\(s)") }
+    #expect(r.match("minimize this window", now: 0) == .steps([.key(["cmd", "m"])]) && r.match("將視窗縮到最細", now: 0) == .steps([.key(["cmd", "m"])]))
+    #expect(r.match("reopen the tab I closed", now: 0) == .steps([.key(["cmd", "shift", "t"])]))
+    #expect(r.match("select all and copy", now: 0) == .steps([.key(["cmd", "a"]), .key(["cmd", "c"])]) && r.match("全選然後複製", now: 0) == r.match("copy all", now: 0))
+    for (s, d) in ["set volume to fifty percent": Dial.volume(50), "turn the volume all the way up": .volume(100), "音量較到五十": .volume(50), "音量調到二十五": .volume(25), "聲音較到最大聲": .volume(100),
+                   "pause the video": .playing(false), "play the video": .playing(true), "暫停條片": .playing(false), "取消靜音": .mute(false), "將部機靜音": .mute(true)] {
+        #expect(r.match(s, now: 0) == .steps([.mac(d)]), "\(s) gave \(String(describing: r.match(s, now: 0)))")
+    }
+    for s in ["唔好靜音", "make this full screen", "the video was long", "I paused the video", "上一頁係咩"] { #expect(r.match(s, now: 0) == nil, "\(s)") }
+}
+
+@Test func aSearchRightAfterOpeningTheBrowser() {
+    #expect(Router.plain("search for flights to Tokyo", bundle: "com.google.Chrome", opened: true) == [.web("google", "flights to Tokyo")])
+    #expect(Router.plain("搵東京機票", bundle: "com.apple.Safari", opened: true) == [.web("google", "東京機票")])
+    // Without that, the page in front may have its own search.
+    #expect(Router.plain("search for flights to Tokyo", bundle: "com.google.Chrome") == nil && Router.plain("search for flights", bundle: "com.apple.Notes", opened: true) == nil)
+    for s in ["search for my order in this list", "search it", "look up that word"] { #expect(Router.plain(s, bundle: "com.apple.Safari", opened: true) == nil, "\(s)") }
+    #expect(Safety.checkWeb("google", "東京機票", request: "打開Safari搵東京機票") == .allow && Safety.checkWeb("google", "flights to Tokyo", request: "open Chrome and search for flights to Tokyo") == .allow)
+}

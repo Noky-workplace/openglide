@@ -45,8 +45,37 @@ public enum Sites {
     /// The site name of the app in front, when its address opens inside that same app.
     public static func own(_ bundle: String) -> String? { own[bundle] }
 
+    private static let browsers: Set<String> = ["com.apple.Safari", "com.google.Chrome", "org.mozilla.firefox", "com.brave.Browser", "com.microsoft.edgemac", "company.thebrowser.Browser", "company.thebrowser.dia",
+                                                "com.operasoftware.Opera", "com.vivaldi.Vivaldi", "com.openai.atlas", "org.chromium.Chromium"]
+    public static func browser(_ bundle: String) -> Bool { browsers.contains(bundle) }
+
+    /// Page keys that mean something else in other apps: Command-R answers a mail in Mail.
+    private static func page(_ raw: String, bundle: String) -> Step? {
+        let said = Router.clean(raw), low = (Han.order(said) ?? said).lowercased()
+        func hit(_ p: String) -> Bool { low.range(of: "^(?:" + p + ")$", options: .regularExpression) != nil }
+        let web = browsers.contains(bundle)
+        if web || bundle == "com.apple.finder" || bundle == "com.apple.systempreferences" {
+            if hit("go back|go back (?:one|a) page|(?:go (?:back )?to |back to )?(?:the )?(?:previous|last) page") { return .key(["cmd", "["]) }
+            if hit("go forward|(?:go )?forward (?:one|a) page") { return .key(["cmd", "]"]) }
+        }
+        if web, hit("(?:refresh|reload)(?: (?:the |this )?(?:page|site|website|tab))?") { return .key(["cmd", "r"]) }
+        return nil
+    }
+
+    /// "Open Safari and search for flights": with a browser just opened, the words are for a web search.
+    static func afterOpening(_ raw: String, bundle: String) -> Step? {
+        guard browsers.contains(bundle) else { return nil }
+        let said = Router.clean(raw), text = Han.has(said) ? said.replacingOccurrences(of: "^(?:搵下|搵|搜尋|搜索|搜寻|搜一下|搜|查一下|查下|查)(?=.)", with: "search for ", options: .regularExpression) : said
+        let query = text.replacingOccurrences(of: #"(?i)^(search|look up)( for)? "#, with: "", options: .regularExpression)
+        guard query != text, !query.isEmpty, query.count <= 80, url("google", query) != nil,
+              query.range(of: #"(?i)^(for|my|this|that|it|the same|something|another|the page|呢|這|这|嗰|那|我)\b|\b(in|on|from) (my|this|that|the|here|it)\b|\b(then|and (click|open|play|send|type|scroll|go|find|select|press|show|tell|read|like|follow|message))\b"#,
+                          options: .regularExpression) == nil else { return nil }
+        return .web("google", query)
+    }
+
     /// "Search for Coldplay" with Spotify in front, as in "open Spotify, and search for Coldplay".
     public static func inApp(_ raw: String, bundle: String) -> Step? {
+        if let key = page(raw, bundle: bundle) { return key }
         guard let site = own[bundle] else { return nil }
         let query = Router.clean(raw).replacingOccurrences(of: #"(?i)^(search|look up)( for)? "#, with: "", options: .regularExpression)
         // "In my playlist", "that song" and longer tasks need the screen.

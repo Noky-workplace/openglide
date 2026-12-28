@@ -42,16 +42,19 @@ public enum Dial: Equatable, Sendable {
         if hit("(?:turn )?" + the + "volume down" + some) || hit("turn (?:down )?" + the + sound + "(?: down)?" + some) && s.contains("down") || hit("(?:make it |a bit |a little )?(?:quieter|softer)(?: please)?") || hit("(?:lower|reduce|decrease) " + the + "volume" + some) { return .louder(slightly(s) ? -6 : -12) }
         if hit("(?:turn )?" + the + "volume up" + lots) || hit("turn up " + the + "volume" + lots) || hit("turn " + the + "volume" + lots + " up") || hit("(?:make it )?(?:much|a lot|way) louder") { return .louder(30) }
         if hit("(?:turn )?" + the + "volume down" + lots) || hit("turn down " + the + "volume" + lots) || hit("turn " + the + "volume" + lots + " down") || hit("(?:make it )?(?:much|a lot|way) (?:quieter|softer)") { return .louder(-30) }
-        if let r = s.range(of: #"^(?:(?:set|put|turn) )?(?:the |my )?(?:sound )?volume (?:up to |down to |to |at |on )?(\d{1,3}|half|max(?:imum)?|full)(?: percent)?$"#, options: .regularExpression) {
-            let last = s[r].split(separator: " ").last { $0 != "percent" }.map(String.init) ?? ""
+        if hit("(?:turn |put )?" + the + "volume all the way up") || hit("turn up " + the + "volume all the way") { return .volume(100) }
+        // Speech writes "fifty" as often as "50".
+        let digits = s.contains("volume") ? Clauses.key(s) : s
+        if let r = digits.range(of: #"^(?:(?:set|put|turn) )?(?:the |my )?(?:sound )?volume (?:up to |down to |to |at |on )?(\d{1,3}|half|max(?:imum)?|full)(?: percent)?$"#, options: .regularExpression) {
+            let last = digits[r].split(separator: " ").last { $0 != "percent" }.map(String.init) ?? ""
             let n = Int(last) ?? (last == "half" ? 50 : 100)
             return n <= 100 ? .volume(n) : nil
         }
         if hit("(?:mute|silence) " + the + "(?:sound|volume|audio|mac|computer|speakers?)") || hit("(?:turn|switch) (?:off " + the + "(?:sound|volume|audio)|" + the + "(?:sound|volume|audio) off)") { return .mute(true) }
         if hit("unmute " + the + "(?:sound|volume|audio|mac|computer|speakers?)") || hit("(?:turn|switch) (?:on " + the + "(?:sound|volume|audio)|" + the + "(?:sound|volume|audio) (?:back )?on)") { return .mute(false) }
-        let song = "(?:music|song|track|playback|podcast)"
+        let song = "(?:music|song|track|playback|podcast|video|movie|film)"
         if hit("(?:pause|stop) " + the + song) { return .playing(false) }
-        if hit("(?:play|resume|continue|unpause) " + the + "(?:music|playback|podcast)") || hit("resume " + the + song) { return .playing(true) }
+        if hit("(?:play|resume|continue|unpause) " + the + "(?:music|playback|podcast|video|movie|film)") || hit("resume " + the + song) { return .playing(true) }
         if hit("(?:go to |play |skip to )?" + the + "next (?:song|track)") || hit("skip " + the + "(?:song|track)") { return .next }
         if hit("(?:go (?:back )?to |play )?" + the + "(?:previous|last) (?:song|track)") { return .previous }
         let screen = "(?:screen|display|brightness)"

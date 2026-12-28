@@ -158,7 +158,7 @@ These run at once, with no AI call. Risky keys still wait for your Yes in "Ask b
 - "Stop", "cancel", "never mind": stops every running request.
 - "Open Safari", "open the Notes app": opens or switches to an installed app.
 - "Open a new tab in Safari", "new window in Chrome", "close the tab in Safari": brings that app to the front, then presses the shortcut.
-- "New tab", "new window", "close this tab", "reopen the closed tab", "next tab", "previous tab": presses the shortcut in the app in front.
+- "New tab", "new window", "close this tab", "reopen the closed tab", "next tab", "previous tab", "minimize this window": presses the shortcut in the app in front.
 - "Copy", "paste", "undo", "redo", "select all", "zoom in", "zoom out", "page down", "page up": presses the shortcut in the app in front.
 - "Command W", "Command-Shift-T", "press escape", "press command s": presses those keys.
 - "Scroll down", "scroll up a little", "scroll down a lot": scrolls the page.
@@ -174,6 +174,8 @@ These run at once, with no AI call. Risky keys still wait for your Yes in "Ask b
 - "Type hello world": types the words where the cursor is.
 - "Click", "double click", "right click": clicks where the pointer is.
 - "Click Save", "press Send", "choose Settings": clicks the control with that name, when only one has it. Otherwise the AI picks.
+
+Some more depend on the app in front: "go back", "go forward" and "refresh the page" in a browser, "go to Downloads" in Finder, and "open Safari and search for ramen".
 
 ## Local models
 "Set Up" under "Local model" opens Terminal, installs Ollama and downloads `qwen3.5:9b`, or `qwen3.5:4b` on a Mac with less than 16 GB of memory. OpenGlide has not tested these two yet.

@@ -112,6 +112,13 @@ public enum Han {
         ("(?:播|聽|听|轉|去)?下一?(?:首|隻)(?:歌|曲)?|(?:跳過|跳过)(?:呢|這|这)(?:首|隻)(?:歌)?", "next song"), ("(?:播|聽|听|轉|去)?上一?(?:首|隻)(?:歌|曲)?", "previous song"),
         ("(?:將|把)?(?:個|啲)?(?:螢幕|屏幕|畫面|mon|芒)(?:較|調|调|校)?(?:光|亮)(?:啲|一點|一点|些|點)", "make the screen brighter"), ("(?:將|把)?(?:個|啲)?(?:螢幕|屏幕|畫面|mon|芒)(?:較|調|调|校)?(?:暗)(?:啲|一點|一点|些|點)", "make the screen darker"),
         ("(?:影低|截圖|截图|截屏|截個圖|cap圖|cap低)(?:個|个)?(?:畫面|屏幕|螢幕|芒|mon)?", "take a screenshot"),
+        ("(?:暫停|暂停|停咗|停)(?:呢|這|这)?(?:段|條|条|套|個|个)?(?:片|影片|視頻|视频|戲|电影|電影)", "pause the video"), ("(?:繼續播|继续播放|播返|繼續播放|播放)(?:呢|這|这)?(?:段|條|条|套|個|个)?(?:片|影片|視頻|视频|戲|电影|電影)", "play the video"),
+        ("(?:重新整理|重新載入|重新载入|重新加載|重新加载|刷新|refresh|reload)(?:一下)?(?:呢|這|这)?(?:個|个)?(?:頁|页|版|網頁|网页|頁面|页面|網站|网站)?", "refresh the page"),
+        ("(?:返|返回|回到|去)?上一?(?:頁|页|版)|返(?:去)?(?:上|前)一?(?:頁|页|版)", "go back"),
+        ("(?:將|把)?(?:呢個|這個|这个|個)?(?:視窗|窗口)(?:縮到|缩到)?(?:最細|最小|最小化)|最小化(?:呢個|這個|这个)?(?:視窗|窗口)", "minimize the window"),
+        ("(?:將|把)?(?:部機|部電腦|電腦|电脑|聲音|声音|音量)(?:較到|調到|设为|設為)?靜音", "mute the sound"), ("取消靜音|取消静音|開返聲|开声音|開返聲音", "unmute the sound"),
+        ("(?:音量|聲音|声音)(?:較到|調到|调到|开到|開到)?(?:最大聲?|盡)|(?:較|開|調|调|开)到最大聲", "set the volume to max"),
+        ("(?:全選|全选)(?:然後|然后|再|同埋|並|并)?(?:複製|复制)", "copy everything"),
         ("放大", "zoom in"), ("縮小|缩小", "zoom out"),
         ("(?:顯示|显示|睇下?|打開|打开|開|看)(?:我嘅|我的)?(?:通知中心|通知)", "show my notifications"),
         ("(?:碌|捲|滾|滚|滑|拉|去|轉|scroll)(?:動|动)?(?:返|到|落|下)*(?:去)?(?:最)?(?:底|底部|尾|最尾|最下面|最底)", "scroll to the bottom"),
@@ -145,7 +152,7 @@ public enum Han {
         let s = trim(raw)
         for (say, english) in fixed where groups(say, s) != nil { return english }
         if let roll = scroll(s) { return roll }
-        if let g = groups("(?:將|把)?(?:個)?(?:音量|聲音|声音)(?:較|調|调|校|設|设)?(?:到|去|成|做|為|为)? ?([0-9]{1,3}) ?(?:%|percent|巴仙)?", s), let n = Int(g[0]), n <= 100 { return "set volume to \(n)" }
+        if let g = groups("(?:將|把)?(?:個)?(?:音量|聲音|声音)(?:較|調|调|校|設|设)?(?:到|去|成|做|為|为)? ?([0-9]{1,3}|[一二三四五六七八九十]{1,3}|一百) ?(?:%|percent|巴仙)?", s), let n = number(g[0]), n <= 100 { return "set volume to \(n)" }
         // "喺YouTube搵周杰倫" and "YouTube搜尋周杰倫".
         for front in ["", "(?:喺|在|去|上|用|打開|打开|open) ?"] {
             if let g = groups(front + "(.{1,12}?) ?(?:度|上面|上|入面|裡面|里面|裡|里)? ?(?:" + look + ") ?(.+)", s), let place = site(g[0]), whole(g[1]) { return "search \(place) for \(g[1])" }
@@ -165,6 +172,21 @@ public enum Han {
         }
         if let g = groups("(?:" + write + ") ?(.+)", s), whole(g[0]) { return "type \(g[0])" }
         return nil
+    }
+
+    /// "五十", "二十五", "一百" or digits.
+    private static func number(_ s: String) -> Int? {
+        if let n = Int(s) { return n }
+        if s == "一百" { return 100 }
+        let ones = Array("零一二三四五六七八九"), bits = s.split(separator: "十", omittingEmptySubsequences: false).map(String.init)
+        func one(_ t: String) -> Int? { t.count == 1 ? ones.firstIndex(of: Character(t)) : nil }
+        switch bits.count {
+        case 1: return one(s)
+        case 2:
+            guard let tens = bits[0].isEmpty ? 1 : one(bits[0]), let rest = bits[1].isEmpty ? 0 : one(bits[1]) else { return nil }
+            return tens * 10 + rest
+        default: return nil
+        }
     }
 
     /// Search words, a label or text that is not about the screen and holds no second order.

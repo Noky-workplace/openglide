@@ -27,3 +27,9 @@ import Testing
     #expect(Quick.control("Edit", bare: false, in: t) == nil)
     #expect(Quick.control("File", bare: true, in: t) == nil && Quick.control("File", bare: false, in: t) == 5)
 }
+
+@Test func aRowIsClickedOnlyWhenTheOwnerSaysClick() {
+    let list = [Target(role: "row", label: "Wallpaper"), Target(role: "button", label: "Add")]
+    #expect(Quick.control("Wallpaper", bare: false, rows: true, in: list) == 0)
+    #expect(Quick.control("Wallpaper", bare: false, in: list) == nil && Quick.control("Wallpaper", bare: true, rows: true, in: list) == nil)
+}

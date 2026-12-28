@@ -49,10 +49,11 @@ public enum Quick {
     }
 
     /// The one control with exactly this name that opens or does something at a click. A row may only be selected by one, so it stays with the AI.
-    public static func control(_ name: String, bare: Bool, in targets: [Target]) -> Int? {
+    /// `rows`: the owner said "click", so a row that is only selected is what they asked for.
+    public static func control(_ name: String, bare: Bool, rows: Bool = false, in targets: [Target]) -> Int? {
         guard let i = Router.find(name, in: targets) else { return nil }
         let t = targets[i], roles: Set<String> = bare ? ["button", "link", "radio"] : ["button", "link", "radio", "menuitem", "popup", "menu", "checkbox"]
-        guard roles.contains(t.role) else { return nil }
+        guard roles.contains(t.role) || rows && !bare && t.role == "row" else { return nil }
         // A shorter name can hide a word that matters: "the save button" is fine, half a name is not. `Router.find` compares whole names only.
         return i
     }

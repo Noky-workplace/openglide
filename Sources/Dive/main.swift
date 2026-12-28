@@ -657,7 +657,7 @@ extension HUDState {
         let orders: [(String, String, String)] = [
             ("open System Settings and click Appearance", settings, "Appearance"), ("click Displays", settings, "Displays"), ("打開系統設定，撳 Wallpaper", settings, "Wallpaper"),
             ("open Finder", finder, ""), ("open Finder and go to Applications", finder, "Applications"), ("go to Desktop", finder, "Desktop"), ("open my Downloads folder", finder, "Downloads"),
-            ("open Safari", safari, ""), ("open Safari and open a new tab", safari, ""), ("open wikipedia", safari, "wikipedia"), ("open Safari and search Wikipedia for Saturn", safari, "Saturn"),
+            ("open Safari", safari, ""), ("open Safari and search for ramen", safari, "ramen|google"), ("go back", safari, ""), ("refresh the page", safari, ""), ("minimize this window", safari, ""), ("open Safari and open a new tab", safari, ""), ("open wikipedia", safari, "wikipedia"), ("open Safari and search Wikipedia for Saturn", safari, "Saturn"),
             ("scroll down", safari, ""), ("scroll to the bottom", safari, ""), ("碌返上頂", safari, ""), ("在維基百科搜尋土星", safari, "土星|Search"), ("close this tab", safari, ""),
             ("open Calculator, press 5 and press 6", calc, "56"), ("打開計算機，按七，再按八", calc, "78"),
             ("open the Clock app", "com.apple.clock", ""), ("open Weather", "com.apple.weather", ""), ("去提醒事項", "com.apple.reminders", ""), ("open Reminders and click New List", "com.apple.reminders", ""),
