@@ -212,32 +212,54 @@ private final class NoBrain: Brain {
         }
     }
 
-    /// The live model's first steps when it has some, else the plan of the AI the owner picked, which was thinking all along.
+    /// Two AIs work on the same order: the live model, and the AI the owner picked, which was thinking all along.
+    /// The first one with a step leads, so the live screen never makes an order slower.
     private func merged(_ s: Sight, _ backup: Guess?) -> Guess {
-        let route = Route(s.seen), same = backup.map { $0.shot.pid == s.shot.pid && $0.shot.targets == s.shot.targets } ?? false
+        let other = backup.flatMap { $0.shot.pid == s.shot.pid && $0.shot.targets == s.shot.targets ? $0 : nil }
+        let route = Route(s.seen)
         let lines = AsyncThrowingStream<String, Error> { out in
             let work = Task {
-                var began = false, first = ""
-                do {
-                    for try await line in s.lines {
-                        if !began {
-                            guard Step.parse(line) != nil else { continue }
-                            first = line
-                            guard LiveSight.acts(line) else { break }
-                            began = true; mark.sight = "first"; mark.sightMS = s.sent.duration(to: .now).ms
+                enum Said { case live(String), liveOver, other(String), otherOver(Error?) }
+                let (said, tell) = AsyncStream<Said>.makeStream()
+                let live = Task { do { for try await l in s.lines { tell.yield(.live(l)) } } catch {}; tell.yield(.liveOver) }
+                let second = other.map { g in Task { do { for try await l in g.lines { tell.yield(.other(l)) }; tell.yield(.otherOver(nil)) } catch { tell.yield(.otherOver(error)) } } }
+                defer { live.cancel(); second?.cancel() }
+                /// Who leads, once that is known. `passed`: the live model has no first step.
+                var liveLeads: Bool?, passed = false, ended = false
+                func follow(_ why: String) {
+                    guard liveLeads == nil, let other else { return }
+                    liveLeads = false; mark.sight = why; route.use(other.seen); route.seen = other.seen
+                }
+                await withTaskCancellationHandler {
+                    for await next in said {
+                        switch next {
+                        case .live(let line):
+                            if liveLeads == nil, !passed, Step.parse(line) != nil {
+                                if LiveSight.acts(line) { liveLeads = true; mark.sight = "first"; mark.sightMS = s.sent.duration(to: .now).ms; second?.cancel() }
+                                else { passed = true; if other == nil || ended { out.yield("look"); mark.sight = "passed"; return out.finish() } }
+                            }
+                            if liveLeads == true { out.yield(line) }
+                        case .liveOver:
+                            if liveLeads == true { return out.finish() }
+                            passed = true
+                            if other == nil || ended { mark.sight = eye.trouble.isEmpty ? "nothing" : eye.trouble; out.yield("look"); return out.finish() }
+                        case .other(let line):
+                            if Step.parse(line) != nil { follow(passed ? "passed" : "slower") }
+                            if liveLeads == false { out.yield(line) }
+                        case .otherOver(let error):
+                            if liveLeads == true { continue }
+                            if liveLeads == nil, !passed { ended = true; continue }
+                            follow("passed")
+                            if let error { out.finish(throwing: error) } else { out.finish() }
+                            return
                         }
-                        out.yield(line)
                     }
-                } catch {}
-                if began { return out.finish() }
-                mark.sight = first.isEmpty ? (eye.trouble.isEmpty ? "nothing" : eye.trouble) : "passed"
-                guard same, let backup else { out.yield("look"); return out.finish() }
-                route.seen = backup.seen; route.use(backup.seen)
-                do { for try await line in backup.lines { out.yield(line) }; out.finish() } catch { out.finish(throwing: error) }
+                    out.finish()
+                } onCancel: { tell.finish() }
             }
             out.onTermination = { _ in work.cancel() }
         }
-        return Guess(key: backup?.key ?? "", shot: s.shot, brain: lease(not: backup?.brain), lines: lines, places: same ? backup?.places : nil, seen: s.seen, route: route)
+        return Guess(key: backup?.key ?? "", shot: s.shot, brain: lease(not: backup?.brain), lines: lines, places: other?.places, seen: s.seen, route: route)
     }
 
     /// The microphone stays on and each pause ends a request. Always off at launch.

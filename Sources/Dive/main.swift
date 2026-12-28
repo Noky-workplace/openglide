@@ -648,7 +648,19 @@ extension HUDState {
         await part("point in the live picture") { await say("the little arrow on the right", 3) }
         await part("passed to the other AI") { await say("go to today please", 4) }
         await part("no answer") { await say("go to next month", 5) }
-        await part("owner goes on") { await say("go to today please", 2) }
+        await part("back") { await say("go to today please", 2) }
+        // A pause in the middle: the first answer must be dropped, and only the whole order counts.
+        await part("owner goes on") {
+            engine.mic.onSpeech(); engine.mic.onPartial("go to today", false)
+            let half = Array(repeating: Float(0.02), count: 9600)
+            engine.testSound(half, false); engine.testSound(half, true); engine.mic.onPartial("go to today", true)
+            try? await sleepMS(250)
+            let all = half + Array(repeating: Float(0.01), count: 9600)
+            engine.testSound(all, false); engine.mic.onPartial("go to today no go to next month", false)
+            try? await sleepMS(300)
+            engine.testSound(all, true); engine.mic.onPartial("go to today no go to next month", true)
+            try? await sleepMS(400); engine.testSoundOver(); engine.mic.onWords("go to today no go to next month", 0.65)
+        }
         rows.append(["mode": "self-test", "rows": await LiveEyeTest.run(key: "test") { _ in }.map { "\($0)" }])
         return rows
     }
