@@ -1891,7 +1891,18 @@ private final class NoBrain: Brain {
             }
             glimpsed = true
             let picture = pictures ? job.picture : nil
-            let lines = Step.pieces(ready?.lines ?? begun ?? brain.lines(for: Prompt.add(picture, to: turn), picture: picture))
+            var other: Brain?, otherLeads = false
+            let words = Prompt.add(picture, to: turn), asked = brain
+            var answer = ready?.lines ?? begun ?? brain.lines(for: words, picture: picture)
+            // Only on the owner's Claude plan, which has a second warm session of the same model. Not for a turn that already runs.
+            if ready == nil, begun == nil, ai.kind == .claude, brain !== strong {
+                answer = Hedge.race(answer, second: { [weak self] in
+                    guard let self, let b = Optional(self.lease(not: asked)), b !== asked else { return nil }
+                    other = b; self.mark.hedges += 1
+                    return b.lines(for: words, picture: picture)
+                }, won: { otherLeads = $0 })
+            }
+            let lines = Step.pieces(answer)
             if ready != nil { mark.guessed = true; ready = nil }
             mark.rounds += 1
             var reading = false, seeing: Bool?, listing = false, again = false, ended = false, started = false
@@ -1907,6 +1918,8 @@ private final class NoBrain: Brain {
                 if testing { planned.append(line) }
                 written.append(line)
                 if mark.brain == nil { mark.brain = sent.duration(to: .now).ms }
+                // The session that hung may still be writing, so the rest of the request goes on in the other one.
+                if otherLeads, let b = other { otherLeads = false; brain = b; job.brain = b; mark.hedgeWins += 1 }
                 // Words before the first step are never run. After it, an unreadable line stops everything.
                 if Step.parse(line) == nil { unread = testing ? String(line.prefix(60)) : ""; if !started { continue } }
                 started = true
@@ -2420,6 +2433,8 @@ private final class NoBrain: Brain {
         var cut = ""
         /// Parts done without an AI before it got the rest.
         var quick = 0
+        /// Turns that were asked twice because the first answer hung, and how often the second one led.
+        var hedges = 0, hedgeWins = 0
         /// What the live screen model did for this request, and how soon after the last word.
         var sight = "", sightMS = 0.0
         /// Questions to the scout, and whether it opened the app.
@@ -2457,6 +2472,8 @@ private final class NoBrain: Brain {
         if ai.kind == .claude { row["model"] = ai.model.isEmpty ? "default" : ai.model }
         // Below zero: before the owner finished talking.
         if let a = mark.ahead { row["live_open_ms"] = Int(a) }
+        if mark.hedges > 0 { row["asked_twice"] = mark.hedges; row["second_led"] = mark.hedgeWins }
+        if let c = job.brain as? ClaudeSession, mark.brain != nil { row["last_turn"] = c.lastFacts }
         if mark.quick > 0 { row["quick_parts"] = mark.quick }
         if !mark.sight.isEmpty { row["live_screen"] = mark.sight; row["live_screen_ms"] = Int(mark.sightMS); row["live_screen_model"] = eye.inUse }
         if mark.scouts > 0 { row["scout_asked"] = mark.scouts; row["scout_opened"] = mark.scouted; row["scout_end"] = mark.scoutEnd; row["scout_ms"] = Int(mark.scoutMS) }

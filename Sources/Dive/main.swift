@@ -631,6 +631,8 @@ extension HUDState {
             ("open Calculator and press seven", cal, nil, calc, "7"),
             ("open Calculator, clear it and work out 12 times 34", cal, nil, calc, "408"),
             ("move the calendar forward by two months", cal, "click Today", cal, month(2)),
+            ("I want to see the month after this one", cal, "click Today", cal, month(1)),
+            ("use the calculator to add 45 and 6", cal, nil, calc, "51"),
         ]
         for round in 1...2 { for o in orders { for off in [true, false] {
             engine.quickOff = false
@@ -645,7 +647,7 @@ extension HUDState {
             let right = f?.bundle == o.app && (want.isEmpty || words.contains { let w = $0.filter { !$0.isWhitespace && $0 != "\u{200E}" }, k = want.filter { !$0.isWhitespace }; return o.app == calc ? w.hasSuffix(k) : w.contains(k) })
             var row: [String: Any] = ["mode": o.say, "round": round, "way": off ? "AI plans all" : "normal", "right": right, "status": engine.status, "plan": engine.planned, "clicked": engine.clicked, "pictures_allowed": Look.allowed]
             if !right { row["front"] = f?.name ?? "none"; row["shows"] = words.prefix(12).map { String($0.prefix(40)) } }
-            for k in ["model", "lane", "first_action_ms", "total_ms", "brain_first_ms", "scan_ms", "picture_ms", "rounds", "steps", "quick_parts", "failed", "why"] { row[k] = engine.lastTiming[k] }
+            for k in ["model", "lane", "first_action_ms", "total_ms", "brain_first_ms", "scan_ms", "picture_ms", "rounds", "steps", "quick_parts", "asked_twice", "second_led", "last_turn", "failed", "why"] { row[k] = engine.lastTiming[k] }
             rows.append(row)
         } } }
         return rows
