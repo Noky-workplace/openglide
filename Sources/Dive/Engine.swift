@@ -1662,6 +1662,15 @@ private final class NoBrain: Brain {
             did.append(what); expect = expected(.open(name)); await follow()
             return true
         }
+        /// "Go to Downloads" in Finder, or "the Downloads folder" anywhere. Elsewhere the name alone may be a page or a tab of that app.
+        func folder(_ name: String) async throws -> Bool {
+            let finder = "com.apple.finder", front = Front.current()?.bundle
+            guard front == finder || name.lowercased().hasSuffix(" folder"), let place = apps.find(name), place.exact, place.url.pathExtension != "app", fence.isEmpty || fence.contains(finder) else { return false }
+            job.deciding = nil; supersede()
+            guard let what = try await perform(.open(name), in: nil) else { return false }
+            did.append(what); shot = nil; expect = { _ in false }; await follow()
+            return true
+        }
         func click(_ name: String, bare: Bool) async throws -> Bool {
             let now: Shot, i: Int
             if did.isEmpty {
@@ -1694,10 +1703,14 @@ private final class NoBrain: Brain {
                     continue
                 }
                 switch Quick.goal(part) {
-                case nil: ok = false
+                case .app(let name)?, .control(let name)?: if try await folder(name) { continue }
+                default: break
+                }
+                switch Quick.goal(part) {
                 case .app(let name)?: if try await open(name) { ok = true } else { ok = try await click(name, bare: false) }
                 case .control(let name)?: if try await click(name, bare: false) { ok = true } else { ok = try await open(name) }
                 case .only(let name, let bare)?: ok = try await click(name, bare: bare)
+                case nil: ok = false
                 }
             } catch is Miss { return (did, false, shot) }
             if !ok { return (did, false, shot) }

@@ -649,7 +649,7 @@ extension HUDState {
             let f = Front.current(), words = f == nil ? [] : await screen.words(f!)
             let shot = f == nil ? nil : await screen.scan(f!), all = words + (shot?.targets.map(\.label) ?? [])
             let shows = o.2.isEmpty || o.2.split(separator: "|").contains { w in all.contains { $0.filter { $0 != "\u{200E}" }.localizedCaseInsensitiveContains(w) } }
-            var row: [String: Any] = ["mode": o.0, "right": (o.1.isEmpty || f?.bundle == o.1) && shows, "front": f?.name ?? "none", "status": engine.status, "clicked": engine.clicked, "plan": engine.planned, "ai": engine.lastTiming["rounds"] ?? 0]
+            var row: [String: Any] = ["mode": o.0, "right": (o.1.isEmpty || f?.bundle == o.1) && shows, "front": (f?.name ?? "none") + " " + (f?.bundle ?? ""), "status": engine.status, "clicked": engine.clicked, "plan": engine.planned, "ai": engine.lastTiming["rounds"] ?? 0]
             for k in ["lane", "first_action_ms", "total_ms", "quick_parts"] { row[k] = engine.lastTiming[k] }
             if row["right"] as? Bool != true || (row["ai"] as? Int ?? 0) > 0 { row["targets"] = shot?.targets.prefix(40).map { "\($0.role):\($0.label.prefix(30))" }; row["shows"] = words.prefix(15).map { String($0.prefix(40)) } }
             rows.append(row)

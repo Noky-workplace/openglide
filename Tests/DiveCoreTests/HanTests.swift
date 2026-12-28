@@ -9,7 +9,7 @@ import Testing
         "喺YouTube搵周杰倫": "search youtube for 周杰倫", "在 YouTube 搜索周杰伦的歌": "search youtube for 周杰伦的歌", "YouTube搵陳奕迅": "search youtube for 陳奕迅", "上網搵香港天氣": "search google for 香港天氣",
         "搵周杰倫喺Spotify": "search spotify for 周杰倫", "google一下香港天文台": "google 香港天文台",
         "撳儲存": "click 儲存", "点击保存按钮": "click 保存", "撳一下「儲存」": "click 「儲存」", "撳Save掣": "click Save", "撳七": "click 七",
-        "碌落啲": "scroll down a little", "碌落去": "scroll down", "向下滾動": "scroll down", "往上滑": "scroll up", "碌到底": "scroll to the bottom", "碌返上最頂": nil, "滚动到顶部": "scroll to the top",
+        "碌落啲": "scroll down a little", "碌落去": "scroll down", "向下滾動": "scroll down", "往上滑": "scroll up", "碌到底": "scroll to the bottom", "碌返上最頂": "scroll to the top", "碌返上頂": "scroll to the top", "碌落底": "scroll to the bottom", "碌返上去": "scroll up", "滚动到顶部": "scroll to the top",
         "複製": "copy", "貼上": "paste", "全选": "select all", "開新分頁": "new tab", "打开新标签页": "new tab", "閂咗呢個分頁": "close this tab", "放大": "zoom in", "睇下通知": "show my notifications",
         "輸入你好世界": "type 你好世界",
     ] as [String: String?]
