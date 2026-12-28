@@ -226,7 +226,7 @@ private final class NoBrain: Brain {
                 defer { live.cancel(); second?.cancel() }
                 /// Who leads, once that is known. `passed`: the live model has no first step.
                 var liveLeads: Bool?, passed = false, ended = false
-                func follow(_ why: String) {
+                @MainActor func follow(_ why: String) {
                     guard liveLeads == nil, let other else { return }
                     liveLeads = false; mark.sight = why; route.use(other.seen); route.seen = other.seen
                 }
