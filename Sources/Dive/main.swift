@@ -690,27 +690,40 @@ extension HUDState {
             ("I get too many pop ups from apps", "System Settings", settings, ["Notifications", "Focus"]), ("how much charge is left", "System Settings", settings, ["Battery"]),
         ]
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("openglide-reflex"), names = ["Calendar", "Mail", "Safari", "Spotify", "Notes", "Calculator", "System Settings"]
-        func ask(_ b: Brain, _ turn: String) async -> (line: String, ms: Int) {
+        /// A real order comes with a picture of the window, which takes time to read.
+        func picture(_ list: [Target]) -> Glimpse? {
+            let size = NSSize(width: 1100, height: 760), image = NSImage(size: size, flipped: true) { r in
+                NSColor.windowBackgroundColor.setFill(); r.fill()
+                for (i, t) in list.enumerated() { t.label.draw(at: NSPoint(x: 40 + i % 4 * 260, y: 60 + i / 4 * 90), withAttributes: [.font: NSFont.systemFont(ofSize: 16), .foregroundColor: NSColor.labelColor]) }
+                return true
+            }
+            guard let c = image.cgImage(forProposedRect: nil, context: nil, hints: nil), let d = NSBitmapImageRep(cgImage: c).representation(using: .jpeg, properties: [.compressionFactor: 0.6]) else { return nil }
+            return Glimpse(jpeg: d, width: c.width, height: c.height, area: CGRect(x: 0, y: 0, width: 1100, height: 760), whole: false)
+        }
+        func ask(_ b: Brain, _ turn: String, _ picture: Glimpse?) async -> (line: String, ms: Int) {
             let from = ContinuousClock.now
-            do { for try await l in Step.pieces(b.lines(for: turn)) where !l.trimmed.isEmpty { return (l, Int(from.duration(to: .now).ms)) } } catch { return ("error: \(error.localizedDescription)", -1) }
+            do { for try await l in Step.pieces(b.lines(for: Prompt.add(picture, to: turn), picture: picture)) where !l.trimmed.isEmpty { return (l, Int(from.duration(to: .now).ms)) } } catch { return ("error: \(error.localizedDescription)", -1) }
             return ("", -1)
         }
         var rows: [[String: Any]] = []
-        let quick = ClaudeSession(model: Reflex.model, quick: true, folder: folder, rules: Reflex.instructions(apps: names))
-        let pick = engine.ai.model.isEmpty ? ClaudeSession.quickModel : engine.ai.model
+        let rules = Reflex.instructions(apps: names), pick = engine.ai.kind != .claude || engine.ai.model.isEmpty ? ClaudeSession.quickModel : engine.ai.model
+        let quick = ClaudeSession(model: Reflex.model, quick: true, folder: folder, rules: rules, oneLine: true), low = ClaudeSession(model: Reflex.model, quick: true, folder: folder, rules: rules, oneLine: true, effort: "low")
         let own = ClaudeSession(model: pick, quick: true, folder: folder, apps: names)
-        quick.warm(); own.warm(); try? await sleepMS(9000)
-        for (way, brain, some) in [("quick", quick, cases + cases), ("own", own, cases.enumerated().filter { $0.offset % 3 == 0 }.map(\.element))] {
-            for c in some {
-                let turn = way == "quick" ? Reflex.turn(app: c.1, targets: c.2, request: c.0, history: []) : Prompt.turn(app: c.1, targets: c.2, request: c.0, history: [])
-                let a = await ask(brain, turn), runs = Reflex.allows(a.line, in: c.2, bundle: "com.example.app", request: c.0)
-                var name = ""; if runs, case .click(let n)? = Step.parse(a.line) { name = c.2[n - 1].label }
-                let result = way == "own" ? "" : !runs ? (c.3.isEmpty || c.3.contains("") ? "right" : "waited") : c.3.contains(name) && !name.isEmpty ? "right" : "wrong"
-                rows.append(["mode": c.0, "way": way, "model": way == "quick" ? Reflex.model : pick, "line": a.line, "ms": a.ms, "result": result, "wanted": c.3, "facts": brain.lastFacts])
-                // The answer's last bit still comes in, and a real order never follows at once.
-                try? await sleepMS(700); brain.forget()
-            }
-        }
+        quick.warm(); low.warm(); own.warm(); try? await sleepMS(9000)
+        // One order after the other through all three, so a slow minute on the network hits each of them.
+        for c in cases { for (way, brain) in [("quick", quick), ("quick, low effort", low), ("own", own)] {
+            let mine = way == "own", turn = mine ? Prompt.turn(app: c.1, targets: c.2, request: c.0, history: [], pictures: true) : Reflex.turn(app: c.1, targets: c.2, request: c.0, history: [])
+            let a = await ask(brain, turn, mine ? picture(c.2) : nil)
+            var name = ""; if case .click(let n)? = Step.parse(a.line), c.2.indices.contains(n - 1) { name = c.2[n - 1].label }
+            let runs = mine ? !name.isEmpty : Reflex.allows(a.line, in: c.2, bundle: "com.example.app", request: c.0)
+            // The chosen AI may also start another way, such as with a search, so that is only marked.
+            let result = !runs ? (c.3.isEmpty || c.3.contains("") ? "right" : mine ? "other step" : "waited") : c.3.contains(name) && !name.isEmpty ? "right" : mine && c.3.isEmpty ? "other step" : "wrong"
+            // The answer's last bit still comes in, and a real order never follows at once.
+            try? await sleepMS(500)
+            rows.append(["mode": c.0, "way": way, "model": mine ? pick : Reflex.model, "ai": engine.ai.kind.rawValue, "line": a.line, "ms": a.ms, "result": result, "wanted": c.3, "facts": brain.lastFacts])
+            brain.forget()
+        } }
+        low.stop()
         quick.stop(); own.stop()
         return rows
     }

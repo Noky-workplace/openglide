@@ -34,7 +34,8 @@ public enum Reflex {
     }
 
     public static func turn(app: String, targets: [Target], request: String, history: [String]) -> String {
-        Prompt.turn(app: app, targets: targets, request: request, history: history)
+        // Said again at the end, because after some turns it began to explain itself in sentences.
+        Prompt.turn(app: app, targets: targets, request: request, history: history) + "\nOne line only: click N \"label\", open NAME, or wait."
     }
 
     /// Whether a step may run before the chosen AI has said anything. Only a named, listed control or an app that Safety would not ask about.

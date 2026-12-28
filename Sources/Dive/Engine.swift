@@ -339,8 +339,9 @@ private final class NoBrain: Brain {
     } }
     private func readyNerve() {
         nerve?.stop(); nerve = nil
-        guard reflex, ai.kind == .claude, !ai.model.hasPrefix("claude-haiku-") else { return }
-        nerve = ClaudeSession(model: Reflex.model, quick: true, folder: Self.folder, rules: Reflex.instructions(apps: apps.names))
+        // Sonnet 5.5 without thinking starts to answer as soon as Haiku does (0.8 seconds each on the owner's Mac, 2026-12-28), so there it would gain nothing.
+        guard reflex, ai.kind == .claude, ai.thinksFirst || testing else { return }
+        nerve = ClaudeSession(model: Reflex.model, quick: true, folder: Self.folder, rules: Reflex.instructions(apps: apps.names), oneLine: true)
         nerve?.warm()
     }
     /// The chosen AI's answer, with a harmless first step from the small AI in front of it when that comes sooner.
@@ -444,7 +445,7 @@ private final class NoBrain: Brain {
 
     init() {
         // A saved choice that no longer works stays chosen and says why. It never moves to another AI by itself.
-        let choice = testing && !CommandLine.arguments.contains("--bench-typed") ? ModelChoice(.claude) : .saved
+        let choice = testing && !CommandLine.arguments.contains(where: { ["--bench-typed", "--bench-reflex"].contains($0) }) ? ModelChoice(.claude) : .saved
         do { (fast, spare, strong) = try choice.brains(folder: Self.folder, apps: apps.names, key: choice.kind == .api ? KeyStore.read(choice.keyName) : nil) } catch {
             let none = NoBrain(error)
             (fast, spare, strong) = (none, none, NoBrain(error))

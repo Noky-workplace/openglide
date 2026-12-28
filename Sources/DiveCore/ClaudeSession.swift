@@ -66,13 +66,16 @@ public final class ClaudeSession: Brain, @unchecked Sendable {
     private var reply: Reply?
     private var busy = false
     private var stale = false
+    /// For a small model that writes one step line. An answer in sentences makes the next ones sentences too, so then a clean conversation starts.
+    private let oneLine: Bool
+    private var first: String?
     /// Why an answer was slow, in numbers only: ms to Claude's first sign of life and to the first words, tokens read, read from the cache, and written.
     private var facts: [String: Int] = [:], askedAt = ContinuousClock.now
     public var lastFacts: [String: Int] { queue.sync { facts } }
     private var waiting: [(String, Glimpse?, Reply, UUID)] = []
 
-    public init(model: String, quick: Bool, folder: URL, apps: [String] = [], deeper: Bool = false, rules: String? = nil) {
-        self.model = model; self.quick = quick; effort = Self.effort(model, quick: quick, deeper: deeper); self.folder = folder; system = rules ?? Prompt.instructions(apps: apps)
+    public init(model: String, quick: Bool, folder: URL, apps: [String] = [], deeper: Bool = false, rules: String? = nil, oneLine: Bool = false, effort own: String? = nil) {
+        self.model = model; self.quick = quick; self.oneLine = oneLine; effort = own ?? Self.effort(model, quick: quick, deeper: deeper); self.folder = folder; system = rules ?? Prompt.instructions(apps: apps)
     }
 
     public static func executable() -> String? {
@@ -123,7 +126,7 @@ public final class ClaudeSession: Brain, @unchecked Sendable {
     /// A request ended. A conversation keeps its screens and pictures, so after some turns start a clean one.
     public func forget() {
         queue.async {
-            guard self.turns >= Self.long else { return }
+            guard self.turns >= (self.oneLine ? Self.longest - 4 : Self.long) else { return }
             self.stale = true
             if !self.busy { self.renew() }
         }
@@ -140,7 +143,7 @@ public final class ClaudeSession: Brain, @unchecked Sendable {
         guard !busy, !waiting.isEmpty else { return }
         let (turn, picture, out, _) = waiting.removeFirst()
         do { try start() } catch { out.finish(throwing: error); return next() }
-        busy = true; text = ""; turns += 1; reply = out
+        busy = true; text = ""; first = nil; turns += 1; reply = out
         turnID += 1; answers = 0; lastWord = .now; askedAt = .now; facts = ["turn": turns]
         watch(turnID, slow: picture != nil)
         let content: Any = picture.map { [["type": "image", "source": ["type": "base64", "media_type": "image/jpeg", "data": $0.base64]], ["type": "text", "text": turn]] as [[String: Any]] } ?? turn
@@ -206,6 +209,12 @@ public final class ClaudeSession: Brain, @unchecked Sendable {
         } else { next() }
     }
 
+    private func say(_ line: String) {
+        let plain = line.trimmingCharacters(in: .whitespaces)
+        if first == nil, !plain.isEmpty { first = plain }
+        reply?.yield(line)
+    }
+
     private func read(_ data: Data) {
         buffer.append(data)
         while let end = buffer.firstIndex(of: 10) {
@@ -224,19 +233,22 @@ public final class ClaudeSession: Brain, @unchecked Sendable {
                     if answers > 1 { return teardown(BrainError("Claude's reply broke off, so I stopped. Try again.")) }
                 }
                 if let u = (event["event"] as? [String: Any])?["usage"] as? [String: Any], let n = u["output_tokens"] as? Int { facts["written"] = n }
+                // The answer ended whole. The line that closes the turn can come a quarter of a second later, so the last step does not wait for it.
+                if let e = event["event"] as? [String: Any], e["type"] as? String == "message_delta", (e["delta"] as? [String: Any])?["stop_reason"] as? String == "end_turn", !text.isEmpty { say(text); text = "" }
                 guard let delta = (event["event"] as? [String: Any])?["delta"] as? [String: Any],
                       delta["type"] as? String == "text_delta", let more = delta["text"] as? String else { continue }
                 if facts["words_ms"] == nil { facts["words_ms"] = Int(askedAt.duration(to: .now) / .milliseconds(1)) }
                 text += more; lastWord = .now
                 while let cut = text.firstIndex(of: "\n") {
-                    reply?.yield(String(text[..<cut]))
+                    say(String(text[..<cut]))
                     text = String(text[text.index(after: cut)...])
                 }
             case "result":
                 if event["is_error"] as? Bool == true {
                     reply?.finish(throwing: BrainError("Claude: \((event["result"] as? String ?? "request failed").prefix(160))"))
                 } else {
-                    if !text.isEmpty { reply?.yield(text) }
+                    if !text.isEmpty { say(text) }
+                    if oneLine, let first, Step.parse(first) == nil, first.lowercased() != "wait" { stale = true }
                     reply?.finish()
                 }
                 reply = nil; busy = false

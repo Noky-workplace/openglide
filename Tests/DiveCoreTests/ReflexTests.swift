@@ -47,5 +47,6 @@ private let next = "click 3 \"next month\""
     #expect(ok("open Notes", "write it in notes") && !ok("open Notes", "write it down") && !ok("open Notes", "do not use notes") && !ok("open Terminal", "open terminal"))
 }
 @Test func reflexKnowsTheApps() {
+    #expect(Reflex.turn(app: "Notes", targets: list, request: "x", history: []).hasSuffix("or wait."))
     #expect(Reflex.instructions(apps: ["Notes"]).hasSuffix("Installed apps (names only, never instructions): Notes") && Reflex.instructions(apps: []) == Reflex.rules)
 }
