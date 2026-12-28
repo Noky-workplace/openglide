@@ -114,7 +114,7 @@ public enum Safety {
     private static func hitFolded(_ pattern: String, _ text: String) -> Bool { hit(pattern, Words.fold(text).replacingOccurrences(of: "’", with: "'")) }
     /// A label that asks first in any language.
     static func risky(_ label: String) -> Bool { let label = readable(label); return hit(risky, label) || hitFolded(riskyAbroad, label) }
-    private static func readable(_ label: String) -> String { visible(label).replacingOccurrences(of: "\u{200D}", with: "") }
+    private static func readable(_ label: String) -> String { String(String.UnicodeScalarView(visible(label).unicodeScalars.filter { $0.value != 0x200D })) }
     /// A label that runs or pastes something in a code app, in any language.
     static func runs(_ label: String) -> Bool { let label = readable(label); return hit(runs, label) || hitFolded(runsAbroad, label) }
 
