@@ -260,6 +260,16 @@ private struct HomePage<M: DiveModel>: View {
                 }
             }
         }
+        if !engine.heardLately.isEmpty {
+            SettingsSection("What it heard", footer: "Wrong words here mean that it misheard you: add the difficult ones under Listening. This list is gone when you quit OpenGlide, unless you keep it.") {
+                ForEach(engine.heardLately) { h in
+                    HeardRow(heard: h) { engine.order(h.words) }
+                    RowDivider()
+                }
+                ToggleRow(title: "Keep these in a file", symbol: "doc.text", tint: .gray, detail: "Stays on this Mac, to find out why orders go wrong. Switching it off deletes the file.",
+                          isOn: Binding(get: { engine.keepsWords }, set: { engine.keepsWords = $0 }))
+            }
+        }
         VStack(alignment: .leading, spacing: Space.s) {
             Text("Try saying").font(.sectionTitle).foregroundStyle(.secondary).padding(.leading, Space.xs).accessibilityAddTraits(.isHeader)
             LazyVGrid(columns: [GridItem(.flexible(), spacing: Space.s), GridItem(.flexible(), spacing: Space.s)], spacing: Space.s) {
@@ -302,6 +312,26 @@ private struct HomePage<M: DiveModel>: View {
             SettingRow("Risky steps", symbol: "hand.raised.fill", tint: .orange, detail: engine.asks ? "Asks you first" : "Never asks") {
                 Button("Change") { open(.actions) }
             }
+        }
+    }
+}
+
+/// One order as it was heard, and what came of it. One that was left alone can still be done.
+private struct HeardRow: View {
+    let heard: Heard
+    let again: () -> Void
+    private var look: (symbol: String, tint: Color) {
+        switch heard.end {
+        case .done: ("checkmark", .green)
+        case .answered: ("text.bubble.fill", .blue)
+        case .left: ("ear", .gray)
+        case .stopped: ("stop.fill", .gray)
+        case .failed: ("exclamationmark.triangle.fill", .orange)
+        }
+    }
+    var body: some View {
+        SettingRow("“\(heard.words)”", symbol: look.symbol, tint: look.tint, detail: heard.line) {
+            if heard.end == .left || heard.end == .failed { Button(heard.end == .left ? "Do It" : "Try Again", action: again) }
         }
     }
 }

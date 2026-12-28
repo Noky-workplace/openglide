@@ -110,6 +110,15 @@ private final class NoBrain: Brain {
         if handsFree, filterSound != oldValue { setHandsFree(false, "Start listening again to use the new setting.") }
     } }
 
+    /// The last orders and what came of them, for the list on Home.
+    @Published private(set) var heardLately: [Heard] = []
+    /// The owner keeps those in a file on this Mac, to find out why orders go wrong. Off at first. Switching it off deletes the file.
+    @Published var keepsWords = !testing && UserDefaults.standard.bool(forKey: "keepsWords") { didSet {
+        guard !testing, keepsWords != oldValue else { return }
+        UserDefaults.standard.set(keepsWords, forKey: "keepsWords")
+        if !keepsWords { try? FileManager.default.removeItem(at: FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/OpenGlide/words.jsonl")) }
+    } }
+
     /// Names it should know, as the owner typed them. They help Gemini hear them and the AI spell them.
     @Published var names = UserDefaults.standard.string(forKey: "names") ?? "" { didSet {
         guard names != oldValue else { return }
@@ -2578,6 +2587,7 @@ private final class NoBrain: Brain {
         if job.live != nil { row["instant"] = true; if let i = mark.instant { row["instant_lead_ms"] = Int(i) } }
         if mark.split > 0 { row["split"] = mark.split }
         lastTiming = row
+        remember(Heard(id: job.id, words: request, steps: trail, line: job.line, answered: mark.said, ignored: mark.ignored, failed: mark.failed, stopped: mark.stopped, cut: mark.cut))
         // Words that were left alone were not part of this conversation.
         if !mark.ignored {
             let end = mark.failed ? "failed" : mark.stopped ? "the owner stopped it" : "done"
@@ -2590,10 +2600,18 @@ private final class NoBrain: Brain {
         write(row)
     }
 
-    private func write(_ row: [String: Any]) {
+    /// The newest first. Memory only, unless the owner keeps them in a file.
+    private func remember(_ h: Heard) {
+        heardLately.removeAll { $0.id == h.id }
+        heardLately.insert(h, at: 0)
+        if heardLately.count > Heard.most { heardLately.removeLast() }
+        if keepsWords { write(h.row(at: Int(Date().timeIntervalSince1970), version: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "", by: handsFree ? ear.name : voice.heardBy), to: "words.jsonl") }
+    }
+
+    private func write(_ row: [String: Any], to name: String = "timings.jsonl") {
         let folder = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/OpenGlide")
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let file = folder.appendingPathComponent("timings.jsonl")
+        let file = folder.appendingPathComponent(name)
         guard var data = try? JSONSerialization.data(withJSONObject: row, options: .sortedKeys) else { return }
         data.append(10)
         if let h = try? FileHandle(forWritingTo: file) { _ = try? h.seekToEnd(); try? h.write(contentsOf: data); try? h.close() } else { try? data.write(to: file) }
