@@ -1636,7 +1636,7 @@ private final class NoBrain: Brain {
                 (now, i) = (s, n)
             } else {
                 // The step before changed the screen, so the name must show up on the new one and stay.
-                guard !bare, let s = shot == nil ? try await look() : shot, let hit = try await byName(name, typing: false, in: s, moved: true, expect: expect).hit,
+                guard !bare, let s = shot == nil ? try await look() : shot, let hit = try await byName(name, typing: false, in: s, moved: true, pressed: nil, expect: expect).hit,
                       Quick.control(name, bare: false, in: hit.0.targets) == hit.1 else { return false }
                 (now, i) = hit
             }
@@ -1787,8 +1787,14 @@ private final class NoBrain: Brain {
     /// so a window that is still opening is not clicked half way. A screen that stopped changing without it ends the search.
     /// `expect` says which other app the last step meant to bring to the front. Any other app in front means a new look.
     /// With two or more matches it never guesses: it returns `several` as soon as the new screen is still, with that screen, so the AI picks at once.
-    private func byName(_ name: String, typing: Bool, in shot: Shot, moved: Bool, expect: (String) -> Bool) async throws -> (hit: (Shot, Int)?, several: Shot?) {
+    private func byName(_ name: String, typing: Bool, in shot: Shot, moved: Bool, pressed: String?, expect: (String) -> Bool) async throws -> (hit: (Shot, Int)?, several: Shot?) {
         if !moved { return (Step.find(name, in: shot.targets, typing: typing, rows: rows(shot)).map { (shot, $0) }, Step.several(name, in: shot.targets, typing: typing, rows: rows(shot)) ? shot : nil) }
+        // One key of a keypad after another: nothing is going to change, so the next one goes at once.
+        if !typing, let pressed, Step.enters(pressed), Step.enters(name), Step.keypad(shot.targets) {
+            let now = try await look()
+            if now.pid == shot.pid, Step.keypad(now.targets), let i = Step.find(name, in: now.targets, typing: false, rows: rows(now)), now.targets[i].label.lowercased() == name.lowercased(),
+               Safety.check(.click(i + 1), target: now.targets[i], focus: nil, bundle: now.bundle) == .allow { return ((now, i), nil) }
+        }
         // The old screen had a control of that name too, so until the screen changes, a match may be the old one.
         let old = Step.find(name, in: shot.targets, typing: typing, rows: rows(shot)) != nil
         let began = ContinuousClock.now
@@ -1953,6 +1959,8 @@ private final class NoBrain: Brain {
             var moved = false, rescanned = false, expect: (String) -> Bool = { _ in false }
             // The last click of this turn, when it went to a row with nothing in it that opens it.
             var selected: Target?
+            /// The label of the control the last step clicked.
+            var pressed: String?
             do { for try await line in lines {
                 try Task.checkCancellation()
                 // The stream must still drain after the plan ends, whatever else it says.
@@ -1981,7 +1989,7 @@ private final class NoBrain: Brain {
                 // A control the plan expects after the screen changes is found by its name. If it is not there, the AI looks again.
                 if let name = Step.later(line) {
                     let typing: Bool = if case .type = step { true } else { false }
-                    let search = try await byName(name, typing: typing, in: shot, moved: moved, expect: expect)
+                    let search = try await byName(name, typing: typing, in: shot, moved: moved, pressed: pressed, expect: expect)
                     if let now = search.several {
                         // This screen is new and still, so the next turn needs no second wait.
                         shot = now; moved = false; again = true
@@ -2059,6 +2067,7 @@ private final class NoBrain: Brain {
                 default:
                     // Opening something does not use the control list, so a change of app must not skip it.
                     let free: Bool = switch step { case .open, .web, .notifications, .back, .window: true; default: false }
+                    if case .click(let n) = step, shot.targets.indices.contains(n - 1) { pressed = shot.targets[n - 1].label } else { pressed = nil }
                     do {
                         moved = true
                         // The picture shows the screen before this step.

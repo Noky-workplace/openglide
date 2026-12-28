@@ -210,6 +210,16 @@ public enum Step: Equatable, Sendable {
         !old || changed || (!typing && waited && harmless)
     }
 
+    /// A screen with one button for each digit. Its keys stay where they are while they are pressed.
+    public static func keypad(_ targets: [Target]) -> Bool {
+        (0...9).allSatisfy { d in targets.filter { $0.role == "button" && $0.label == "\(d)" }.count == 1 }
+    }
+    /// A key that only enters something. After one of these the next needs no wait for a new screen.
+    public static func enters(_ label: String) -> Bool {
+        let l = label.lowercased()
+        return (l.count == 1 && l.first!.isASCII && l.first!.isNumber) || ["add", "subtract", "multiply", "divide", "equals", "point", "decimal", "percent", "clear", "all clear", "plus", "minus"].contains(l)
+    }
+
     /// A re-scan may land in another app only when the last step meant to open it.
     public static func sameApp(was: Int32, now: Int32, expected: Bool) -> Bool { was == now || expected }
 

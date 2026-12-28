@@ -57,9 +57,21 @@ jobs:
           mkdir -p ~/.local/bin; cp Support/test/stand-in-claude ~/.local/bin/claude
           export STAND_IN_WAIT=1.7; touch /tmp/hang /tmp/wrong
           open -a Calendar; sleep 6
-          .build/debug/Dive --bench-reflex; echo "--- reflex"; python3 -c "import json,os,collections;r=json.load(open(os.path.expanduser('~/Library/Logs/OpenGlide/bench.json')));print(len(r), r[0])"; rm -f ~/stand-in.jsonl
           open -a Calendar; sleep 3
-          .build/debug/Dive --bench-typed & p=$!
+          .build/debug/Dive --bench-typed --polite & p=$!
           for i in $(seq 660); do sleep 1; kill -0 $p 2>/dev/null || break; done; kill $p 2>/dev/null || true
           echo "--- result"; cat ~/Library/Logs/OpenGlide/bench.json
           echo "--- asked"; cat ~/stand-in.jsonl
+
+  # The small AI's own check, with a stand-in. It needs no app, so it runs beside the others.
+  reflex:
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: swift build
+      - name: Ask for first steps
+        run: |
+          mkdir -p ~/.local/bin; cp Support/test/stand-in-claude ~/.local/bin/claude
+          .build/debug/Dive --bench-reflex --again; echo "--- again"; cat ~/Library/Logs/OpenGlide/bench.json | head -c 600
+          .build/debug/Dive --bench-reflex; echo "--- reflex"; python3 -c "import json,os,collections;r=json.load(open(os.path.expanduser('~/Library/Logs/OpenGlide/bench.json')));print(len(r), r[0])"; rm -f ~/stand-in.jsonl
