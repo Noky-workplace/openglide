@@ -19,8 +19,8 @@ for line in sys.stdin:
         inside = text.startswith("App: Calculator")
         def keys(names): return [f'click {re.search(r"^([0-9]+) button %s$" % re.escape(n), text, re.M)[1]} "{n}"' if inside and re.search(r"^([0-9]+) button %s$" % re.escape(n), text, re.M) else f'click 0 "{n}"' for n in names]
         clear = "Clear" if re.search(r"^[0-9]+ button Clear$", text, re.M) else "All Clear"
-        want = ["7"] if "seven" in said else [clear, "1", "2", "Multiply", "3", "4", "Equals"] if "12" in said else [clear, "4", "5", "Add", "6", "Equals"] if "45" in said else []
-        steps = ([] if inside else ["open Calculator"]) + (keys(want) + ["done"] if inside or "seven" in said else [f'click 0 "{n}"' for n in want] + ["done"] if "45" in said else ["look"])
+        want = ["7"] if "seven" in said else ["9"] if "nine" in said else [clear, "1", "2", "Multiply", "3", "4", "Equals"] if "12" in said else [clear, "4", "5", "Add", "6", "Equals"] if "45" in said else []
+        steps = ([] if inside else ["open Calculator"]) + (keys(want) + ["done"] if inside or "seven" in said or "nine" in said else [f'click 0 "{n}"' for n in want] + ["done"] if "45" in said else ["look"])
     elif "following month" in said or "下個月" in said: steps = click("next month")
     elif "two months" in said: steps = (click("next month")[:1] * 2 + ["done"]) if "button next month" in text else ["look"]
     elif "open calendar" in said and not text.startswith("App: Calendar"): steps = ["open Calendar", 'click 0 "next month"', "done"]
@@ -35,7 +35,7 @@ for line in sys.stdin:
         # The quick first step: one line, sometimes wrong, as a small model is.
         first = steps[0]
         if "two months" in said and os.path.exists("/tmp/wrong"): first = (click("Today") + ["wait"])[0]
-        steps = [first if first.startswith(("click", "open")) and " 0 " not in first and "Steps already done" not in text and not done else "wait"]
+        steps = [first if first.startswith(("click", "open")) and " 0 " not in first and ("Steps already done" not in text or "calculator" in said) and not done else "wait"]
     log.write(json.dumps({"at": time.time(), "said": said, "quick": quick, "picture": picture, "words": "Text on screen" in text, "steps": steps}) + "\n"); log.flush()
     def out(o): print(json.dumps(o), flush=True)
     out({"type": "stream_event", "event": {"type": "message_start"}})

@@ -99,7 +99,7 @@ public enum Safety {
         return .confirm(query.isEmpty ? "Open \(site)?" : "Search \(site) for “\(shown(query))”?")
     }
 
-    private static let safeCombos: Set<String> = ["cmd+l", "cmd+t", "cmd+f", "cmd+c", "cmd+a", "cmd+z", "cmd+shift+z", "cmd+s", "cmd+n", "cmd+r", "cmd+[", "cmd+]", "cmd+=", "cmd+-", "ctrl+tab", "ctrl+shift+tab", "shift+tab", "cmd+tab"]
+    private static let safeCombos: Set<String> = ["cmd+l", "cmd+t", "cmd+f", "cmd+c", "cmd+a", "cmd+z", "cmd+shift+z", "cmd+s", "cmd+n", "cmd+r", "cmd+[", "cmd+]", "cmd+=", "cmd+-", "ctrl+tab", "ctrl+shift+tab", "shift+tab", "cmd+tab", "cmd+shift+3"]
     private static let safeKeys: Set<String> = ["up", "down", "left", "right", "tab", "escape", "pageup", "pagedown", "home", "end"]
 
     private static func hit(_ pattern: String, _ text: String) -> Bool { text.range(of: pattern, options: .regularExpression) != nil }
@@ -224,7 +224,7 @@ public enum Safety {
             return .confirm("Press \(combo)?")
         case .open(let name): return checkOpen(app: name, bundle: "", alias: nil, request: "")
         case .web(let site, let query): return checkWeb(site, query, request: "")
-        case .scroll, .glide, .notifications, .back, .take, .look, .read, .see, .windows, .window, .note, .hard, .say, .done: return .allow
+        case .scroll, .glide, .notifications, .mac, .back, .take, .look, .read, .see, .windows, .window, .note, .hard, .say, .done: return .allow
         }
     }
 }

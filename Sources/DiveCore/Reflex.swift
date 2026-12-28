@@ -21,6 +21,7 @@ public enum Reflex {
 
     public static let rules = """
     You take the first step on a Mac for its owner, at once. A stronger, slower AI does the rest and checks you. You get the app in front, a numbered list of its visible controls, and the owner's request.
+    The owner may speak Chinese or mix it with English. Match the meaning across languages: 下個月 is a control named "next month".
     Answer with one line and nothing else:
     click N "label"
     when one listed control is plainly the right next click. N is its number, and the label is its first words, copied from the list.
@@ -45,7 +46,7 @@ public enum Reflex {
 
     public static func turn(app: String, targets: [Target], request: String, history: [String]) -> String {
         // Said again at the end, because after some turns it began to explain itself in sentences.
-        Prompt.turn(app: app, targets: targets, request: request, history: history) + "\nOne line only: click N \"label\", open NAME, or wait." + anewShort
+        Prompt.turn(app: app, targets: targets, request: request, history: history) + "\nOne line only: click N \"label\", open NAME, or wait." + (history.isEmpty ? anewShort : " Wait when the steps already done finish the order.")
     }
 
     /// Questions about the words so far, for one order at most, since each uses a little of the owner's plan.

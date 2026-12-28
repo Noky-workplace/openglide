@@ -84,6 +84,10 @@ public struct Router {
         (["Keep scrolling", "scroll down slowly", "keep scrolling up"], "scrolls slowly until you say stop"),
         (["Scroll to the bottom", "scroll to the top"], "goes to the end or the start of the page"),
         (["Show my notifications"], "opens Notification Center"),
+        (["Volume up", "set the volume to 40", "mute the sound"], "changes the sound of the Mac"),
+        (["Pause the music", "next song", "previous song"], "works the app that plays, whatever is in front"),
+        (["Make the screen brighter", "brightness down"], "changes the screen like the brightness keys"),
+        (["Take a screenshot"], "saves a picture of the screen like Command-Shift-3"),
         (["Search YouTube for jazz", "search Coldplay on Spotify", "google weather", "open wikipedia"], "opens the site or its search. Also works for Google, Instagram, Reddit, GitHub, Amazon, LinkedIn, X, TikTok, Facebook, Gmail and Maps"),
         (["Type hello world"], "types the words where the cursor is"),
         (["Click", "double click", "right click"], "clicks where the pointer is"),
@@ -93,6 +97,20 @@ public struct Router {
     /// The README lines for the list above.
     public static var builtInMarkdown: String {
         builtIn.map { row in "- " + row.say.map { "\"\($0)\"" }.joined(separator: ", ") + ": " + row.does + "." }.joined(separator: "\n")
+    }
+
+    /// A later part of an order that needs no AI: "open Safari and open a new tab". Only what Safety lets through without a question.
+    public static func plain(_ part: String, bundle: String) -> [Step]? {
+        var r = Router()
+        let steps: [Step]? = switch r.match(part, now: 0) { case .steps(let s)?: s; case nil: Sites.inApp(part, bundle: bundle).map { [$0] }; default: nil }
+        guard let steps, steps.allSatisfy({ s in
+            switch s {
+            case .key, .mac, .scroll: Safety.check(s, target: nil, focus: nil, bundle: bundle) == .allow
+            case .web(_, let words): !words.isEmpty
+            default: false
+            }
+        }) else { return nil }
+        return steps
     }
 
     public mutating func match(_ raw: String, now: TimeInterval) -> Local? {
@@ -115,6 +133,8 @@ public struct Router {
         if low.range(of: #"^(scroll|go) (all the way )?(down )?to the (very )?(bottom|end)( of (the|this) page)?$|^scroll all the way down$"#, options: .regularExpression) != nil { return .steps([.glide(down: true, toEnd: true)]) }
         if low.range(of: #"^(scroll|go) (all the way )?(back )?(up )?to the (very )?top( of (the|this) page)?$|^scroll all the way up$"#, options: .regularExpression) != nil { return .steps([.glide(down: false, toEnd: true)]) }
         if low.range(of: #"^(open|show)( me)?( the| my)? notifications?( cent(er|re))?$"#, options: .regularExpression) != nil { return .steps([.notifications]) }
+        if let dial = Dial.said(text) { return .steps([.mac(dial)]) }
+        if low.range(of: #"^(take|make|grab)( a| me a)? screen ?shot( of (the|my|this) (whole )?screen)?$"#, options: .regularExpression) != nil { return .steps([.key(["cmd", "shift", "3"])]) }
         if let what = rest("scroll")?.lowercased() {
             let words = what.split(separator: " ").map(String.init)
             let amounts = ["": 12, "more": 12, "a little": 4, "a bit": 4, "a little bit": 4, "a lot": 40]

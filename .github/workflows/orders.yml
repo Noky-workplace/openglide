@@ -73,5 +73,7 @@ jobs:
       - name: Ask for first steps
         run: |
           mkdir -p ~/.local/bin; cp Support/test/stand-in-claude ~/.local/bin/claude
+          .build/debug/Dive --bench-dial; echo "--- dial"; cat ~/Library/Logs/OpenGlide/bench.json
+          .build/debug/Dive --bench-reflex --wide; echo "--- wide"; python3 -c "import json,os,collections;r=json.load(open(os.path.expanduser('~/Library/Logs/OpenGlide/bench.json')));print(len(r), collections.Counter(x['result'] for x in r))"
           .build/debug/Dive --bench-reflex --again; echo "--- again"; cat ~/Library/Logs/OpenGlide/bench.json | head -c 600
           .build/debug/Dive --bench-reflex; echo "--- reflex"; python3 -c "import json,os,collections;r=json.load(open(os.path.expanduser('~/Library/Logs/OpenGlide/bench.json')));print(len(r), r[0])"; rm -f ~/stand-in.jsonl

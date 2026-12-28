@@ -1686,6 +1686,13 @@ private final class NoBrain: Brain {
         for part in parts {
             let ok: Bool
             do {
+                // "Open Safari and open a new tab": the later parts may be plain commands too.
+                if parts.count > 1, let steps = Router.plain(part, bundle: Front.current()?.bundle ?? "") {
+                    job.deciding = nil; supersede()
+                    for s in steps { if let what = try await perform(s, in: nil) { did.append(what) } }
+                    shot = nil; expect = { _ in false }
+                    continue
+                }
                 switch Quick.goal(part) {
                 case nil: ok = false
                 case .app(let name)?: if try await open(name) { ok = true } else { ok = try await click(name, bare: false) }
@@ -1912,7 +1919,7 @@ private final class NoBrain: Brain {
         // Without a picture the AI at least reads the text on the first screen.
         var glimpsed = false
         // The next turn, started while the screen was still settling. It runs only if its words match the turn the settled screen gives.
-        var next: (turn: String, shot: Shot, brain: Brain, lines: AsyncThrowingStream<String, Error>, sent: ContinuousClock.Instant, advice: String?, seen: Task<Seen?, Never>)?
+        var next: (turn: String, shot: Shot, brain: Brain, lines: AsyncThrowingStream<String, Error>, sent: ContinuousClock.Instant, advice: String?, seen: Task<Seen?, Never>, reflex: Reflex.Outcome?)?
         var budget = NextTurn(allowed: ai.earlyTurns)
         /// The turn without its picture, see `Prompt.add`.
         func ask(for shot: Shot, advice: String?) -> String {
@@ -1949,7 +1956,7 @@ private final class NoBrain: Brain {
             if let early = next {
                 if early.turn == turn, early.brain === brain, job.picture == nil, Self.same(early.shot, shot) {
                     if let s = await early.seen.value { job.picture = s.picture; job.seen = s.windows; mark.pictures += 1; mark.pixels += s.picture.width * s.picture.height }
-                    begun = early.lines; budget.took(); mark.lead += early.sent.duration(to: sent).ms
+                    begun = early.lines; if let o = early.reflex { mark.reflexes.append(o) }; budget.took(); mark.lead += early.sent.duration(to: sent).ms
                 } else {
                     budget.drop()
                     // That session may still be writing the dropped answer, so a free one takes this turn.
@@ -2154,7 +2161,7 @@ private final class NoBrain: Brain {
                 shot = try await settled(after: shot, early: free ? { read in
                     let advice = self.job.counsel?.text, turn = ask(for: read, advice: advice), session = brain
                     let seen = Task { await self.glance(read) }
-                    let lines = !self.watches ? session.lines(for: turn) : AsyncThrowingStream { out in
+                    var lines = !self.watches ? session.lines(for: turn) : AsyncThrowingStream { out in
                         let work = Task {
                             let picture = await seen.value?.picture
                             do {
@@ -2165,7 +2172,10 @@ private final class NoBrain: Brain {
                         }
                         out.onTermination = { _ in work.cancel() }
                     }
-                    next = (turn, read, session, lines, .now, advice, seen)
+                    // The small AI gets this screen just as early.
+                    var outcome: Reflex.Outcome?
+                    if text.isEmpty, self.jobs.count == 1, self.job.owner == nil, let r = self.reflexed(lines, request, read, Prompt.recent(history)) { (lines, outcome) = r }
+                    next = (turn, read, session, lines, .now, advice, seen, outcome)
                 } : nil)
             } else { shot = try await look() }
             if reading { for line in await words(shot) where !text.contains(line) { text.append(line) } }
@@ -2254,6 +2264,11 @@ private final class NoBrain: Brain {
         var opens = false, page: (url: URL, app: URL, fresh: Bool, window: Front?)?
         switch step {
         case .look, .read, .see, .windows, .note, .hard, .say, .done, .take: return nil
+        case .mac(let dial):
+            // It touches no window, so it needs neither the hands nor an app in front.
+            let did = try await MacDial.turn(dial)
+            mark.acted(since: job.released)
+            return did
         case .open, .notifications, .back, .window: opens = true
         case .web(let site, let query): opens = true; page = try await door(site, query)
         case .click, .point, .type, .key, .scroll, .glide: break
@@ -2422,6 +2437,7 @@ private final class NoBrain: Brain {
             return "scrolled \(lines)"
         case .glide(let down, let toEnd):
             return try await glide(down, toEnd, front, shot?.window ?? .infinite)
+        case .mac(let dial): return try await MacDial.turn(dial)
         case .notifications:
             guard let nc = Self.center() else { throw Miss("Notification Center is not running.") }
             // The clock opens the list, and closes it when it is already open.

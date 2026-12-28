@@ -323,6 +323,7 @@ extension HUDState {
         var rows: [[String: Any]] = []
         if CommandLine.arguments.contains("--bench-hands") { rows = await hands(engine); return save(rows) }
         if CommandLine.arguments.contains("--bench-orders") { rows = await orders(engine); return save(rows) }
+        if CommandLine.arguments.contains("--bench-dial") { return save(await dial()) }
         if CommandLine.arguments.contains("--bench-typed") { rows = await typed(engine); return save(rows) }
         if CommandLine.arguments.contains("--bench-sight") { rows = await sight(engine); return save(rows) }
         if CommandLine.arguments.contains("--bench-hold") { rows = await hold(engine); return save(rows) }
@@ -623,6 +624,19 @@ extension HUDState {
         return rows
     }
 
+    /// Sets the volume a few ways, reads it back, and puts it as it was.
+    private static func dial() async -> [[String: Any]] {
+        let was = MacDial.volume()
+        var rows: [[String: Any]] = [["mode": "before", "volume": was ?? -1]]
+        for say in ["set the volume to 30", "volume up", "大聲啲", "細聲啲", "mute the sound", "unmute the sound"] {
+            var r = Router(), did = "no command"
+            if case .steps(let s)? = r.match(say, now: 0), case .mac(let d)? = s.first { do { did = try await MacDial.turn(d) } catch { did = "failed: \(error.localizedDescription)" } }
+            rows.append(["mode": say, "did": did, "volume": MacDial.volume() ?? -1])
+        }
+        if let was { _ = try? await MacDial.turn(.volume(was)) }
+        return rows
+    }
+
     /// Typed orders in Calendar and Calculator with the owner's saved AI, each one first with every step planned by the AI and then the normal way.
     /// What the app shows at the end says whether it was done.
     private static func typed(_ engine: Engine) async -> [[String: Any]] {
@@ -651,6 +665,7 @@ extension HUDState {
             ("use the calculator to add 45 and 6", cal, nil, calc, "51"),
             ("打開計數機，撳七", cal, nil, calc, "7"),
             ("我想睇下個月", cal, "click Today", cal, month(1)),
+            ("open Calculator, press nine and set the volume to 40", cal, nil, calc, "9"),
         ]
         for round in 1...(CommandLine.arguments.contains("--long") ? 4 : 2) { for o in orders { for way in ["AI plans all", "with quick first step", "normal"] {
             engine.quickOff = false; engine.reflexOff = true
@@ -740,6 +755,19 @@ extension HUDState {
                 brain.forget(); keep(rows)
             } } }
             low.stop(); was.stop()
+            return rows
+        }
+        // Everyday orders in more apps, in English and Chinese, first steps and later ones. Only the small AI, as it is used now.
+        if CommandLine.arguments.contains("--wide") {
+            low.warm(); try? await sleepMS(9000)
+            for c in ReflexCases.wide {
+                let list = screen(c.screen), a = await ask(low, Reflex.turn(app: c.app, targets: list, request: c.say, history: c.did), nil)
+                var name = ""; if case .click(let n)? = Step.parse(a.line), list.indices.contains(n - 1) { name = list[n - 1].label } else if case .open(let app)? = Step.parse(a.line) { name = "open " + app }
+                let runs = Reflex.allows(a.line, in: list, bundle: "com.example.app", request: c.say)
+                rows.append(["mode": c.say, "app": c.app, "way": c.did.isEmpty ? "first step" : "later step", "line": a.line, "ms": a.ms, "wanted": c.right, "result": !runs ? (c.right.isEmpty ? "right" : "waited") : c.right.contains(name) ? "right" : "wrong"])
+                try? await sleepMS(400); low.forget(); keep(rows)
+            }
+            low.stop()
             return rows
         }
         let own = ClaudeSession(model: pick, quick: true, folder: folder, apps: names)
