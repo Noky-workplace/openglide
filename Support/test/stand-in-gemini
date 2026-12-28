@@ -7,9 +7,26 @@ import websockets
 log = open(os.path.expanduser("~/stand-in-gemini.jsonl"), "a")
 def note(**o): log.write(json.dumps({"at": round(time.time(), 2), **o}) + "\n"); log.flush()
 
+async def listen(ws, setup):
+    """AI listening: it writes one more word for every half second of sound, a little late, as Google does."""
+    note(setup=setup["model"], hears=setup["inputAudioTranscription"])
+    await ws.send(json.dumps({"setupComplete": {}}))
+    sound = 0
+    def words(name): return json.dumps({"serverContent": {name: {"text": " ".join(["word"] * (sound // 8000 + 1))}}}).encode()
+    async for message in ws:
+        part = json.loads(message)["realtimeInput"]
+        if "activityStart" in part: sound = 0
+        elif "audio" in part:
+            before = sound; sound += len(base64.b64decode(part["audio"]["data"])) // 2
+            if before // 8000 != sound // 8000: await ws.send(words("interimInputTranscription"))
+        elif "activityEnd" in part:
+            await asyncio.sleep(0.15); await ws.send(words("inputTranscription"))
+            await ws.send(json.dumps({"serverContent": {"turnComplete": True}}))
+
 async def serve(ws):
     setup = json.loads(await ws.recv())["setup"]
     model, tool = setup["model"], "tools" in setup
+    if "transcribe" in model: return await listen(ws, setup)
     note(setup=model, tool=tool, compression="contextWindowCompression" in setup)
     if not tool and model.endswith("gemini-4-live"): return await ws.close(1007, "Request contains an invalid argument: response modality TEXT")
     await ws.send(json.dumps({"setupComplete": {}}))

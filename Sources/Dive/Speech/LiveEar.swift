@@ -46,6 +46,11 @@ import Foundation
     /// Why the last talk was not heard here, as one word for the timing log. Empty when it was.
     private(set) var trouble = ""
 
+    /// Test mode only: a stand-in for Google on this Mac.
+    static var server: URL?
+    /// How many connections were opened, for the listening test.
+    private(set) var opened = 0
+
     private var session: URLSession?, socket: URLSessionWebSocketTask?, reader: Task<Void, Never>?
     private var isOpen = false, leaving = false, openedAt = 0.0, usedAt = 0.0
     private var words = LiveWords(), resampler = Mono16()
@@ -166,8 +171,8 @@ import Foundation
         guard let key, ready else { return }
         if socket != nil, turning || waiting > 0 || (!leaving && now - usedAt < 90 && now - openedAt < 480) { return }
         close()
-        let session = URLSession(configuration: .ephemeral), socket = session.webSocketTask(with: LiveWords.request(key: key))
-        self.session = session; self.socket = socket; openedAt = now; usedAt = now
+        let session = URLSession(configuration: .ephemeral), socket = session.webSocketTask(with: Self.server.map { URLRequest(url: $0) } ?? LiveWords.request(key: key))
+        self.session = session; self.socket = socket; openedAt = now; usedAt = now; opened += 1
         socket.resume()
         send(LiveWords.setup(language: language, also: also, names: ["OpenGlide"] + names()))
         reader = Task { [weak self] in

@@ -303,7 +303,7 @@ extension HUDState {
 
     static func run(_ engine: Engine) async {
         // Drawing the window needs no Accessibility, so it does not wait for it.
-        if !CommandLine.arguments.contains(where: { ["--bench-window", "--bench-voice", "--bench-reflex"].contains($0) }) { for _ in 0..<600 where !AXIsProcessTrusted() { try? await sleepMS(500) } }
+        if !CommandLine.arguments.contains(where: { ["--bench-window", "--bench-voice", "--bench-reflex", "--bench-listen"].contains($0) }) { for _ in 0..<600 where !AXIsProcessTrusted() { try? await sleepMS(500) } }
         if CommandLine.arguments.contains("--bench-window") {
             // Draws the window to a file without showing it.
             let v = NSHostingView(rootView: HomeWindow(engine: engine, page: .ai))
@@ -315,6 +315,7 @@ extension HUDState {
         }
         if CommandLine.arguments.contains("--bench-reflex") { return save(await reflex(engine)) }
         if CommandLine.arguments.contains("--bench-ears") { return save(await ears(engine)) }
+        if CommandLine.arguments.contains("--bench-listen") { return save(await listen()) }
         if CommandLine.arguments.contains("--bench-voice") { return save(await voice(engine.speaker)) }
         try? await sleepMS(5000)
         // Wait for a quiet moment, so the test does not fight the owner.
@@ -453,6 +454,72 @@ extension HUDState {
         p.executableURL = URL(fileURLWithPath: "/usr/bin/say")
         p.arguments = (file.map { ["-o", $0.path, "--data-format=LEF32@16000"] } ?? []) + [text]
         await withCheckedContinuation { done in p.terminationHandler = { _ in done.resume() }; do { try p.run() } catch { p.terminationHandler = nil; done.resume() } }
+    }
+
+    /// AI listening with the Mac's own voices: what was said, what Gemini heard, and how long after the last word.
+    /// The sound is made in files and is never played. No microphone, no screen, no names of the owner's own apps.
+    /// It stops at the first refusal, so it never uses up the owner's free limit by trying again.
+    private static func listen() async -> [[String: Any]] {
+        var rows: [[String: Any]] = [], sounds: [[Float]] = []
+        let fake = CommandLine.arguments.contains("--stand-in"), list = await voices()
+        for o in EarTest.orders {
+            guard let name = EarTest.voice(o.voice, in: list) else { sounds.append([]); continue }
+            let s = await LiveEye.voice(o.say, by: name)
+            sounds.append(Array(s.prefix(EarTest.spoken(s))))
+        }
+        let ear = LiveEar(), mine = UserDefaults.standard.string(forKey: "alsoSpeaks") ?? SpeechLanguage.likely(Locale.preferredLanguages)
+        var problem = ""
+        ear.onProblem = { problem = $0 }
+        ear.names = { EarTest.names }
+        ear.language = SpeechLanguage.current.id; ear.also = mine
+        let first: [String: Any] = ["mode": "setup", "language": ear.language, "also": mine, "orders": EarTest.orders.count, "with_sound": sounds.filter { $0.count > 1600 }.count,
+                                    "voices": ["en", "zh_HK", "zh_CN"].map { "\($0): \(EarTest.voice($0, in: list) ?? "none")" }]
+        if fake { LiveEar.server = URL(string: "ws://127.0.0.1:8765")!; ear.key = "test" } else {
+            let k = KeyStore.quietly(LiveWords.host)
+            guard let key = k.key, !key.isEmpty else { return [first, ["mode": "stopped", "why": k.allowed ? "no Gemini key is saved" : "macOS wants to ask before this copy may read the key"]] }
+            ear.key = key
+        }
+        rows.append(first)
+        var asked = 0
+        for (i, o) in EarTest.orders.enumerated() where sounds[i].count > 1600 {
+            ear.also = o.also ?? mine
+            ear.clear(); ear.wake()
+            try? await sleepMS(700)
+            // The app reads for the last time after a quarter second of quiet.
+            let voice = sounds[i], whole = voice + [Float](repeating: 0, count: 4000), from = ContinuousClock.now
+            var changes: [(ms: Int, text: String)] = []
+            func look() { if ear.said != changes.last?.text ?? "" { changes.append((Int(from.duration(to: .now).ms), ear.said)) } }
+            ear.onLate = { _ in look() }
+            // At the speed of a real voice, by the clock.
+            while true {
+                let n = min(whole.count, Int(from.duration(to: .now).ms * 16))
+                if n >= whole.count { break }
+                if n > 1600 { _ = await ear.hear(Array(whole.prefix(n)), last: false) }
+                look(); try? await sleepMS(50)
+            }
+            asked += 1
+            let text = await ear.hear(whole, last: true), done = Int(from.duration(to: .now).ms), spoken = voice.count / 16
+            look()
+            let count = EarTest.wrong(o, heard: text ?? "")
+            rows.append(["mode": "order", "voice": o.voice, "also": ear.also, "said": o.say, "heard": text ?? "", "wrong": count.wrong, "words": count.of, "sound_ms": spoken,
+                         "first_words_ms": changes.first.map { $0.ms } ?? -1, "stood_still_ms": changes.last.map { $0.ms - spoken } ?? -1, "final_ms": done - spoken,
+                         "ending": ear.ending, "lag_ms": ear.lag, "trouble": ear.trouble, "changes": changes.map { "\($0.ms - spoken) \($0.text)" }])
+            keep(rows)
+            if !problem.isEmpty { break }
+        }
+        ear.stop()
+        return rows + [["mode": "end", "orders_sent": asked, "connections": ear.opened, "problem": problem]]
+    }
+
+    private static func voices() async -> String {
+        await Task.detached {
+            let p = Process(), out = Pipe()
+            p.executableURL = URL(fileURLWithPath: "/usr/bin/say"); p.arguments = ["-v", "?"]; p.standardOutput = out
+            guard (try? p.run()) != nil else { return "" }
+            let data = out.fileHandleForReading.readDataToEndOfFile()
+            p.waitUntilExit()
+            return String(decoding: data, as: UTF8.self)
+        }.value
     }
 
     /// Plays spoken replies out loud and times them. It needs no screen and no microphone, and saves no setting.

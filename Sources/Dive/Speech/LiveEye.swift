@@ -279,10 +279,11 @@ import ScreenCaptureKit
         return rep.representation(using: .jpeg, properties: [.compressionFactor: 0.7])
     }
 
-    private static func voice(_ text: String) async -> [Float] {
+    /// The Mac's own voice in a file, never played. `by` names the voice.
+    static func voice(_ text: String, by name: String? = nil) async -> [Float] {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("openglide-test-\(UUID().uuidString).wav")
         defer { try? FileManager.default.removeItem(at: file) }
-        let p = Process(); p.executableURL = URL(fileURLWithPath: "/usr/bin/say"); p.arguments = ["-o", file.path, "--data-format=LEF32@16000", text]
+        let p = Process(); p.executableURL = URL(fileURLWithPath: "/usr/bin/say"); p.arguments = (name.map { ["-v", $0] } ?? []) + ["-o", file.path, "--data-format=LEF32@16000", text]
         guard (try? p.run()) != nil else { return [] }
         for _ in 0..<200 where p.isRunning { try? await sleepMS(50) }
         guard let audio = try? AVAudioFile(forReading: file), let b = AVAudioPCMBuffer(pcmFormat: audio.processingFormat, frameCapacity: AVAudioFrameCount(audio.length)),
