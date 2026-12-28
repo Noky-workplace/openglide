@@ -62,6 +62,11 @@ import Foundation
         super.init()
         synth.delegate = self
         reloadVoices()
+        // Up to 0.1.4 it spoke in hands-free without being asked to. Once, that choice goes back to off.
+        if !testing, !UserDefaults.standard.bool(forKey: "quietReplies") {
+            UserDefaults.standard.set(true, forKey: "quietReplies")
+            if settings.when != .off { settings.when = .off; UserDefaults.standard.set(settings.encoded(), forKey: SpokenReplies.key) }
+        }
     }
 
     /// For --render-ui pictures.

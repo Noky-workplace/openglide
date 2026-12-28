@@ -51,6 +51,8 @@ import SwiftUI
     var doubleTapHint: String { get }
     /// Instant mode: each finished part starts while the owner says the rest. On at first.
     var instant: Bool { get set }
+    /// New words stop what runs. Off: requests run side by side.
+    var takesOver: Bool { get set }
     /// Separate tasks joined by "also" run at the same time. On at first.
     var simultaneous: Bool { get set }
     /// A connected voice model (VoiceLink): start or end the conversation.
@@ -96,6 +98,7 @@ extension Engine: DiveModel {
     @Published var aiProblem: String?
     @Published var needsAI = false
     @Published var instant = false
+    @Published var takesOver = true
     @Published var aiHears = false
     @Published var hasEarKey = false
     @Published var quietBar = true

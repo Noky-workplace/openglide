@@ -261,8 +261,8 @@ private struct HomePage<M: DiveModel>: View {
                 }
             }
             HStack(spacing: 6) {
-                Image(systemName: "square.stack.3d.up.fill").foregroundStyle(Color.dive).accessibilityHidden(true)
-                Text("Keep talking: up to three requests run at once.")
+                Image(systemName: engine.takesOver ? "hand.raised.fill" : "square.stack.3d.up.fill").foregroundStyle(Color.dive).accessibilityHidden(true)
+                Text(engine.takesOver ? "Talk at any time: it stops what it is doing and follows you." : "Keep talking: up to three requests run at once.")
             }
             .font(.rowDetail).foregroundStyle(.secondary).padding(.leading, Space.xs).padding(.top, 2)
         }
@@ -272,7 +272,7 @@ private struct HomePage<M: DiveModel>: View {
             }
             RowDivider()
             SettingRow("Voice recognition", symbol: "ear.fill", tint: .purple, detail: hearing) {
-                    if engine.hasEarKey, !engine.aiHears { Button("Turn On AI") { engine.setAIHears(true) }.buttonStyle(.borderedProminent).tint(.dive) }
+                if engine.hasEarKey, !engine.aiHears { Button("Turn On AI") { engine.setAIHears(true) }.buttonStyle(.borderedProminent).tint(.dive) }
                 Button("Change") { open(.listening) }
             }
             RowDivider()
@@ -353,6 +353,9 @@ private struct ListeningPage<M: DiveModel>: View {
                       detail: "Filters out what this Mac plays. It can make your voice less clear, so turn it on only when you need it.", isOn: $engine.filterSound)
         }
         SettingsSection("While you talk", footer: "Works when you hold right ⌥ and in hands-free.") {
+            ToggleRow(title: "Talking takes over", symbol: "person.wave.2.fill", tint: .green,
+                      detail: "It stops what it is doing as soon as you talk. Off: up to three requests run at once.", isOn: $engine.takesOver)
+            RowDivider()
             ToggleRow(title: "Instant mode", symbol: "bolt.fill", tint: .yellow,
                       detail: "It acts while you still talk. Sending, deleting and paying wait until you finish.",
                       badge: "Beta", isOn: $engine.instant)

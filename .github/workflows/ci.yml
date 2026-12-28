@@ -21,6 +21,9 @@ jobs:
         run: swift --version
       - name: Test
         run: swift test
+      - name: Speech goes on when Apple's recognition breaks off
+        run: swift run Dive --check-voice
+        timeout-minutes: 5
       - name: Updates keep the macOS permissions
         run: Support/test-signing
       - name: Build the download

@@ -207,7 +207,7 @@ final class Voice {
             guard generation == id else { return }
         }
         if useParakeet { parakeet?.append(block.buffer) }
-        try source?.append(block)
+        do { try source?.append(block) } catch { if !carryOn() { throw error } }
         guard !hold, !text.isEmpty else { return }
         // Catch up with queued microphone data before dispatching. A correction
         // may already be buffered behind this pause after a main-thread stall.
@@ -257,6 +257,7 @@ final class Voice {
         case .failed(let reason):
             if backendName == "SpeechAnalyzer" { preferLegacy = true }
             if releasing, pending { return }
+            if carryOn() { return }
             fail(reason)
         case .drained:
             guard releasing else { return }
@@ -268,6 +269,19 @@ final class Voice {
             }
             deliver(text, by: "apple")
         }
+    }
+
+    /// Apple's recognition is only the backup while Parakeet or Gemini listens. When it ends early the better one goes on alone.
+    private func carryOn() -> Bool {
+        guard hold, useParakeet, parakeet?.ready == true else { return false }
+        source?.cancel()
+        let id = generation
+        source = HeardLater { [weak self] update in
+            guard let self, self.generation == id else { return }
+            self.receive(update, at: ProcessInfo.processInfo.systemUptime)
+        }
+        backendName = source?.name ?? ""
+        return true
     }
 
     private func deliver(_ value: String, by engine: String) {
@@ -373,3 +387,50 @@ final class Voice {
         resetTurn()
     }
 }
+
+#if DEBUG
+/// `Dive --check-voice`: Apple's recognition breaks off while the key is held. With a better ear the words still arrive, without one the error shows.
+@MainActor enum VoiceCheck {
+    private final class Heard: Ear {
+        let name = "gemini"
+        var ready = true
+        func begin() {}
+        func wake() {}
+        func append(_ buffer: AVAudioPCMBuffer) {}
+        func peek() async -> String? { nil }
+        func finish() async -> String? { "open notes" }
+        func hear(_ samples: [Float], last: Bool) async -> String? { nil }
+        func clear() {}
+        func giveUp() {}
+    }
+    private final class Broken: SpeechSource {
+        let name = "On-device speech"
+        func append(_ block: SpeechBlock) throws {}
+        func finalizeRange() {}
+        func clearTurn() {}
+        func finish() {}
+        func cancel() {}
+    }
+
+    private static func words(ready: Bool) async -> (heard: String, by: String, error: String) {
+        let voice = Voice(), ear = Heard()
+        ear.ready = ready; voice.parakeet = ear
+        var heard = "", problem = "", done = false, report: ((SpeechUpdate, TimeInterval) -> Void)?
+        voice.onPhrase = { text, _ in heard = text }
+        voice.onError = { problem = $0; done = true }
+        voice.onHoldFinished = { done = true }
+        _ = voice.startReplay(holdToTalk: true) { report = $0; return Broken() }
+        report?(.words("open", final: false), 1)
+        report?(.failed("broke off"), 2)
+        voice.finishHold()
+        for _ in 0..<100 where !done { try? await sleepMS(20) }
+        return (heard, voice.heardBy, problem)
+    }
+
+    static func run() async -> Bool {
+        let good = await words(ready: true), bad = await words(ready: false)
+        print("with a better ear: \(good), without: \(bad)")
+        return good.heard == "open notes" && good.by == "gemini" && good.error.isEmpty && bad.heard.isEmpty && bad.error == "broke off"
+    }
+}
+#endif

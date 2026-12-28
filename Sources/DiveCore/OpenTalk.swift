@@ -29,6 +29,13 @@ public enum OpenTalk: Equatable, Sendable {
     /// Czech and Slovak speech can write it as it sounds: "Open glajd".
     private static let name = #"(?i)^\s*(?:(?:hey|hi|okay|ok|ahoj|hallo|hej)[, ]+)?(?:open[\s.,-]*(?:glide|glides|glider|glyde|clyde|glajd)|glide)"#
 
+    /// The first words of a talk end the work that is running, so OpenGlide follows only what the owner says now. Fillers do not,
+    /// and neither does talk without its name when it listens only after the name.
+    public static func takesOver(_ text: String, needsName: Bool) -> Bool {
+        let k = kind(direct(text) ?? text)
+        return k == .stop || (k != .ignore && (!needsName || direct(text) != nil || calls(text)))
+    }
+
     /// Only the name, so the request comes next.
     public static func calls(_ text: String) -> Bool { text.range(of: name + #"[\s,.!?:]*$"#, options: .regularExpression) != nil }
 

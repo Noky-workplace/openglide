@@ -35,14 +35,14 @@ public struct SpokenReplies: Codable, Equatable, Sendable {
         }
     }
 
-    /// In hands-free, as before this setting existed.
-    public var when: When = .handsFree
+    /// Off until the owner switches it on: the bar shows the answers.
+    public var when: When = .off
     public var voice: SpokenVoice = .system(nil)
     public var speed: Speed = .normal
     /// Short lines such as "On it." while a slow request runs. Off until the owner switches it on.
     public var progress = false
 
-    public init(when: When = .handsFree, voice: SpokenVoice = .system(nil), speed: Speed = .normal, progress: Bool = false) {
+    public init(when: When = .off, voice: SpokenVoice = .system(nil), speed: Speed = .normal, progress: Bool = false) {
         self.when = when; self.voice = voice; self.speed = speed; self.progress = progress
     }
 
@@ -51,7 +51,7 @@ public struct SpokenReplies: Codable, Equatable, Sendable {
 
     public static let key = "spokenReplies"
 
-    /// A missing or unreadable value gives the default, so one bad value never silences OpenGlide.
+    /// A missing or unreadable value gives the default, so one bad value never breaks the others.
     public static func decode(_ data: Data?) -> SpokenReplies {
         data.flatMap { try? JSONDecoder().decode(SpokenReplies.self, from: $0) } ?? SpokenReplies()
     }
@@ -60,7 +60,7 @@ public struct SpokenReplies: Codable, Equatable, Sendable {
     /// Each field on its own, so one unknown value keeps the others.
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        when = (try? c.decode(When.self, forKey: .when)) ?? .handsFree
+        when = (try? c.decode(When.self, forKey: .when)) ?? .off
         voice = (try? c.decode(SpokenVoice.self, forKey: .voice)) ?? .system(nil)
         speed = (try? c.decode(Speed.self, forKey: .speed)) ?? .normal
         progress = (try? c.decode(Bool.self, forKey: .progress)) ?? false

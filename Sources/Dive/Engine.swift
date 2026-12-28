@@ -198,6 +198,10 @@ private final class NoBrain: Brain {
     @Published var nameOnly = !testing && UserDefaults.standard.bool(forKey: "nameOnly") { didSet { if !testing { UserDefaults.standard.set(nameOnly, forKey: "nameOnly") }; begin() } }
     /// Each finished command starts while the owner says the rest. On at first: see README.
     @Published var instant = !testing && (UserDefaults.standard.object(forKey: "instant") as? Bool ?? true) { didSet { if !testing { UserDefaults.standard.set(instant, forKey: "instant") } } }
+    /// The owner starts to talk: what runs stops at once, and only the new words count. Off: up to three requests run side by side.
+    @Published var takesOver = !testing && (UserDefaults.standard.object(forKey: "takesOver") as? Bool ?? true) { didSet { if !testing { UserDefaults.standard.set(takesOver, forKey: "takesOver") } } }
+    /// This talk already ended the work before it.
+    private var tookOver = false
     /// Separate tasks joined by "also", "at the same time" or "meanwhile" run as parallel requests. On at first.
     @Published var simultaneous = testing || (UserDefaults.standard.object(forKey: "simultaneous") as? Bool ?? true) { didSet { if !testing { UserDefaults.standard.set(simultaneous, forKey: "simultaneous") } } }
     /// The spoken request instant mode started parts of, while the owner still talks.
@@ -301,12 +305,9 @@ private final class NoBrain: Brain {
             self.fresh()
             guard self.question == nil else { return }
             if self.running { if self.handsFree, !self.nameOnly, !self.speaker.isSpeaking { self.heldFor = "-"; self.holdStill("") }; return }
-            self.begin()
-            guard let front = Front.current() else { return }
-            self.early = Task { [screen = self.screen] in await screen.scan(front) }
-            self.prime()
+            self.headStart()
         }
-        mic.onPartial = { [weak self] text, paused in self?.partial(text, paused: paused) }
+        mic.onPartial = { [weak self] text, paused in self?.makeWay(text); self?.partial(text, paused: paused) }
         mic.onWords = { [weak self] text, quiet in self?.heard(text, quiet: quiet) }
         mic.onCleared = { [weak self] in self?.dropLive() }
         mic.onMissed = { [weak self] in self?.dropLive(); if let self, !self.running, !self.nameOnly { self.finish("I missed that. Say it again.") } }
@@ -350,7 +351,8 @@ private final class NoBrain: Brain {
         if handsFree { return }
         fresh()
         if question == nil {
-            // Requests that are running go on. Only a slow scroll for reading ends here.
+            // With "Talking takes over" off, running requests go on. A slow scroll for reading always ends here.
+            if takesOver { dropWork() }
             endGlide(); speaker.stop()
             if !running { stepAside() }
             begin()
@@ -375,6 +377,39 @@ private final class NoBrain: Brain {
                 }
             }
         }
+    }
+
+    /// Reads the screen while the owner is still talking.
+    private func headStart() {
+        begin()
+        guard let front = Front.current() else { return }
+        early = Task { [screen] in await screen.scan(front) }
+        prime()
+    }
+
+    /// The first words of a hands-free talk end the work before them. Its own parts, started while the owner talks, go on.
+    private func makeWay(_ text: String) {
+        guard takesOver, handsFree, !tookOver, question == nil, !said.hushed, !(speaker.isAudible && !mic.echoCancelled),
+              OpenTalk.takesOver(text, needsName: nameOnly && calledUntil < .now),
+              // "Faster" and "slower" are for the scroll that runs. Anything else ends it anyway.
+              !jobs.contains(where: { $0.pace != nil }) else { return }
+        let busy = running
+        tookOver = true
+        dropWork()
+        if busy { headStart() }
+    }
+
+    /// Ends every running and waiting request, what it says and what its AI still writes. The other AI session stays warm for the new words.
+    private func dropWork() {
+        waiting.removeAll(); speaker.stop()
+        let old = jobs, used = old.compactMap(\.brain)
+        guard !old.isEmpty else { return }
+        let hard = old.contains { $0.mark.lane.hasSuffix("-strong") }
+        stopParts(old)
+        if hard { strong.stop(); strong.warm() }
+        for (i, b) in used.enumerated() where !used[..<i].contains(where: { $0 === b }) { b.stop(); b.warm() }
+        if used.contains(where: { $0 === fast }), !used.contains(where: { $0 === spare }) { swap(&fast, &spare) }
+        quietUntil = .now
     }
 
     /// Dive's own window is never the thing to control.
@@ -511,7 +546,7 @@ private final class NoBrain: Brain {
     /// New words begin. If the last request never ended cleanly, its parts stop. A stop was for those words only.
     private func fresh() {
         dropLive()
-        _ = said.begin(); parts = []
+        _ = said.begin(); parts = []; tookOver = false
     }
 
     /// A part of the request the owner is still saying.
@@ -691,7 +726,13 @@ private final class NoBrain: Brain {
         if speaker.isAudible, !mic.echoCancelled { return }
         // The owner stopped everything part way through these words.
         if said.hushed { return }
-        if question != nil { if OpenTalk.refuses(text) { reply(false) }; return }
+        if question != nil {
+            // A yes from an open microphone never counts. Other words are a new wish, so the question is dropped.
+            if OpenTalk.refuses(text) { return reply(false) }
+            guard takesOver, !OpenTalk.approves(text), OpenTalk.takesOver(text, needsName: nameOnly) else { return }
+            reply(false)
+        }
+        makeWay(text)
         if OpenTalk.calls(text) {
             calledUntil = .now + .seconds(8); quietUntil = max(quietUntil, .now + .seconds(3))
             return running ? () : finish("Yes?")
@@ -707,7 +748,7 @@ private final class NoBrain: Brain {
         case .ignore: return
         case .off: setHandsFree(false)
         case .stop:
-            guard running || !waiting.isEmpty || speaker.isSpeaking else { return }
+            guard running || !waiting.isEmpty || speaker.isSpeaking || tookOver else { return }
             halt()
         case .request:
             // While it scrolls for reading, new words are for now, not for later.
@@ -883,11 +924,14 @@ private final class NoBrain: Brain {
         if !queued { if let release { released = release }; heardAt = .now }
         if question != nil {
             let yes = OpenTalk.approves(text)
-            return reply(yes)
+            reply(yes)
+            // Other words than yes or no are a new wish.
+            guard takesOver, !yes, !voice, !queued, OpenTalk.kind(text) == .request, !OpenTalk.refuses(text) else { return }
+            dropWork()
         }
         if !queued, !voice, closeLive(text) { return }
         let named = OpenTalk.direct(text), text = named ?? text
-        if running, OpenTalk.kind(text) == .stop { return halt() }
+        if running || takesOver && !voice, OpenTalk.kind(text) == .stop { return halt() }
         // People repeat themselves when nothing seems to happen. Doing it twice could send a message twice.
         var r = router
         if jobs.contains(where: { $0.text.searchKey == text.searchKey || Clauses.same($0.whole, text) }) || waiting.contains(where: { $0.searchKey == text.searchKey }),

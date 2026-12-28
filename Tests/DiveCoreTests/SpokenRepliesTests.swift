@@ -4,10 +4,10 @@ import Testing
 
 // MARK: settings
 
-@Test func spokenRepliesDefaultToHandsFreeAndTheMacVoice() {
+@Test func spokenRepliesAreOffAtFirst() {
     let d = SpokenReplies.decode(nil)
-    #expect(d.when == .handsFree && d.voice == .system(nil) && d.speed == .normal)
-    #expect(d.when.speaks(handsFree: true) && !d.when.speaks(handsFree: false))
+    #expect(d.when == .off && d.voice == .system(nil) && d.speed == .normal)
+    #expect(SpokenReplies.When.handsFree.speaks(handsFree: true) && !SpokenReplies.When.handsFree.speaks(handsFree: false))
     #expect(!SpokenReplies.When.off.speaks(handsFree: true))
     #expect(SpokenReplies.When.always.speaks(handsFree: false))
     #expect(SpokenReplies.decode(Data("nonsense".utf8)) == SpokenReplies())
@@ -240,7 +240,7 @@ private final class FakeSpeech: URLProtocol, @unchecked Sendable {
 
 @Test func progressLinesNeedTheirSwitchAndSpeechOn() {
     #expect(!SpokenReplies().speaksProgress(handsFree: true))
-    let on = SpokenReplies(progress: true)
+    let on = SpokenReplies(when: .handsFree, progress: true)
     #expect(on.speaksProgress(handsFree: true))
     #expect(!on.speaksProgress(handsFree: false))
     #expect(!SpokenReplies(when: .off, progress: true).speaksProgress(handsFree: true))
@@ -276,4 +276,10 @@ private final class FakeSpeech: URLProtocol, @unchecked Sendable {
     #expect(!same("http://localhost:8880/v1", "http://localhost:9000/v1"))
     #expect(!same("https://api.elevenlabs.io/v1", "http://api.elevenlabs.io/v1"))
     #expect(!SpokenWire.sameServer(nil, URL(string: "https://example.com")))
+}
+
+@Test func newWordsTakeOver() {
+    #expect(OpenTalk.takesOver("open", needsName: false) && OpenTalk.takesOver("stop", needsName: true))
+    #expect(!OpenTalk.takesOver("um", needsName: false) && !OpenTalk.takesOver("", needsName: false))
+    #expect(!OpenTalk.takesOver("open notes", needsName: true) && OpenTalk.takesOver("OpenGlide, open notes", needsName: true) && OpenTalk.takesOver("OpenGlide", needsName: true))
 }

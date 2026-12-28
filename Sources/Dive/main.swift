@@ -843,6 +843,13 @@ if CommandLine.arguments.contains(where: { $0.hasPrefix("--render-ui") }) {
     DispatchQueue.main.async { MainActor.assumeIsolated { UIRender.run() } }
     app.run()
 }
+#if DEBUG
+if CommandLine.arguments.contains("--check-voice") {
+    app.setActivationPolicy(.prohibited)
+    Task { @MainActor in exit(await VoiceCheck.run() ? 0 : 1) }
+    app.run()
+}
+#endif
 let delegate = MainActor.assumeIsolated { AppDelegate() }
 app.delegate = delegate
 MainActor.assumeIsolated { showDockIcon(windowOpen: false) }
