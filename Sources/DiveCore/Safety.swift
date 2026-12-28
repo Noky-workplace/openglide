@@ -46,7 +46,8 @@ public enum Safety {
         let label = shown(app)
         if hit(guardedApps, app) || bundle.map(runsCode) == true { return .confirm("Open \(label)?") }
         let said = " " + Router.key(request) + " "
-        let named = [app, alias ?? ""].map(Router.key).contains { !$0.isEmpty && said.contains(" " + $0 + " ") }
+        let named = [app, alias ?? ""].map(Router.key).contains { !$0.isEmpty && (said.contains(" " + $0 + " ") || Han.has($0) && Han.simple(said).contains(Han.simple($0))) }
+            || !Set(Han.named(request).map(Router.key)).isDisjoint(with: [app, alias ?? ""].map(Router.key))
         return named ? .allow : .confirm("Open \(label)? You did not name it.")
     }
 
@@ -63,12 +64,12 @@ public enum Safety {
     public static func saidAddress(_ site: String, _ request: String) -> Bool? {
         func bare(_ w: String) -> String { w.hasPrefix("www.") ? String(w.dropFirst(4)) : w }
         let site = bare(site.lowercased()), edge = CharacterSet(charactersIn: ".,!?;:\"'()“”‘’")
-        let words = request.lowercased().replacingOccurrences(of: " dot ", with: ".").components(separatedBy: .whitespacesAndNewlines)
+        let words = Han.spaced(request.lowercased()).replacingOccurrences(of: " dot ", with: ".").components(separatedBy: .whitespacesAndNewlines)
             .map { bare($0.trimmingCharacters(in: edge)) }.filter { !$0.isEmpty }
         if words.contains(site) { return true }
         let parts = site.split(separator: ".").map(String.init)
         guard parts.count == 2, parts[1] == "com" else { return nil }
-        for start in words.indices.dropFirst() where ["open", "visit", "to", "launch"].contains(words[start - 1]) {
+        for start in words.indices.dropFirst() where ["open", "visit", "to", "launch"].contains(words[start - 1]) || ["打開", "打开", "開", "去", "上"].contains(where: words[start - 1].hasSuffix) {
             var joined = ""
             for w in words[start...].prefix(4) { joined += w; if joined == parts[0] { return false } }
         }
@@ -90,14 +91,15 @@ public enum Safety {
             guard let exact = saidAddress(site, request) else { return .deny("I only open addresses you say.") }
             named = exact
         } else {
-            named = said.contains(Substring(site)) || (site == "google" && !query.isEmpty) || (site == "x" && said.contains("twitter"))
+            named = said.contains(Substring(site)) || (site == "google" && !query.isEmpty) || (site == "x" && said.contains("twitter")) || Han.sites(in: request).contains(site)
         }
-        let spoken = Router.key(query).split(separator: " ").allSatisfy(said.contains)
+        let all = Han.simple(Router.key(request))
+        let spoken = Router.key(query).split(separator: " ").allSatisfy { said.contains($0) || Han.has(String($0)) && all.contains(Han.simple(String($0))) }
         if named, spoken { return .allow }
         return .confirm(query.isEmpty ? "Open \(site)?" : "Search \(site) for “\(shown(query))”?")
     }
 
-    private static let safeCombos: Set<String> = ["cmd+l", "cmd+t", "cmd+f", "cmd+c", "cmd+a", "cmd+z", "cmd+shift+z", "cmd+s", "cmd+n", "cmd+r", "cmd+[", "cmd+]", "cmd+=", "cmd+-", "ctrl+tab", "ctrl+shift+tab", "shift+tab", "cmd+tab"]
+    private static let safeCombos: Set<String> = ["cmd+l", "cmd+t", "cmd+f", "cmd+c", "cmd+a", "cmd+z", "cmd+shift+z", "cmd+s", "cmd+n", "cmd+r", "cmd+[", "cmd+]", "cmd+=", "cmd+-", "ctrl+tab", "ctrl+shift+tab", "shift+tab", "cmd+tab", "cmd+shift+3", "cmd+m", "cmd+ctrl+f", "cmd+shift+t"]
     private static let safeKeys: Set<String> = ["up", "down", "left", "right", "tab", "escape", "pageup", "pagedown", "home", "end"]
 
     private static func hit(_ pattern: String, _ text: String) -> Bool { text.range(of: pattern, options: .regularExpression) != nil }
@@ -117,6 +119,7 @@ public enum Safety {
     /// and neither does "send me a summary", which asks for something to come to the owner.
     public static func askedToSend(_ words: String) -> Bool {
         let w = Router.key(Router.clean(words)).split(separator: " ").map { Words.fold(String($0)) }
+        if Han.has(words), Han.asksToSend(words) { return true }
         if let first = w.first, ["text", "message", "dm", "tell", "imessage", "whatsapp"].contains(first) { return true }
         let verbs = sendVerbs, no = sendNo, wait = sendLater
         for (i, word) in w.enumerated() where verbs.contains(word) {
@@ -128,6 +131,7 @@ public enum Safety {
             let after = w[(i + 1)..<min(w.count, i + 4)]
             // "Write a reply" names a thing, not the act of sending.
             let noun = i > 0 && ["a", "an", "the", "my", "your", "this", "that", "his", "her", "their"].contains(w[i - 1])
+            if Han.has(words) { continue }
             if before || noun || after.contains(where: wait.contains) || after.contains(where: sendNoAfter.contains) { continue }
             if let next = w[(i + 1)...].first, sendToMe.contains(next) { continue }
             return true
@@ -188,7 +192,8 @@ public enum Safety {
             if names.contains(where: { risky($0) || (runsCode(bundle) && runs($0)) }) { return .confirm("Click “\(shown(String(name.prefix(60))))”?") }
             // A real name that shares no word with the AI's name belongs to something around the place.
             let words = Set(Router.key(name).split(separator: " "))
-            if words.isDisjoint(with: Router.key(target?.label ?? "").split(separator: " ")) { return .confirm("Click “\(shown(String(name.prefix(60))))”? Only the AI can name it, from the picture.") }
+            let real = Router.key(target?.label ?? "")
+            if words.isDisjoint(with: real.split(separator: " ")), !(Han.has(real) && Router.key(name).contains(real)) { return .confirm("Click “\(shown(String(name.prefix(60))))”? Only the AI can name it, from the picture.") }
             return .allow
         case .type(_, let text):
             if (target ?? focus)?.role == "password" { return .deny("I never type into password fields.") }
@@ -219,7 +224,7 @@ public enum Safety {
             return .confirm("Press \(combo)?")
         case .open(let name): return checkOpen(app: name, bundle: "", alias: nil, request: "")
         case .web(let site, let query): return checkWeb(site, query, request: "")
-        case .scroll, .glide, .notifications, .back, .take, .look, .read, .see, .windows, .window, .note, .hard, .say, .done: return .allow
+        case .scroll, .glide, .notifications, .mac, .back, .take, .look, .read, .see, .windows, .window, .note, .hard, .say, .done: return .allow
         }
     }
 }

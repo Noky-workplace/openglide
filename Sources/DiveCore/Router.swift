@@ -19,7 +19,7 @@ public struct Router {
 
     public static func clean(_ raw: String) -> String {
         var s = raw.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "’", with: "'")
-        while let c = s.last, ".!?,".contains(c) { s.removeLast() }
+        while let c = s.last, ".!?,。！？，".contains(c) { s.removeLast() }
         return strip(strip(s, #"(?i)^(?:(?:please|hey|okay|ok|can you|could you|now)[, ]+)+"#), #"(?i),? please$"#)
     }
 
@@ -42,6 +42,9 @@ public struct Router {
         (#"(open )?(a )?new window"#, ["cmd", "n"]),
         (#"close (the |this |that |my )?(current )?tab"#, ["cmd", "w"]),
         (#"(reopen|re-open|bring back) (the )?(last )?closed tab|reopen (the )?last tab"#, ["cmd", "shift", "t"]),
+        (#"(reopen|re-open) the tab (that )?i (just )?closed"#, ["cmd", "shift", "t"]),
+        (#"minimi[sz]e (the |this |that |my )?(current )?window"#, ["cmd", "m"]),
+        (#"(make |put )(the |this |my )?window (in |into |to )?full ?screen|full ?screen (the |this |my )?window"#, ["cmd", "ctrl", "f"]),
         (#"(go to |switch to )?(the )?next tab"#, ["ctrl", "tab"]),
         (#"(go to |switch to )?(the )?previous tab"#, ["ctrl", "shift", "tab"]),
     ]
@@ -76,7 +79,7 @@ public struct Router {
         (["Stop", "cancel", "never mind"], "stops every running request"),
         (["Open Safari", "open the Notes app"], "opens or switches to an installed app"),
         (["Open a new tab in Safari", "new window in Chrome", "close the tab in Safari"], "brings that app to the front, then presses the shortcut"),
-        (["New tab", "new window", "close this tab", "reopen the closed tab", "next tab", "previous tab"], "presses the shortcut in the app in front"),
+        (["New tab", "new window", "close this tab", "reopen the closed tab", "next tab", "previous tab", "minimize this window"], "presses the shortcut in the app in front"),
         (["Copy", "paste", "undo", "redo", "select all", "zoom in", "zoom out", "page down", "page up"], "presses the shortcut in the app in front"),
         (["Command W", "Command-Shift-T", "press escape", "press command s"], "presses those keys"),
         (["Scroll down", "scroll up a little", "scroll down a lot"], "scrolls the page"),
@@ -84,6 +87,10 @@ public struct Router {
         (["Keep scrolling", "scroll down slowly", "keep scrolling up"], "scrolls slowly until you say stop"),
         (["Scroll to the bottom", "scroll to the top"], "goes to the end or the start of the page"),
         (["Show my notifications"], "opens Notification Center"),
+        (["Volume up", "set the volume to 40", "mute the sound"], "changes the sound of the Mac"),
+        (["Pause the music", "next song", "previous song"], "works the app that plays, whatever is in front"),
+        (["Make the screen brighter", "brightness down"], "changes the screen like the brightness keys"),
+        (["Take a screenshot"], "saves a picture of the screen like Command-Shift-3"),
         (["Search YouTube for jazz", "search Coldplay on Spotify", "google weather", "open wikipedia"], "opens the site or its search. Also works for Google, Instagram, Reddit, GitHub, Amazon, LinkedIn, X, TikTok, Facebook, Gmail and Maps"),
         (["Type hello world"], "types the words where the cursor is"),
         (["Click", "double click", "right click"], "clicks where the pointer is"),
@@ -95,8 +102,23 @@ public struct Router {
         builtIn.map { row in "- " + row.say.map { "\"\($0)\"" }.joined(separator: ", ") + ": " + row.does + "." }.joined(separator: "\n")
     }
 
+    /// A later part of an order that needs no AI: "open Safari and open a new tab". Only what Safety lets through without a question.
+    /// `opened`: the part before it opened the app in front.
+    public static func plain(_ part: String, bundle: String, opened: Bool = false) -> [Step]? {
+        var r = Router()
+        let steps: [Step]? = switch r.match(part, now: 0) { case .steps(let s)?: s; case nil: (Sites.inApp(part, bundle: bundle) ?? (opened ? Sites.afterOpening(part, bundle: bundle) : nil)).map { [$0] }; default: nil }
+        guard let steps, steps.allSatisfy({ s in
+            switch s {
+            case .key, .mac, .scroll: Safety.check(s, target: nil, focus: nil, bundle: bundle) == .allow
+            case .web(_, let words): !words.isEmpty
+            default: false
+            }
+        }) else { return nil }
+        return steps
+    }
+
     public mutating func match(_ raw: String, now: TimeInterval) -> Local? {
-        let text = Self.clean(raw), low = text.lowercased()
+        let said = Self.clean(raw), text = Han.order(said) ?? said, low = text.lowercased()
         guard !text.isEmpty else { return nil }
         if ["stop", "cancel", "stop it", "never mind", "nevermind"].contains(low) { return .stop }
         func rest(_ verb: String) -> String? {
@@ -115,6 +137,8 @@ public struct Router {
         if low.range(of: #"^(scroll|go) (all the way )?(down )?to the (very )?(bottom|end)( of (the|this) page)?$|^scroll all the way down$"#, options: .regularExpression) != nil { return .steps([.glide(down: true, toEnd: true)]) }
         if low.range(of: #"^(scroll|go) (all the way )?(back )?(up )?to the (very )?top( of (the|this) page)?$|^scroll all the way up$"#, options: .regularExpression) != nil { return .steps([.glide(down: false, toEnd: true)]) }
         if low.range(of: #"^(open|show)( me)?( the| my)? notifications?( cent(er|re))?$"#, options: .regularExpression) != nil { return .steps([.notifications]) }
+        if let dial = Dial.said(text) { return .steps([.mac(dial)]) }
+        if low.range(of: #"^(take|make|grab)( a| me a)? screen ?shot( of (the|my|this) (whole )?screen)?$"#, options: .regularExpression) != nil { return .steps([.key(["cmd", "shift", "3"])]) }
         if let what = rest("scroll")?.lowercased() {
             let words = what.split(separator: " ").map(String.init)
             let amounts = ["": 12, "more": 12, "a little": 4, "a bit": 4, "a little bit": 4, "a lot": 40]
@@ -125,6 +149,7 @@ public struct Router {
             return .steps([.scroll(lines)])
         }
         lastScroll = nil
+        if low == "select all and copy" || low == "select everything and copy it" || low == "copy everything" || low == "copy all" { return .steps([.key(["cmd", "a"]), .key(["cmd", "c"])]) }
         if let keys = Self.fixed[low] { return .steps([.key(keys)]) }
         if let steps = Self.shortcut(text, low) { return .steps(steps) }
         if let keys = Self.chord(low) { return .steps([.key(keys)]) }
@@ -154,12 +179,13 @@ public struct Router {
     }
 
     static func key(_ s: String) -> String {
-        s.lowercased().unicodeScalars.map { CharacterSet.alphanumerics.contains($0) ? String($0) : " " }.joined()
+        Han.spaced(s.lowercased().unicodeScalars.map { CharacterSet.alphanumerics.contains($0) ? String($0) : " " }.joined())
             .split(separator: " ").map { digits[String($0)] ?? String($0) }.joined(separator: " ")
     }
     /// Speech writes "seven" where a button may be named "7".
     private static let digits = ["zero": "0", "one": "1", "two": "2", "three": "3", "four": "4", "five": "5",
-                                 "six": "6", "seven": "7", "eight": "8", "nine": "9", "ten": "10"]
+                                 "six": "6", "seven": "7", "eight": "8", "nine": "9", "ten": "10",
+                                 "零": "0", "一": "1", "二": "2", "三": "3", "四": "4", "五": "5", "六": "6", "七": "7", "八": "8", "九": "9", "十": "10"]
 
     /// Only a single exact match clicks locally. Two matches go to the model.
     public static func find(_ spoken: String, in targets: [Target]) -> Int? {

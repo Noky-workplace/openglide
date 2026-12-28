@@ -45,6 +45,14 @@ public struct SpeechLanguage: Hashable, Sendable, Identifiable {
     ]
     /// Languages only Gemini hears here, so they can be the second language with AI listening. The codes are from Google's list.
     public static let second: [SpeechLanguage] = [SpeechLanguage("yue-Hant-HK", "廣東話 (Cantonese)"), SpeechLanguage("cmn-Hans-CN", "普通话 (Mandarin)")] + all
+    /// The second language for an owner who never chose one: the Chinese their Mac is set up for. Empty when there is none.
+    public static func likely(_ macLanguages: [String]) -> String {
+        for tag in macLanguages.map({ $0.lowercased() }) {
+            if tag.hasPrefix("yue") || tag.hasPrefix("zh") && (tag.hasSuffix("-hk") || tag.hasSuffix("-mo")) { return "yue-Hant-HK" }
+            if tag.hasPrefix("zh") || tag.hasPrefix("cmn") { return "cmn-Hans-CN" }
+        }
+        return ""
+    }
     /// Names and words the owner typed, one per line or with commas between them.
     public static func names(_ typed: String) -> [String] {
         var seen = Set<String>()

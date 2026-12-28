@@ -18,6 +18,7 @@ public enum Step: Equatable, Sendable {
     case scroll(Int)          // lines, positive is down
     case glide(down: Bool, toEnd: Bool)  // to the end of the page, or slowly until stopped
     case notifications        // opens Notification Center
+    case mac(Dial)            // sound, music and brightness
     case back(Int)            // to the app and window of an earlier request
     case take(Int)            // the words change a request that is still running
     case open(String)
@@ -91,6 +92,7 @@ public enum Step: Equatable, Sendable {
             return .web(site, words)
         case "say": return unquoteLoose(rest).map(Step.say)
         case "notifications" where rest.isEmpty: return .notifications
+        case "mac": return Dial.parse(rest).map(Step.mac)
         case "back": return Int(rest.drop { $0 == "#" }).map(Step.back)
         case "take": return Int(rest.drop { $0 == "#" }).map(Step.take)
         case "note": return unquoteLoose(rest).map(Step.note)
@@ -123,7 +125,7 @@ public enum Step: Equatable, Sendable {
     static func fits(_ said: String, _ target: Target, among targets: [Target] = []) -> Bool {
         let a = Router.key(said), b = Router.key(target.label), role = Router.key(target.role)
         if a.isEmpty || b.isEmpty { return said == target.label }
-        func starts(_ a: String) -> Bool { a == b || b.hasPrefix(a + " ") || (a.count >= 12 && b.hasPrefix(a)) }
+        func starts(_ a: String) -> Bool { a == b || b.hasPrefix(a + " ") || (a.count >= (Han.has(a) ? 2 : 12) && b.hasPrefix(a)) }
         if starts(a) { return true }
         // An exact name of another control means that control, even with a role word in front.
         if targets.contains(where: { $0 != target && Router.key($0.label) == a }) { return false }
@@ -286,7 +288,7 @@ public enum Prompt {
     public static let system = """
     You control a Mac for its owner. You get the front app, a numbered list of visible controls, and the owner's spoken request.
     Output only step lines, one per line, no prose:
-    click N "label" | type N "text" | key cmd+s | scroll down 9 | scroll down end | scroll down slowly | notifications | back 12 | take 12 | open AppName | web wikipedia "search words" | look | read | windows | window 2 | see | see screen | point 640 210 "red play button" | note "text" | hard | say "short answer" | done
+    click N "label" | type N "text" | key cmd+s | scroll down 9 | scroll down end | scroll down slowly | notifications | mac volume 40 | mac volume up | mac mute | mac pause | back 12 | take 12 | open AppName | web wikipedia "search words" | look | read | windows | window 2 | see | see screen | point 640 210 "red play button" | note "text" | hard | say "short answer" | done
     Rules:
     - Start with the first step. Never explain or think in the output.
     - Use only numbers from the list, or 0 as below. After click N, copy the first words of that control's label in quotes. Give every step you can already see, in order, then end with done or look.
@@ -311,6 +313,8 @@ public enum Prompt {
     - When the named place is not listed, go where a person would find it: the sidebar, a tab row or a menu in the menu bar. Use a shortcut only when you know it for that app (Spotify Liked Songs: key option+shift+s). Open or scroll there, then look. After a few such tries, say in one short sentence what you could not find, then done.
     - When the owner asked a question, answer as say "..." and then done. Plain words in the output are never shown.
     - Long jobs are fine: you get up to 60 turns for one request. With more than three parts, first write note "plan: 1 ..., 2 ..., 3 ..." and work through it. Each turn shows only the screen now, so before you leave a page or app, put what you need later (names, numbers, addresses) in a note. Write done only when every part is finished, then say in one short sentence what was done and what was not.
+    - mac works the Mac itself, whatever is in front, with one of: volume 0 to 100, volume up, volume down, mute, unmute, play, pause, next, previous (the app that plays music), brightness up, brightness down. Use it for the sound, music and screen brightness of the Mac, never a menu bar icon or System Settings. In a call, "mute me" is the microphone button of that app.
+    - The owner may speak Chinese, Cantonese or Mandarin, or mix it with English in one sentence. An order is an order in every language: do it, and never answer that you did not understand when a likely meaning fits this screen. Speech recognition picks wrong characters that sound the same, so go by the sound. Labels may be in another language than the words: 儲存 is Save, 備忘錄 is Notes.
     - notifications opens Notification Center. Then use read to see what is there. Say the important ones shortly, by app. Never open or clear one unless asked.
     - The recent conversation numbers the last requests. back 12 returns to the app and window where request #12 ended, also hours later. "Go back to that", "is it finished?", "check the status of the download": pick the request they mean, write back with its number, then read, then say how it stands now in one short sentence. Never say the old state from memory, and never do the old request again unless asked.
     - Some requests may still be running, each with its number. When the new words change, correct, limit, answer or add to one of them ("no, the other one", "make it blue", "only two of them", "send it"), write take with its number as the first step, then look. That stops it, and you carry on with it the way the owner wants now. When the words are a separate wish, start at once and leave the others alone.

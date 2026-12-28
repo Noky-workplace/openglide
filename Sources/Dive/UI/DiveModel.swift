@@ -10,6 +10,9 @@ import SwiftUI
     func switchHandsFree(_ on: Bool)
     /// A typed order.
     func order(_ text: String)
+    /// The last orders, newest first, and whether they are also kept in a file.
+    var heardLately: [Heard] { get }
+    var keepsWords: Bool { get set }
     var nameOnly: Bool { get set }
     var asks: Bool { get set }
     var eyes: Bool { get }
@@ -99,6 +102,12 @@ extension Engine: DiveModel {
     let talkKey = TalkKey()
     @Published var handsFree = false
     @Published var nameOnly = false
+    @Published var keepsWords = false
+    @Published var heardLately = [
+        Heard(id: 3, words: "go to next month", steps: ["clicked “next month”"], line: "", answered: false, ignored: false, failed: false, stopped: false, cut: ""),
+        Heard(id: 2, words: "那你聽日得唔得閒", steps: [], line: "", answered: false, ignored: true, failed: false, stopped: false, cut: ""),
+        Heard(id: 1, words: "what is the weather tomorrow", steps: [], line: "Sunny, 21 degrees.", answered: true, ignored: false, failed: false, stopped: false, cut: ""),
+    ]
     @Published var asks = true
     @Published var eyes = false
     @Published var showEyes = false

@@ -108,6 +108,7 @@ enum Input {
         index["finder"] = URL(fileURLWithPath: "/System/Library/CoreServices/Finder.app")
         index["safari"] = index["safari"] ?? NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.Safari")
         for f in ["Desktop", "Downloads", "Documents", "Pictures", "Movies"] { index[f.lowercased()] = home.appendingPathComponent(f) }
+        index["applications"] = URL(fileURLWithPath: "/Applications")
         if let browser = NSWorkspace.shared.urlForApplication(toOpen: URL(string: "https://example.com")!) { index["browser"] = browser }
     }
 

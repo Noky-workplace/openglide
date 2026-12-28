@@ -323,6 +323,8 @@ extension HUDState {
         var rows: [[String: Any]] = []
         if CommandLine.arguments.contains("--bench-hands") { rows = await hands(engine); return save(rows) }
         if CommandLine.arguments.contains("--bench-orders") { rows = await orders(engine); return save(rows) }
+        if CommandLine.arguments.contains("--bench-apps") { rows = await others(engine); return save(rows) }
+        if CommandLine.arguments.contains("--bench-dial") { return save(await dial()) }
         if CommandLine.arguments.contains("--bench-typed") { rows = await typed(engine); return save(rows) }
         if CommandLine.arguments.contains("--bench-sight") { rows = await sight(engine); return save(rows) }
         if CommandLine.arguments.contains("--bench-hold") { rows = await hold(engine); return save(rows) }
@@ -593,7 +595,7 @@ extension HUDState {
             for _ in 0..<600 where engine.running { try? await sleepMS(25) }
             try? await sleepMS(700)
             var row: [String: Any] = ["mode": name, "status": engine.status, "clicked": engine.clicked, "plan": engine.planned, "pictures_allowed": Look.allowed, "keys": engine.seenKeys]
-            for k in ["steps", "cut", "pictures", "picture_ms", "brain_first_ms", "first_action_ms", "total_ms", "early_plan_used", "early_plan_miss", "early_plans", "session_busy", "reflex", "asked_twice", "rounds"] { row[k] = engine.lastTiming[k] }
+            for k in ["steps", "cut", "pictures", "picture_ms", "brain_first_ms", "first_action_ms", "total_ms", "early_plan_used", "early_plan_miss", "early_plans", "session_busy", "reflex", "reflex_ms", "reflex_early", "reflex_lead_ms", "asked_twice", "rounds"] { row[k] = engine.lastTiming[k] }
             if let front = Front.current() { row["app"] = front.name; row["shows"] = await Screen().words(front).filter { $0.count > 60 || $0.contains("2027") || $0.contains("Today") }.prefix(5).map { String($0.prefix(90)) } }
             engine.seenKeys = []; rows.append(row)
         }
@@ -605,10 +607,32 @@ extension HUDState {
             try? await sleepMS(400); engine.mic.onPartial(text, true)
             try? await sleepMS(250); engine.mic.onWords(text, 0.65)
         }
-        for reflex in [false, true] { for always in [true, false] { for _ in 1...3 {
-            engine.reflex = reflex; engine.guessAlways = always; try? await sleepMS(1500)
-            await part("slow talk, \(always ? "before" : "now")\(reflex ? ", quick first step" : "")") { await slowly("I would like to see the following month") }
-        } } }
+        for (name, always, reflex, early) in [("before", true, false, false), ("now", false, false, false), ("quick first step", false, true, false), ("quick first step, asked while talking", false, true, true)] {
+            engine.reflex = reflex; engine.guessAlways = always; engine.foreseeOff = !early; try? await sleepMS(1500)
+            for _ in 1...4 { await part("slow talk, \(name)") { await slowly("I would like to see the following month") } }
+        }
+        engine.foreseeOff = false
+        // Two orders in one breath. With instant mode the first one starts while the second is still being said.
+        for (name, all) in [("English", ["go", "go to", "go to next", "go to next month", "go to next month and", "go to next month and then", "go to next month and then go", "go to next month and then go to", "go to next month and then go to today", "go to next month and then go to today please"]),
+                            ("Chinese", ["我想", "我想睇", "我想睇下個月", "我想睇下個月，", "我想睇下個月，然後", "我想睇下個月，然後撳", "我想睇下個月，然後撳今", "我想睇下個月，然後撳今日", "我想睇下個月，然後撳今日啦"])] {
+            for on in [false, true] {
+                engine.instant = on; try? await sleepMS(500)
+                var end = ContinuousClock.now, firstAt: ContinuousClock.Instant?
+                engine.clicked = []
+                await part("two orders in one breath, \(name), \(on ? "started while talking" : "after the talk")") {
+                    let watch = Task { while !Task.isCancelled { if firstAt == nil, !engine.clicked.isEmpty { firstAt = .now }; try? await sleepMS(10) } }
+                    engine.mic.onSpeech()
+                    for w in all { for _ in 0..<2 { try? await sleepMS(180); engine.mic.onPartial(w, false) } }
+                    end = .now
+                    try? await sleepMS(400); engine.mic.onPartial(all.last!, true)
+                    try? await sleepMS(250); engine.mic.onWords(all.last!, 0.65)
+                    for _ in 0..<600 where engine.running || firstAt == nil && end.duration(to: .now) < .seconds(5) { try? await sleepMS(25) }
+                    watch.cancel()
+                }
+                rows[rows.count - 1]["after_last_word_ms"] = firstAt.map { Int(end.duration(to: $0) / .milliseconds(1)) }
+            }
+        }
+        engine.instant = false
         engine.reflex = false; engine.guessAlways = false
         await part("plain") { await say("go to next month") }
         await part("back") { await say("go to today please") }
@@ -619,6 +643,51 @@ extension HUDState {
         await part("new order during work") { await say("go to next month"); try? await sleepMS(100); await say("go to today please") }
         await part("sentence in two halves") { await say("go to the"); try? await sleepMS(300); await say("next month") }
         await part("stop during work") { await say("go to next month"); try? await sleepMS(100); await say("stop") }
+        return rows
+    }
+
+    /// Orders in other apps of a new Mac that should need no AI. For the test Macs of GitHub: it opens windows and tabs and leaves them open.
+    private static func others(_ engine: Engine) async -> [[String: Any]] {
+        var rows: [[String: Any]] = []
+        let finder = "com.apple.finder", safari = "com.apple.Safari", settings = "com.apple.systempreferences", edit = "com.apple.TextEdit", maps = "com.apple.Maps", calc = "com.apple.calculator"
+        engine.fence = [finder, safari, settings, edit, maps, calc, "com.apple.AppStore", "com.apple.Photos", "com.apple.iCal", "com.apple.reminders", "com.apple.Notes", "com.apple.weather", "com.apple.clock"]; engine.asks = false
+        engine.reflexOff = true
+        let screen = Screen()
+        // The order, the app it must end in, and words that must show there. Several words with | between them: any of them.
+        let orders: [(String, String, String)] = [
+            ("open System Settings and click Appearance", settings, "Appearance"), ("click Displays", settings, "Displays"), ("打開系統設定，撳 Wallpaper", settings, "Wallpaper"),
+            ("open Finder", finder, ""), ("open Finder and go to Applications", finder, "Applications"), ("go to Desktop", finder, "Desktop"), ("open my Downloads folder", finder, "Downloads"),
+            ("open Safari", safari, ""), ("open Safari and search for ramen", safari, "ramen|google"), ("go back", safari, ""), ("refresh the page", safari, ""), ("minimize this window", safari, ""), ("open Safari and open a new tab", safari, ""), ("open wikipedia", safari, "wikipedia"), ("open Safari and search Wikipedia for Saturn", safari, "Saturn"),
+            ("scroll down", safari, ""), ("scroll to the bottom", safari, "Privacy policy|Disclaimers|About Wikipedia"), ("碌返上頂", safari, "Donate|Create account|Contents"), ("在維基百科搜尋土星", safari, "土星|Search"), ("close this tab", safari, ""),
+            ("open Calculator, press 5 and press 6", calc, "56"), ("打開計算機，按七，再按八", calc, "78"),
+            ("open the Clock app", "com.apple.clock", ""), ("open Weather", "com.apple.weather", ""), ("去提醒事項", "com.apple.reminders", ""), ("open Reminders and click New List", "com.apple.reminders", ""),
+            ("take a screenshot", "", ""), ("open TextEdit", edit, ""),
+        ]
+        for o in orders {
+            engine.order(o.0)
+            for _ in 0..<800 where engine.running { try? await sleepMS(25) }
+            try? await sleepMS(1500)
+            let f = Front.current(), words = f == nil ? [] : await screen.words(f!)
+            let shot = f == nil ? nil : await screen.scan(f!), all = words + (shot?.targets.map(\.label) ?? [])
+            let shows = o.2.isEmpty || o.2.split(separator: "|").contains { w in all.contains { $0.filter { $0 != "\u{200E}" }.localizedCaseInsensitiveContains(w) } }
+            var row: [String: Any] = ["mode": o.0, "right": (o.1.isEmpty || f?.bundle == o.1) && shows, "front": (f?.name ?? "none") + " " + (f?.bundle ?? ""), "status": engine.status, "clicked": engine.clicked, "plan": engine.planned, "ai": engine.lastTiming["rounds"] ?? 0]
+            for k in ["lane", "first_action_ms", "total_ms", "quick_parts"] { row[k] = engine.lastTiming[k] }
+            if row["right"] as? Bool != true || (row["ai"] as? Int ?? 0) > 0 { row["targets"] = shot?.targets.prefix(40).map { "\($0.role):\($0.label.prefix(30))" }; row["shows"] = words.prefix(15).map { String($0.prefix(40)) } }
+            rows.append(row)
+        }
+        return rows
+    }
+
+    /// Sets the volume a few ways, reads it back, and puts it as it was.
+    private static func dial() async -> [[String: Any]] {
+        let was = MacDial.volume()
+        var rows: [[String: Any]] = [["mode": "before", "volume": was ?? -1]]
+        for say in ["set the volume to 30", "volume up", "大聲啲", "細聲啲", "mute the sound", "unmute the sound"] {
+            var r = Router(), did = "no command"
+            if case .steps(let s)? = r.match(say, now: 0), case .mac(let d)? = s.first { do { did = try await MacDial.turn(d) } catch { did = "failed: \(error.localizedDescription)" } }
+            rows.append(["mode": say, "did": did, "volume": MacDial.volume() ?? -1])
+        }
+        if let was { _ = try? await MacDial.turn(.volume(was)) }
         return rows
     }
 
@@ -648,6 +717,9 @@ extension HUDState {
             ("move the calendar forward by two months", cal, "click Today", cal, month(2)),
             ("I want to see the following month", cal, "click Today", cal, month(1)),
             ("use the calculator to add 45 and 6", cal, nil, calc, "51"),
+            ("打開計數機，撳七", cal, nil, calc, "7"),
+            ("我想睇下個月", cal, "click Today", cal, month(1)),
+            ("open Calculator, press nine and set the volume to 40", cal, nil, calc, "9"),
         ]
         for round in 1...(CommandLine.arguments.contains("--long") ? 4 : 2) { for o in orders { for way in ["AI plans all", "with quick first step", "normal"] {
             engine.quickOff = false; engine.reflexOff = true
@@ -737,6 +809,19 @@ extension HUDState {
                 brain.forget(); keep(rows)
             } } }
             low.stop(); was.stop()
+            return rows
+        }
+        // Everyday orders in more apps, in English and Chinese, first steps and later ones. Only the small AI, as it is used now.
+        if CommandLine.arguments.contains("--wide") {
+            low.warm(); try? await sleepMS(9000)
+            for c in ReflexCases.wide {
+                let list = screen(c.screen), a = await ask(low, Reflex.turn(app: c.app, targets: list, request: c.say, history: c.did), nil)
+                var name = ""; if case .click(let n)? = Step.parse(a.line), list.indices.contains(n - 1) { name = list[n - 1].label } else if case .open(let app)? = Step.parse(a.line) { name = "open " + app }
+                let runs = Reflex.allows(a.line, in: list, bundle: "com.example.app", request: c.say)
+                rows.append(["mode": c.say, "app": c.app, "way": c.did.isEmpty ? "first step" : "later step", "line": a.line, "ms": a.ms, "wanted": c.right, "result": !runs ? (c.right.isEmpty ? "right" : "waited") : c.right.contains(name) ? "right" : "wrong"])
+                try? await sleepMS(400); low.forget(); keep(rows)
+            }
+            low.stop()
             return rows
         }
         let own = ClaudeSession(model: pick, quick: true, folder: folder, apps: names)

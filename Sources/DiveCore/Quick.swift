@@ -20,6 +20,7 @@ public enum Quick {
 
     /// The parts of an order, in the order they were said. One part when nothing joins them.
     public static func parts(_ raw: String) -> [String] {
+        if Han.has(raw) { return Han.parts(raw) }
         let text = Router.clean(raw)
         // Quoted or dictated words are never cut.
         guard !text.contains("\""), !text.contains("“"), !text.contains(":") else { return [text] }
@@ -41,16 +42,18 @@ public enum Quick {
         if let n = rest("open up|open|launch|start|switch(?: over| back)? to|bring up") { return .app(Router.strip(n, #"(?i) (app|application)$"#)) }
         if let n = rest("go(?: back| over)? to|show me|show|view|jump to") { return .control(n) }
         if let n = rest("click on|click|tap on|tap|press on|press|hit|choose|select|pick") { return .only(n, bare: false) }
+        if Han.has(low), Han.count(low) > 4 || Han.points(low) || OpenTalk.kind(low) != .request { return nil }
         let words = OpenTalk.plain(low).split(separator: " ").map(String.init)
         guard (1...4).contains(words.count), !words.contains(where: vague.contains), !(words.count == 1 && (chatter.contains(words[0]) || words[0].count < 2)) else { return nil }
         return .only(text, bare: true)
     }
 
     /// The one control with exactly this name that opens or does something at a click. A row may only be selected by one, so it stays with the AI.
-    public static func control(_ name: String, bare: Bool, in targets: [Target]) -> Int? {
+    /// `rows`: the owner said "click", so a row that is only selected is what they asked for.
+    public static func control(_ name: String, bare: Bool, rows: Bool = false, in targets: [Target]) -> Int? {
         guard let i = Router.find(name, in: targets) else { return nil }
         let t = targets[i], roles: Set<String> = bare ? ["button", "link", "radio"] : ["button", "link", "radio", "menuitem", "popup", "menu", "checkbox"]
-        guard roles.contains(t.role) else { return nil }
+        guard roles.contains(t.role) || rows && !bare && t.role == "row" else { return nil }
         // A shorter name can hide a word that matters: "the save button" is fine, half a name is not. `Router.find` compares whole names only.
         return i
     }

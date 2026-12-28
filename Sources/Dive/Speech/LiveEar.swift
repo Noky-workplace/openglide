@@ -31,6 +31,8 @@ import Foundation
     var names: () -> [String] = { [] }
     /// The owner paused and the words stand still, a moment before they are certain.
     var onSettling: (String) -> Void = { _ in }
+    /// New words after the owner paused, the moment they arrive.
+    var onLate: (String) -> Void = { _ in }
     /// The words of this talk so far.
     var said: String { words.text }
     /// All sound of this talk so far, and whether the owner paused or let the key go. The live screen model hears it too.
@@ -107,8 +109,9 @@ import Foundation
         return await withCheckedContinuation { reply in
             answer = (id, reply)
             Task { [weak self] in
-                var told = ""
+                var told = "", heard = ""
                 while let self, self.answer?.id == id {
+                    if self.words.text != heard { heard = self.words.text; self.onLate(heard) }
                     if self.words.text != told, self.now - self.changedAt > 0.12, !self.words.text.isEmpty { told = self.words.text; self.onSettling(told) }
                     let end = self.turning || !self.isOpen ? 0 : self.now - self.endedAt
                     if LiveWords.settled(sinceEnd: end, still: self.now - self.changedAt, final: self.sure, words: !self.words.text.isEmpty) {
