@@ -323,6 +323,7 @@ extension HUDState {
         var rows: [[String: Any]] = []
         if CommandLine.arguments.contains("--bench-hands") { rows = await hands(engine); return save(rows) }
         if CommandLine.arguments.contains("--bench-orders") { rows = await orders(engine); return save(rows) }
+        if CommandLine.arguments.contains("--bench-apps") { rows = await others(engine); return save(rows) }
         if CommandLine.arguments.contains("--bench-dial") { return save(await dial()) }
         if CommandLine.arguments.contains("--bench-typed") { rows = await typed(engine); return save(rows) }
         if CommandLine.arguments.contains("--bench-sight") { rows = await sight(engine); return save(rows) }
@@ -621,6 +622,38 @@ extension HUDState {
         await part("new order during work") { await say("go to next month"); try? await sleepMS(100); await say("go to today please") }
         await part("sentence in two halves") { await say("go to the"); try? await sleepMS(300); await say("next month") }
         await part("stop during work") { await say("go to next month"); try? await sleepMS(100); await say("stop") }
+        return rows
+    }
+
+    /// Orders in other apps of a new Mac that should need no AI. For the test Macs of GitHub: it opens windows and tabs and leaves them open.
+    private static func others(_ engine: Engine) async -> [[String: Any]] {
+        var rows: [[String: Any]] = []
+        let finder = "com.apple.finder", safari = "com.apple.Safari", settings = "com.apple.systempreferences", edit = "com.apple.TextEdit", maps = "com.apple.Maps", calc = "com.apple.calculator"
+        engine.fence = [finder, safari, settings, edit, maps, calc, "com.apple.AppStore", "com.apple.Photos", "com.apple.iCal", "com.apple.reminders", "com.apple.Notes", "com.apple.weather", "com.apple.clock"]; engine.asks = false
+        engine.reflexOff = true
+        let screen = Screen()
+        // The order, the app it must end in, and words that must show there. Several words with | between them: any of them.
+        let orders: [(String, String, String)] = [
+            ("open System Settings and click Appearance", settings, "Appearance"), ("click Displays", settings, "Displays"), ("打開系統設定，撳 Wallpaper", settings, "Wallpaper"),
+            ("open Finder", finder, ""), ("open Finder and go to Applications", finder, "Applications"), ("go to Desktop", finder, "Desktop"), ("open my Downloads folder", finder, "Downloads"),
+            ("open Safari", safari, ""), ("open Safari and open a new tab", safari, ""), ("open wikipedia", safari, "wikipedia"), ("open Safari and search Wikipedia for Saturn", safari, "Saturn"),
+            ("scroll down", safari, ""), ("scroll to the bottom", safari, ""), ("碌返上頂", safari, ""), ("在維基百科搜尋土星", safari, "土星|Search"), ("close this tab", safari, ""),
+            ("open Calculator, press 5 and press 6", calc, "56"), ("打開計算機，按七，再按八", calc, "78"),
+            ("open the Clock app", "com.apple.clock", ""), ("open Weather", "com.apple.weather", ""), ("去提醒事項", "com.apple.reminders", ""), ("open Reminders and click New List", "com.apple.reminders", ""),
+            ("take a screenshot", "", ""), ("open TextEdit", edit, ""),
+        ]
+        for o in orders {
+            engine.order(o.0)
+            for _ in 0..<800 where engine.running { try? await sleepMS(25) }
+            try? await sleepMS(1500)
+            let f = Front.current(), words = f == nil ? [] : await screen.words(f!)
+            let shot = f == nil ? nil : await screen.scan(f!), all = words + (shot?.targets.map(\.label) ?? [])
+            let shows = o.2.isEmpty || o.2.split(separator: "|").contains { w in all.contains { $0.filter { $0 != "\u{200E}" }.localizedCaseInsensitiveContains(w) } }
+            var row: [String: Any] = ["mode": o.0, "right": (o.1.isEmpty || f?.bundle == o.1) && shows, "front": f?.name ?? "none", "status": engine.status, "clicked": engine.clicked, "plan": engine.planned, "ai": engine.lastTiming["rounds"] ?? 0]
+            for k in ["lane", "first_action_ms", "total_ms", "quick_parts"] { row[k] = engine.lastTiming[k] }
+            if row["right"] as? Bool != true || (row["ai"] as? Int ?? 0) > 0 { row["targets"] = shot?.targets.prefix(40).map { "\($0.role):\($0.label.prefix(30))" }; row["shows"] = words.prefix(15).map { String($0.prefix(40)) } }
+            rows.append(row)
+        }
         return rows
     }
 

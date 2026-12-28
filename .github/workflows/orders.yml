@@ -77,3 +77,18 @@ jobs:
           .build/debug/Dive --bench-reflex --wide; echo "--- wide"; python3 -c "import json,os,collections;r=json.load(open(os.path.expanduser('~/Library/Logs/OpenGlide/bench.json')));print(len(r), collections.Counter(x['result'] for x in r))"
           .build/debug/Dive --bench-reflex --again; echo "--- again"; cat ~/Library/Logs/OpenGlide/bench.json | head -c 600
           .build/debug/Dive --bench-reflex; echo "--- reflex"; python3 -c "import json,os,collections;r=json.load(open(os.path.expanduser('~/Library/Logs/OpenGlide/bench.json')));print(len(r), r[0])"; rm -f ~/stand-in.jsonl
+
+  # Orders in many apps of a new Mac that need no AI.
+  apps:
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: swift build
+      - name: Give orders in other apps
+        run: |
+          mkdir -p ~/.local/bin; cp Support/test/stand-in-claude ~/.local/bin/claude
+          .build/debug/Dive --bench-apps & p=$!
+          for i in $(seq 420); do sleep 1; kill -0 $p 2>/dev/null || break; done; kill $p 2>/dev/null || true
+          echo "--- result"; cat ~/Library/Logs/OpenGlide/bench.json
+          echo "--- asked"; cat ~/stand-in.jsonl
