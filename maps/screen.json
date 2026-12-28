@@ -1,0 +1,54 @@
+{
+  "app" : "Maps",
+  "bundle" : "com.apple.Maps",
+  "complete" : true,
+  "picture_ms" : 67,
+  "pictures" : true,
+  "scan_ms" : 176,
+  "size" : [
+    960,
+    1200
+  ],
+  "targets" : [
+    [
+      "menu",
+      "Maps"
+    ],
+    [
+      "menu",
+      "File"
+    ],
+    [
+      "menu",
+      "Edit"
+    ],
+    [
+      "menu",
+      "View"
+    ],
+    [
+      "menu",
+      "Window"
+    ],
+    [
+      "menu",
+      "Help"
+    ],
+    [
+      "button",
+      "Not Now"
+    ],
+    [
+      "button",
+      "Enable Notifications"
+    ]
+  ],
+  "trusted" : true,
+  "words" : [
+    "Get Notified when Friends Share Their ETAs",
+    "Notifications include shared ETAs and updates about your photos and reports.",
+    "Not Now",
+    "Enable Notifications"
+  ],
+  "words_ms" : 7
+}

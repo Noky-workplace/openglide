@@ -1,0 +1,59 @@
+{
+  "app" : "Notes",
+  "bundle" : "com.apple.Notes",
+  "complete" : true,
+  "picture_ms" : 96,
+  "pictures" : true,
+  "scan_ms" : 8,
+  "size" : [
+    950,
+    1200
+  ],
+  "targets" : [
+    [
+      "menu",
+      "Notes"
+    ],
+    [
+      "menu",
+      "File"
+    ],
+    [
+      "menu",
+      "Edit"
+    ],
+    [
+      "menu",
+      "Format"
+    ],
+    [
+      "menu",
+      "View"
+    ],
+    [
+      "menu",
+      "Window"
+    ],
+    [
+      "menu",
+      "Help"
+    ],
+    [
+      "button",
+      "Continue"
+    ]
+  ],
+  "trusted" : true,
+  "words" : [
+    "Great new tools for notes synced to your Apple Account.",
+    "Welcome to Notes",
+    "Organize Your Thoughts",
+    "Format your notes with tables, titles, checklists, and text styles.",
+    "Note to Self, or with Anyone",
+    "Invite others to view or make changes to a note.",
+    "Capture documents, audio, photos, and more for a richer Notes experience.",
+    "Add Almost Anything",
+    "Continue"
+  ],
+  "words_ms" : 1
+}

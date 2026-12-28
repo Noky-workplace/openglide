@@ -1,0 +1,182 @@
+{
+  "app" : "Finder",
+  "bundle" : "com.apple.finder",
+  "complete" : true,
+  "picture_ms" : 104,
+  "pictures" : true,
+  "scan_ms" : 72,
+  "size" : [
+    1200,
+    569
+  ],
+  "targets" : [
+    [
+      "menu",
+      "Finder"
+    ],
+    [
+      "menu",
+      "File"
+    ],
+    [
+      "menu",
+      "Edit"
+    ],
+    [
+      "menu",
+      "View"
+    ],
+    [
+      "menu",
+      "Go"
+    ],
+    [
+      "menu",
+      "Window"
+    ],
+    [
+      "menu",
+      "Help"
+    ],
+    [
+      "window button",
+      ""
+    ],
+    [
+      "window button",
+      "this button also has an action to zoom the window"
+    ],
+    [
+      "window button",
+      ""
+    ],
+    [
+      "menu",
+      "Group"
+    ],
+    [
+      "menu",
+      "Action"
+    ],
+    [
+      "search",
+      "Search"
+    ],
+    [
+      "row",
+      "Recents"
+    ],
+    [
+      "row",
+      "Shared"
+    ],
+    [
+      "row",
+      "Favorites"
+    ],
+    [
+      "row",
+      "Applications"
+    ],
+    [
+      "row",
+      "Desktop"
+    ],
+    [
+      "row",
+      "Documents"
+    ],
+    [
+      "row",
+      "Downloads"
+    ],
+    [
+      "row",
+      "Locations"
+    ],
+    [
+      "row",
+      "iCloud Drive"
+    ],
+    [
+      "row",
+      "runner"
+    ],
+    [
+      "row",
+      "Macintosh HD"
+    ],
+    [
+      "row",
+      "AirDrop"
+    ],
+    [
+      "button",
+      ""
+    ],
+    [
+      "radio",
+      "icon view"
+    ],
+    [
+      "radio",
+      "list view"
+    ],
+    [
+      "radio",
+      "column view"
+    ],
+    [
+      "radio",
+      "gallery view"
+    ]
+  ],
+  "trusted" : true,
+  "words" : [
+    "runner",
+    "sidebar",
+    "Recents",
+    "clock",
+    "Shared",
+    "Shared Folder",
+    "Favorites",
+    "Applications",
+    "Desktop",
+    "Documents",
+    "document",
+    "Downloads",
+    "Arrow Down Circle",
+    "Locations",
+    "iCloud Drive",
+    "iCloud",
+    "home",
+    "Macintosh HD",
+    "AirDrop",
+    "icon view",
+    "actionarchivecache",
+    "actions-runner",
+    "bootstrap",
+    "hostedtoolcache",
+    "image-generation",
+    "imagedata.json",
+    "Movies",
+    "Music",
+    "Pictures",
+    "Public",
+    "software-report.json",
+    "software-report.md",
+    "work",
+    "Back\/Forward",
+    "back",
+    "forward",
+    "list view",
+    "column view",
+    "gallery view",
+    "Group",
+    "Share",
+    "Edit Tags",
+    "Action",
+    "Search"
+  ],
+  "words_ms" : 28
+}

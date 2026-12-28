@@ -1,0 +1,149 @@
+{
+  "app" : "Calculator",
+  "bundle" : "com.apple.calculator",
+  "complete" : true,
+  "picture_ms" : 147,
+  "pictures" : true,
+  "scan_ms" : 115,
+  "size" : [
+    460,
+    816
+  ],
+  "targets" : [
+    [
+      "menu",
+      "Calculator"
+    ],
+    [
+      "menu",
+      "Edit"
+    ],
+    [
+      "menu",
+      "View"
+    ],
+    [
+      "menu",
+      "Window"
+    ],
+    [
+      "menu",
+      "Help"
+    ],
+    [
+      "window button",
+      ""
+    ],
+    [
+      "window button",
+      ""
+    ],
+    [
+      "button",
+      "Show Sidebar"
+    ],
+    [
+      "button",
+      "Mode"
+    ],
+    [
+      "button",
+      "Delete"
+    ],
+    [
+      "button",
+      "All Clear"
+    ],
+    [
+      "button",
+      "Percent"
+    ],
+    [
+      "button",
+      "Divide"
+    ],
+    [
+      "button",
+      "7"
+    ],
+    [
+      "button",
+      "8"
+    ],
+    [
+      "button",
+      "9"
+    ],
+    [
+      "button",
+      "Multiply"
+    ],
+    [
+      "button",
+      "4"
+    ],
+    [
+      "button",
+      "5"
+    ],
+    [
+      "button",
+      "6"
+    ],
+    [
+      "button",
+      "Subtract"
+    ],
+    [
+      "button",
+      "1"
+    ],
+    [
+      "button",
+      "2"
+    ],
+    [
+      "button",
+      "3"
+    ],
+    [
+      "button",
+      "Add"
+    ],
+    [
+      "button",
+      "Change Sign"
+    ],
+    [
+      "button",
+      "0"
+    ],
+    [
+      "button",
+      "Point"
+    ],
+    [
+      "button",
+      "Equals"
+    ]
+  ],
+  "trusted" : true,
+  "words" : [
+    "Calculator",
+    "Edit field",
+    "‎0",
+    "Delete",
+    "All Clear",
+    "Percent",
+    "Divide",
+    "Multiply",
+    "Subtract",
+    "Add",
+    "Change Sign",
+    "Point",
+    "Equals",
+    "Show Sidebar",
+    "Mode"
+  ],
+  "words_ms" : 10
+}

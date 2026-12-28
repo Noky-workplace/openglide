@@ -1,0 +1,186 @@
+{
+  "app" : "System Settings",
+  "bundle" : "com.apple.systempreferences",
+  "complete" : true,
+  "picture_ms" : 147,
+  "pictures" : true,
+  "scan_ms" : 193,
+  "size" : [
+    1200,
+    1037
+  ],
+  "targets" : [
+    [
+      "menu",
+      "System Settings"
+    ],
+    [
+      "menu",
+      "Edit"
+    ],
+    [
+      "menu",
+      "View"
+    ],
+    [
+      "menu",
+      "Window"
+    ],
+    [
+      "menu",
+      "Help"
+    ],
+    [
+      "window button",
+      ""
+    ],
+    [
+      "window button",
+      ""
+    ],
+    [
+      "window button",
+      ""
+    ],
+    [
+      "search",
+      "Search"
+    ],
+    [
+      "row",
+      "Sign in, with your Apple Account"
+    ],
+    [
+      "row",
+      "1"
+    ],
+    [
+      "row",
+      "Wi‑Fi"
+    ],
+    [
+      "row",
+      "Bluetooth"
+    ],
+    [
+      "row",
+      "Network"
+    ],
+    [
+      "row",
+      "Energy"
+    ],
+    [
+      "row",
+      "General"
+    ],
+    [
+      "row",
+      "Accessibility"
+    ],
+    [
+      "row",
+      "Appearance"
+    ],
+    [
+      "row",
+      "Desktop & Dock"
+    ],
+    [
+      "row",
+      "Displays"
+    ],
+    [
+      "row",
+      "Menu Bar"
+    ],
+    [
+      "row",
+      "Siri"
+    ],
+    [
+      "row",
+      "Spotlight"
+    ],
+    [
+      "row",
+      "Wallpaper"
+    ],
+    [
+      "button",
+      ""
+    ],
+    [
+      "button",
+      "About"
+    ],
+    [
+      "button",
+      "Software Update"
+    ],
+    [
+      "button",
+      "Storage"
+    ],
+    [
+      "button",
+      "AppleCare & Warranty"
+    ],
+    [
+      "button",
+      "AirDrop & Continuity"
+    ],
+    [
+      "button",
+      "AutoFill & Passwords"
+    ],
+    [
+      "button",
+      "Date & Time"
+    ],
+    [
+      "button",
+      "Language & Region"
+    ],
+    [
+      "button",
+      "Login Items & Extensions"
+    ],
+    [
+      "button",
+      ""
+    ]
+  ],
+  "trusted" : true,
+  "words" : [
+    "Sidebar",
+    "Sign in, with your Apple Account",
+    "Software Update Available, 1 new item",
+    "Wi‑Fi",
+    "Bluetooth",
+    "Network",
+    "Energy",
+    "General",
+    "Accessibility",
+    "Appearance",
+    "Desktop & Dock",
+    "Displays",
+    "Menu Bar",
+    "Siri",
+    "Spotlight",
+    "Wallpaper",
+    "Manage your overall setup and preferences for Mac, such as software updates, device language, AirDrop, and more.",
+    "About",
+    "Software Update",
+    "Storage",
+    "AppleCare & Warranty",
+    "AirDrop & Continuity",
+    "AutoFill & Passwords",
+    "Date & Time",
+    "Language & Region",
+    "Login Items & Extensions",
+    "Back",
+    "Forward"
+  ],
+  "words_ms" : 61
+}

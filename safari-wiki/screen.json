@@ -1,0 +1,105 @@
+{
+  "app" : "Safari",
+  "bundle" : "com.apple.Safari",
+  "complete" : true,
+  "picture_ms" : 207,
+  "pictures" : true,
+  "scan_ms" : 21,
+  "size" : [
+    1200,
+    790
+  ],
+  "targets" : [
+    [
+      "menu",
+      "Safari"
+    ],
+    [
+      "menu",
+      "File"
+    ],
+    [
+      "menu",
+      "Edit"
+    ],
+    [
+      "menu",
+      "View"
+    ],
+    [
+      "menu",
+      "History"
+    ],
+    [
+      "menu",
+      "Bookmarks"
+    ],
+    [
+      "menu",
+      "Window"
+    ],
+    [
+      "menu",
+      "Help"
+    ],
+    [
+      "window button",
+      ""
+    ],
+    [
+      "window button",
+      "this button also has an action to zoom the window"
+    ],
+    [
+      "window button",
+      ""
+    ],
+    [
+      "button",
+      "Share"
+    ],
+    [
+      "button",
+      "New Tab"
+    ],
+    [
+      "button",
+      "Tab Overview"
+    ],
+    [
+      "button",
+      "show sidebar"
+    ],
+    [
+      "menu",
+      "Tab Group picker"
+    ],
+    [
+      "button",
+      "Show Reader"
+    ],
+    [
+      "field",
+      "smart search field"
+    ],
+    [
+      "button",
+      "Reload this page"
+    ]
+  ],
+  "trusted" : true,
+  "words" : [
+    "Hong Kong - Wikipedia",
+    "show sidebar",
+    "Tab Group picker",
+    "Go back",
+    "Go forward",
+    "Show Reader",
+    "Add page to Reading List",
+    "Reload this page",
+    "Share",
+    "New Tab",
+    "Tab Overview"
+  ],
+  "words_ms" : 5
+}

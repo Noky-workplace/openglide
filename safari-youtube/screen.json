@@ -1,0 +1,265 @@
+{
+  "app" : "Safari",
+  "bundle" : "com.apple.Safari",
+  "complete" : true,
+  "picture_ms" : 218,
+  "pictures" : true,
+  "scan_ms" : 111,
+  "size" : [
+    1200,
+    790
+  ],
+  "targets" : [
+    [
+      "menu",
+      "Safari"
+    ],
+    [
+      "menu",
+      "File"
+    ],
+    [
+      "menu",
+      "Edit"
+    ],
+    [
+      "menu",
+      "View"
+    ],
+    [
+      "menu",
+      "History"
+    ],
+    [
+      "menu",
+      "Bookmarks"
+    ],
+    [
+      "menu",
+      "Window"
+    ],
+    [
+      "menu",
+      "Help"
+    ],
+    [
+      "window button",
+      ""
+    ],
+    [
+      "window button",
+      "this button also has an action to zoom the window"
+    ],
+    [
+      "window button",
+      ""
+    ],
+    [
+      "button",
+      "Share"
+    ],
+    [
+      "button",
+      "New Tab"
+    ],
+    [
+      "button",
+      "Tab Overview"
+    ],
+    [
+      "tab",
+      "Hong Kong - Wikipedia"
+    ],
+    [
+      "tab",
+      "lofi - YouTube"
+    ],
+    [
+      "button",
+      "show sidebar"
+    ],
+    [
+      "menu",
+      "Tab Group picker"
+    ],
+    [
+      "button",
+      "Page Menu"
+    ],
+    [
+      "field",
+      "smart search field"
+    ],
+    [
+      "button",
+      "Reload this page"
+    ],
+    [
+      "button",
+      "Guide"
+    ],
+    [
+      "link",
+      "YouTube Home"
+    ],
+    [
+      "link",
+      "Sign in"
+    ],
+    [
+      "link",
+      "Home"
+    ],
+    [
+      "link",
+      "Shorts"
+    ],
+    [
+      "link",
+      "Subscriptions"
+    ],
+    [
+      "link",
+      "More"
+    ],
+    [
+      "button",
+      "Action menu"
+    ],
+    [
+      "link",
+      "Go to channel Lofi Girl"
+    ],
+    [
+      "button",
+      "Action menu"
+    ],
+    [
+      "link",
+      "Go to channel The Japanese Town"
+    ],
+    [
+      "button",
+      "Clear search query"
+    ],
+    [
+      "button",
+      "Search"
+    ],
+    [
+      "button",
+      "Search with your voice"
+    ],
+    [
+      "button",
+      "Settings"
+    ],
+    [
+      "button",
+      "Search filters"
+    ],
+    [
+      "link",
+      "christmas lofi 🎄 8 hours of cozy holiday music 8 hours"
+    ],
+    [
+      "link",
+      "Lofi Girl"
+    ],
+    [
+      "link",
+      "90's Chill Lofi ☕️ Study Music Lofi Rain Chillhop Beats ☔️ Lofi Rain Playlist 11 hours, 53 minutes"
+    ],
+    [
+      "link",
+      "The Japanese Town"
+    ],
+    [
+      "search",
+      "Search"
+    ],
+    [
+      "radio",
+      "All"
+    ],
+    [
+      "radio",
+      "Shorts"
+    ],
+    [
+      "radio",
+      "Unwatched"
+    ],
+    [
+      "radio",
+      "Videos"
+    ],
+    [
+      "radio",
+      "Recently uploaded"
+    ],
+    [
+      "radio",
+      "Live"
+    ]
+  ],
+  "trusted" : true,
+  "words" : [
+    "lofi - YouTube",
+    "Guide",
+    "YouTube Home",
+    "Clear search query",
+    "Search",
+    "Search with your voice",
+    "tooltip",
+    "Settings",
+    "Sign in",
+    "Home",
+    "Shorts",
+    "Subscriptions",
+    "More",
+    "All",
+    "Unwatched",
+    "Videos",
+    "Recently uploaded",
+    "Live",
+    "Search filters",
+    "christmas lofi 🎄 8 hours of cozy holiday music 8 hours",
+    "christmas lofi 🎄 8 hours of cozy holiday music",
+    "Action menu",
+    "1.3M",
+    "3w ago",
+    "Go to channel Lofi Girl",
+    "Lofi Girl",
+    "Official Artist Channel",
+    "Get ready to settle into the most peaceful Christmas of the year. This 8-hour Christmas",
+    "lofi",
+    "mix gathers",
+    "Lofi",
+    "Girl's coziest tracks, ...",
+    "90's Chill Lofi ☕️ Study Music Lofi Rain Chillhop Beats ☔️ Lofi Rain Playlist 11 hours, 53 minutes",
+    "90's Chill Lofi ☕️ Study Music Lofi Rain Chillhop Beats ☔️ Lofi Rain Playlist",
+    "33M",
+    "Streamed 2y ago",
+    "Go to channel The Japanese Town",
+    "The Japanese Town",
+    "The Japanese Town is dedicated for",
+    "beats &",
+    "rain music. We present relaxing rain Atmosphere and",
+    "ambience which is ...",
+    "4K",
+    "show sidebar",
+    "Tab Group picker",
+    "Go back",
+    "Go forward",
+    "Page Menu",
+    "Add page to Reading List",
+    "Reload this page",
+    "Share",
+    "New Tab",
+    "Tab Overview",
+    "Tab bar, 2 tabs",
+    "Hong Kong - Wikipedia"
+  ],
+  "words_ms" : 61
+}

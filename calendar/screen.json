@@ -1,0 +1,162 @@
+{
+  "app" : "Calendar",
+  "bundle" : "com.apple.iCal",
+  "complete" : true,
+  "picture_ms" : 108,
+  "pictures" : true,
+  "scan_ms" : 71,
+  "size" : [
+    1200,
+    767
+  ],
+  "targets" : [
+    [
+      "menu",
+      "Calendar"
+    ],
+    [
+      "menu",
+      "File"
+    ],
+    [
+      "menu",
+      "Edit"
+    ],
+    [
+      "menu",
+      "View"
+    ],
+    [
+      "menu",
+      "Window"
+    ],
+    [
+      "menu",
+      "Help"
+    ],
+    [
+      "window button",
+      ""
+    ],
+    [
+      "window button",
+      "this button also has an action to zoom the window"
+    ],
+    [
+      "window button",
+      ""
+    ],
+    [
+      "button",
+      "Add Event"
+    ],
+    [
+      "button",
+      "previous month"
+    ],
+    [
+      "button",
+      "Today"
+    ],
+    [
+      "button",
+      "next month"
+    ],
+    [
+      "search",
+      "Search"
+    ],
+    [
+      "radio",
+      "Calendars"
+    ],
+    [
+      "radio",
+      "Inbox"
+    ],
+    [
+      "radio",
+      "Day"
+    ],
+    [
+      "radio",
+      "Week"
+    ],
+    [
+      "radio",
+      "Month"
+    ],
+    [
+      "radio",
+      "Year"
+    ]
+  ],
+  "trusted" : true,
+  "words" : [
+    "Calendar",
+    "Month Calendar Area",
+    "Sunday, November 29",
+    "Monday, November 30",
+    "Tuesday, December 1",
+    "Wednesday, December 2",
+    "Thursday, December 3",
+    "Friday, December 4",
+    "Saturday, December 5",
+    "Hanukkah (1st day). December 5, 2026, All-Day",
+    "Holiday",
+    "Sunday, December 6",
+    "Monday, December 7",
+    "Tuesday, December 8",
+    "Wednesday, December 9",
+    "Thursday, December 10",
+    "Friday, December 11",
+    "Saturday, December 12",
+    "Sunday, December 13",
+    "Monday, December 14",
+    "Tuesday, December 15",
+    "Wednesday, December 16",
+    "Thursday, December 17",
+    "Friday, December 18",
+    "Saturday, December 19",
+    "Sunday, December 20",
+    "Monday, December 21",
+    "Tuesday, December 22",
+    "Wednesday, December 23",
+    "Thursday, December 24",
+    "Christmas Eve. December 24, 2026, All-Day",
+    "Friday, December 25",
+    "Christmas Day. December 25, 2026, All-Day",
+    "Saturday, December 26",
+    "Kwanzaa. December 26, 2026, All-Day",
+    "Sunday, December 27",
+    "Today, Monday, December 28",
+    "Tuesday, December 29",
+    "Wednesday, December 30",
+    "Thursday, December 31",
+    "New Year’s Eve. December 31, 2026, All-Day",
+    "Friday, January 1",
+    "New Year’s Day. January 1, 2027, All-Day",
+    "Saturday, January 2",
+    "Sunday, January 3",
+    "Monday, January 4",
+    "Tuesday, January 5",
+    "Wednesday, January 6",
+    "Thursday, January 7",
+    "Friday, January 8",
+    "Saturday, January 9",
+    "previous month",
+    "Today",
+    "next month",
+    "December 2026",
+    "Calendars",
+    "Inbox",
+    "Add Event",
+    "View",
+    "Day",
+    "Week",
+    "Month",
+    "Year",
+    "Search"
+  ],
+  "words_ms" : 58
+}

@@ -1,0 +1,69 @@
+{
+  "app" : "Reminders",
+  "bundle" : "com.apple.reminders",
+  "complete" : true,
+  "picture_ms" : 176,
+  "pictures" : true,
+  "scan_ms" : 13,
+  "size" : [
+    1200,
+    1081
+  ],
+  "targets" : [
+    [
+      "menu",
+      "Reminders"
+    ],
+    [
+      "menu",
+      "File"
+    ],
+    [
+      "menu",
+      "Edit"
+    ],
+    [
+      "menu",
+      "View"
+    ],
+    [
+      "menu",
+      "Window"
+    ],
+    [
+      "menu",
+      "Help"
+    ],
+    [
+      "button",
+      "Continue"
+    ],
+    [
+      "window button",
+      ""
+    ],
+    [
+      "window button",
+      "this button also has an action to zoom the window"
+    ],
+    [
+      "window button",
+      ""
+    ]
+  ],
+  "trusted" : true,
+  "words" : [
+    "Reminders",
+    "Welcome to Reminders",
+    "Quick Creation",
+    "Simply type in your list, ask Siri, or add a reminder from your Calendar app.",
+    "Grocery Shopping",
+    "Create a Grocery List that automatically sorts items you add by category.",
+    "Easy Sharing",
+    "Collaborate on a list, and even assign individual tasks.",
+    "Powerful Organization",
+    "Create new lists to match your needs, categorize reminders with tags, and manage reminders around your work flow with Smart Lists.",
+    "Continue"
+  ],
+  "words_ms" : 3
+}
