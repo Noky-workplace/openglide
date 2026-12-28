@@ -71,8 +71,10 @@ public enum OpenTalk: Equatable, Sendable {
     public static func joins(_ old: String, _ new: String, gap: Double = 2, words: Spoken = .current) -> Bool {
         guard kind(old, words: words) == .request, kind(new, words: words) == .request, !corrects(new, words: words), direct(new) == nil else { return false }
         let first = plain(new).split(separator: " ").first.map(String.init) ?? ""
-        return gap < quickGap || pause(after: old, words: words) >= 1 || carriesOn.contains(first)
+        return pause(after: old, words: words) >= 1 || carriesOn.contains(first) || gap < quickGap && !fresh.contains(first) && !needsObject.contains(first) && !Clauses.verbs.contains(first)
     }
+    /// Words that begin a sentence of their own.
+    private static let fresh: Set<String> = ["yeah", "yes", "no", "ok", "okay", "so", "well", "oh", "hey", "i", "i'm", "he", "she", "we", "you", "they", "it", "it's", "what", "can", "will", "is", "do", "did", "never", "actually"]
     private static let carriesOn: Set<String> = ["and", "or", "to", "in", "into", "on", "with", "for", "from", "about", "that", "which", "saying", "called", "named", "because", "then", "at", "by", "of"]
 
     /// A bare command word such as "open" still needs its object.

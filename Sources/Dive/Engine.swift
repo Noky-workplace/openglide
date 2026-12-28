@@ -643,7 +643,12 @@ private final class NoBrain: Brain {
         var r = router
         guard !key.isEmpty, ahead.guesses < ai.earlyPlans, ahead.guess?.key != key else { return }
         guard OpenTalk.kind(text) == .request, paused || OpenTalk.pause(after: text) < 1 else { ahead.miss = "unfinished"; return }
-        guard r.match(text, now: ProcessInfo.processInfo.systemUptime) == nil else { ahead.miss = "router"; return }
+        // "Open the second video" looks like an app name until no such app is found, see work().
+        switch r.match(text, now: ProcessInfo.processInfo.systemUptime) {
+        case nil: break
+        case .steps(let steps)?: if case .open(let name)? = steps.first, apps.find(name) == nil { break }; fallthrough
+        default: ahead.miss = "router"; return
+        }
         let id = ahead.id, opening = ahead.shot, first = early
         Task { [weak self] in
             let base: Shot? = if let opening { await opening.value } else { await first?.value }

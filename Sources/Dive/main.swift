@@ -586,12 +586,12 @@ extension HUDState {
             try? await sleepMS(400); if words { engine.mic.onWords(text, 0.65) } else { engine.mic.onCleared() }
         }
         func part(_ name: String, _ body: () async -> Void) async {
-            let clicks = engine.clicked.count
             await body()
             for _ in 0..<600 where engine.running { try? await sleepMS(25) }
             try? await sleepMS(700)
-            var row: [String: Any] = ["mode": name, "status": engine.status, "clicked": Array(engine.clicked.dropFirst(clicks)), "plan": engine.planned, "pictures_allowed": Look.allowed, "keys": engine.seenKeys]
+            var row: [String: Any] = ["mode": name, "status": engine.status, "clicked": engine.clicked, "plan": engine.planned, "pictures_allowed": Look.allowed, "keys": engine.seenKeys]
             for k in ["steps", "cut", "pictures", "picture_ms", "brain_first_ms", "first_action_ms", "total_ms", "early_plan_used", "early_plan_miss", "rounds"] { row[k] = engine.lastTiming[k] }
+            if let front = Front.current() { row["app"] = front.name; row["shows"] = await Screen().words(front).filter { $0.count > 60 || $0.contains("2027") || $0.contains("Today") }.prefix(5).map { String($0.prefix(90)) } }
             engine.seenKeys = []; rows.append(row)
         }
         await part("plain") { await say("go to next month") }
