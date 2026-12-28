@@ -216,9 +216,9 @@ private struct HomePage<M: DiveModel>: View {
                     RowDivider()
                 }
                 SettingRow("Accessibility", symbol: "accessibility", tint: .blue,
-                           detail: permissions.trusted ? "On" : "Lets OpenGlide click, type and scroll for you.") {
+                           detail: permissions.trusted ? "On" : "Lets OpenGlide click, type and scroll for you. Press Turn On, then switch on OpenGlide in the list.") {
                     if permissions.trusted { Done() } else {
-                        Button("Turn On") { openAccessibilitySettings() }.buttonStyle(.borderedProminent).tint(.dive)
+                        Button("Turn On") { StalePermissions.askAgain() }.buttonStyle(.borderedProminent).tint(.dive)
                     }
                 }
                 if let hears = permissions.hears {
@@ -431,7 +431,7 @@ private struct GeneralPage: View {
         SettingsSection("Privacy") { PrivacyToggle() }
         SettingsSection("Permissions") {
             SettingRow("Accessibility", symbol: "accessibility", tint: .blue, detail: trusted ? "On. OpenGlide can click and type." : "Off. OpenGlide cannot click or type yet.") {
-                Button("Open Settings") { openAccessibilitySettings() }
+                Button("Open Settings") { StalePermissions.askAgain() }
             }
         }
         HStack {

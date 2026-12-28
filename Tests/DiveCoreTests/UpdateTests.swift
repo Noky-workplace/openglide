@@ -122,3 +122,10 @@ private let sample = """
     // A test copy never touches the installed app's permissions.
     #expect(stale("/Users/me/openglide/.build/OpenGlide.app").isEmpty)
 }
+
+@Test func aNewDownloadIsNoticedOnce() {
+    #expect(!Updates.signerChanged(last: "a", now: "a", usedBefore: true)); #expect(Updates.signerChanged(last: "a", now: "b", usedBefore: true))
+    // The first start ever, and the first start after a version that saved nothing.
+    #expect(!Updates.signerChanged(last: nil, now: "b", usedBefore: false)); #expect(Updates.signerChanged(last: nil, now: "b", usedBefore: true))
+    #expect(!Updates.signerChanged(last: "a", now: nil, usedBefore: true))
+}

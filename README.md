@@ -42,7 +42,7 @@ Turn on "Menu bar only" under General to keep OpenGlide out of the Dock. It then
 ## Updating
 OpenGlide asks GitHub for the newest release when it starts and once a day. Only that request is made, with nothing about you. When a newer version is out, the window and the menu bar icon show an Update button.
 
-- **Installed from the download:** Update opens the releases page. Download the new version and replace the old one. macOS may then ask for the permissions again: remove the old OpenGlide row under Accessibility and add it back.
+- **Installed from the download:** Update opens the releases page. Download the new version and replace the old one. Without a paid Apple certificate, macOS sees each download as a new app. OpenGlide removes its old, dead Accessibility row by itself and asks again, so switch it on once more after an update. If it is on in the list and OpenGlide still says it is off, press **Turn On** on Home.
 - **Built from source:** Update opens Terminal and runs `git pull --ff-only` and `Support/install` in your clone.
 - **To switch it off,** turn off "Check for updates", or turn on [private mode](#private-mode).
 

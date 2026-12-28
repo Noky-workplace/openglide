@@ -143,6 +143,13 @@ public enum Updates {
         return (trusted ? [] : ["Accessibility"]) + (pictures && !sees ? ["ScreenCapture"] : [])
     }
 
+    /// Whether macOS sees this copy as another app than the last one that ran. `last` is that copy's signature rule. Copies before
+    /// 0.1.3 did not save it, so one that was used before counts as another app.
+    public static func signerChanged(last: String?, now: String?, usedBefore: Bool) -> Bool {
+        guard let now else { return false }
+        return last.map { $0 != now } ?? usedBefore
+    }
+
     /// Text for a zsh script: one argument in single quotes.
     public static func quoted(_ s: String) -> String { "'" + s.replacingOccurrences(of: "'", with: "'\\''") + "'" }
 }
