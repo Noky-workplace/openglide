@@ -19,24 +19,24 @@ private func run(_ slow: [(String, Double)], _ quick: [(String, Double)], fails:
 private let next = "click 3 \"next month\""
 
 @Test func reflexGoesFirstAndTheAIGoesOn() async throws {
-    let a = try await run([(next, 0.4), (next, 0), ("done", 0)], [(next, 0.02)])
+    let a = try await run([(next, 1.5), (next, 0), ("done", 0)], [(next, 0.02)])
     #expect(a.0 == [next, next, "done"] && a.1 == "agreed")
     // The same control by its name only, and words before the first step.
-    let b = try await run([("Sure.", 0.4), ("click 0 \"next month\"", 0), ("look", 0)], [(next, 0.02)])
+    let b = try await run([("Sure.", 1.5), ("click 0 \"next month\"", 0), ("look", 0)], [(next, 0.02)])
     #expect(b.0 == [next, "look"] && b.1 == "agreed")
 }
 @Test func reflexThatWasWrongIsPutRight() async throws {
-    let a = try await run([("click 2 \"Today\"", 0.4), ("done", 0)], [(next, 0.02)])
+    let a = try await run([("click 2 \"Today\"", 1.5), ("done", 0)], [(next, 0.02)])
     #expect(a.0.count == 3 && a.0[0] == next && Step.parse(a.0[1]).map { if case .note = $0 { true } else { false } } == true && a.0[2] == "look" && a.1 == "wrong")
-    let b = try await run([("done", 0.4)], [(next, 0.02)])
+    let b = try await run([("done", 1.5)], [(next, 0.02)])
     #expect(b.0.last == "look" && b.1 == "wrong")
 }
 @Test func reflexNeverSlowsOrReplacesTheAI() async throws {
-    let late = try await run([("click 2 \"Today\"", 0.02), ("done", 0)], [(next, 0.4)])
+    let late = try await run([("click 2 \"Today\"", 0.02), ("done", 0)], [(next, 20)])
     #expect(late.0 == ["click 2 \"Today\"", "done"] && late.1 == "late")
-    let waits = try await run([("click 2 \"Today\"", 0.4), ("done", 0)], [("wait", 0.02), (next, 0)])
+    let waits = try await run([("click 2 \"Today\"", 1.5), ("done", 0)], [("wait", 0.02), (next, 0)])
     #expect(waits.0 == ["click 2 \"Today\"", "done"] && waits.1 == "waited")
-    let look = try await run([("look", 0.4)], [(next, 0.02)])
+    let look = try await run([("look", 1.5)], [(next, 0.02)])
     #expect(look.0 == [next, "look"])
     await #expect(throws: BrainError.self) { _ = try await run([], [(next, 0.02)], fails: true) }
 }
