@@ -8,6 +8,8 @@ import SwiftUI
 @MainActor protocol DiveModel: ObservableObject {
     var handsFree: Bool { get }
     func switchHandsFree(_ on: Bool)
+    /// A typed order.
+    func order(_ text: String)
     var nameOnly: Bool { get set }
     var asks: Bool { get set }
     var eyes: Bool { get }
@@ -133,6 +135,7 @@ extension Engine: DiveModel {
     func toggleVoice() {}
     func voiceKeySaved(_ provider: VoiceProvider) -> Bool { false }
     func switchHandsFree(_ on: Bool) { handsFree = on }
+    func order(_ text: String) {}
     func setEyes(_ on: Bool) { eyes = on }
     func calibrate() {}
     func setPictures(_ on: Bool) { pictures = on }

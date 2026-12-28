@@ -44,3 +44,20 @@ jobs:
           echo "--- asked"; cat ~/stand-in.jsonl
           echo "--- live"; cat ~/stand-in-gemini.jsonl
           echo "--- log"; cat ~/Library/Logs/OpenGlide/timings.jsonl || true
+
+  # Typed orders, with and without the parts that need no AI. The stand-in waits as long as Opus 5.6 did on the owner's Mac, 1.7 s.
+  typed:
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: swift build
+      - name: Give typed orders
+        run: |
+          mkdir -p ~/.local/bin; cp Support/test/stand-in-claude ~/.local/bin/claude
+          export STAND_IN_WAIT=1.7
+          open -a Calendar; sleep 6
+          .build/debug/Dive --bench-typed & p=$!
+          for i in $(seq 420); do sleep 1; kill -0 $p 2>/dev/null || break; done; kill $p 2>/dev/null || true
+          echo "--- result"; cat ~/Library/Logs/OpenGlide/bench.json
+          echo "--- asked"; cat ~/stand-in.jsonl

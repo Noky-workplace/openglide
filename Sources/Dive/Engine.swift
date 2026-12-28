@@ -199,12 +199,16 @@ private final class NoBrain: Brain {
     private func sightHears(_ samples: [Float], _ last: Bool) {
         guard eye.on, question == nil, !(handsFree && nameOnly && calledUntil < .now), !(speaker.isAudible && !mic.echoCancelled),
               !Look.secret(Front.current()?.bundle ?? "") else { return }
-        eye.hear(samples, last: last)
-        guard last, ahead.sighted != eye.turn else { return }
+        let before = eye.turn
+        eye.hear(samples, last: last, words: !cloud.said.isEmpty)
+        // The owner went on, so the answer to the first half is of no use.
+        if eye.turn != before { ahead.sight = nil }
+        guard last, eye.hears, ahead.sighted != eye.turn else { return }
         ahead.sighted = eye.turn
         let id = ahead.id, turn = eye.turn, opening = ahead.shot, first = early
         Task { [weak self] in
-            let base: Shot? = if let opening { await opening.value } else { await first?.value }
+            var base: Shot? = if let opening { await opening.value } else { await first?.value }
+            if base == nil { base = await self?.freshShot() }
             guard let self, self.ahead.id == id, self.eye.turn == turn, let shot = base else { return }
             let text = Prompt.turn(app: shot.app, targets: shot.targets, request: LiveSight.spoken, history: self.ahead.did, talk: self.recent, others: self.lines(self.jobs), pictures: true, names: self.known)
             guard let a = self.eye.finish(text) else { return }
@@ -419,7 +423,7 @@ private final class NoBrain: Brain {
 
     init() {
         // A saved choice that no longer works stays chosen and says why. It never moves to another AI by itself.
-        let choice = testing ? ModelChoice(.claude) : .saved
+        let choice = testing && !CommandLine.arguments.contains("--bench-typed") ? ModelChoice(.claude) : .saved
         do { (fast, spare, strong) = try choice.brains(folder: Self.folder, apps: apps.names, key: choice.kind == .api ? KeyStore.read(choice.keyName) : nil) } catch {
             let none = NoBrain(error)
             (fast, spare, strong) = (none, none, NoBrain(error))
@@ -763,6 +767,11 @@ private final class NoBrain: Brain {
         return c
     }
 
+    private func freshShot() async -> Shot? {
+        guard let front = Front.current() else { return nil }
+        return await screen.scan(front)
+    }
+
     /// At most three early plans for one request, and fewer with other AIs, since each one uses the owner's plan or money.
     private func guess(_ text: String, _ key: String, direct: Bool, paused: Bool) {
         var r = router
@@ -776,7 +785,9 @@ private final class NoBrain: Brain {
         }
         let id = ahead.id, opening = ahead.shot, first = early
         Task { [weak self] in
-            let base: Shot? = if let opening { await opening.value } else { await first?.value }
+            var base: Shot? = if let opening { await opening.value } else { await first?.value }
+            // The talk began while something else ran, or another part took the first look.
+            if base == nil { base = await self?.freshShot() }
             guard let self, self.ahead.id == id, self.ahead.last == key, self.ahead.guess?.key != key, self.ahead.guesses < self.ai.earlyPlans,
                   let shot = base, shot.hasPage || self.awake.contains(shot.pid) else {
                 if let self, self.ahead.id == id, self.ahead.last == key { self.ahead.miss = base == nil ? "no scan" : "not ready" }
@@ -1218,6 +1229,14 @@ private final class NoBrain: Brain {
         return VoiceTools.screen(app: shot.app, targets: shot.targets, text: await screen.words(front))
     }
 
+    /// An order the owner typed. It is certainly for OpenGlide, and about the app behind this window.
+    func order(_ text: String) {
+        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return }
+        stepAside()
+        handle(OpenTalk.direct(text) == nil ? "Glide, " + text : text, from: .now)
+    }
+
     func reply(_ yes: Bool) {
         question = nil
         grace = .now + .milliseconds(700)
@@ -1528,16 +1547,83 @@ private final class NoBrain: Brain {
             return try await plan(text, shot)
         case nil: break
         }
-        // The live model heard the voice itself, so it does not matter how the words were written down.
-        if job.after.isEmpty, let s = ahead.sight, s.turn == eye.turn, await here()?.pid == s.shot.pid {
-            return try await plan(text, s.shot, did: ahead.did, guess: merged(s, ahead.guess?.key == text.searchKey ? ahead.guess : nil))
+        // Parts that name an app or a control exactly need no AI. It gets the rest, and is told what is done.
+        let done = job.earlier.isEmpty && ahead.did.isEmpty ? try await quick(text, early) : (did: [], all: false, shot: nil)
+        if done.all { mark.lane = "instant"; return log() }
+        if !done.did.isEmpty {
+            mark.quick = done.did.count
+            return try await plan(text, try await look(), did: job.trail + done.did)
         }
-        if eye.on, mark.sight.isEmpty { mark.sight = ahead.sight == nil ? "none" : "old" }
+        // The live model heard the voice itself, so it does not matter how the words were written down.
+        if job.after.isEmpty, let s = ahead.sight {
+            if await here()?.pid == s.shot.pid {
+                return try await plan(text, s.shot, did: ahead.did, guess: merged(s, ahead.guess?.key == text.searchKey ? ahead.guess : nil))
+            }
+            mark.sight = "other app"
+        }
+        if eye.on, mark.sight.isEmpty { mark.sight = "none" }
         if job.after.isEmpty, let g = ahead.guess, g.key == text.searchKey, await here()?.pid == g.shot.pid { return try await plan(text, g.shot, did: ahead.did, guess: g) }
         let changed = job.trail
         let (shot, note, past) = await pointed(try await look(early), OpenTalk.points(text) ? ahead.spot ?? spot() : nil)
         mark.pointed = past != nil
         try await plan(text, shot, did: changed + ahead.did + (past.map { [$0] } ?? []), pointing: note)
+    }
+
+    /// Test mode only: every order goes to the AI, to compare.
+    var quickOff = false
+    /// Does the first parts of an order that name an app or a control exactly, up to the first one that does not.
+    /// `all`: nothing is left. A step that Safety would ask about stays with the AI's plan, which asks in the usual way.
+    private func quick(_ text: String, _ early: Task<Shot?, Never>?) async throws -> (did: [String], all: Bool, shot: Shot?) {
+        // "Actually", "instead" and the like are about other work. "Wait until" and "if" need thought.
+        guard !OpenTalk.corrects(text), !OpenTalk.points(text), panel == nil else { return ([], false, nil) }
+        let parts = Quick.parts(text)
+        // "Open Calculator, no wait, Calendar": the AI reads the whole of it first.
+        guard !quickOff, parts.count <= 5, !parts.contains(where: { OpenTalk.corrects($0) }) else { return ([], false, nil) }
+        // OpenGlide's own window may still be closing after a typed order.
+        for _ in 0..<25 where await here() == nil { try await sleepMS(20) }
+        var did: [String] = [], shot: Shot?, expect: (String) -> Bool = { _ in false }
+        func open(_ name: String) async throws -> Bool {
+            guard let app = apps.find(name), app.exact, app.url.pathExtension == "app", let bundle = Bundle(url: app.url)?.bundleIdentifier, fence.isEmpty || fence.contains(bundle),
+                  Safety.checkOpen(app: app.url.deletingPathExtension().lastPathComponent, bundle: bundle, alias: name, request: text) == .allow else { return false }
+            job.deciding = nil; supersede()
+            guard let what = try await perform(.open(name), in: nil) else { return false }
+            did.append(what); expect = expected(.open(name)); await follow()
+            return true
+        }
+        func click(_ name: String, bare: Bool) async throws -> Bool {
+            let now: Shot, i: Int
+            if did.isEmpty {
+                // Words alone in a longer order are a part of something else.
+                if bare, parts.count > 1 { return false }
+                let s: Shot = if let shot { shot } else { try await look(early) }
+                shot = s
+                guard s.complete, let n = Quick.control(name, bare: bare, in: s.targets) else { return false }
+                (now, i) = (s, n)
+            } else {
+                // The step before changed the screen, so the name must show up on the new one and stay.
+                guard !bare, let s = shot == nil ? try await look() : shot, let hit = try await byName(name, typing: false, in: s, moved: true, expect: expect).hit,
+                      Quick.control(name, bare: false, in: hit.0.targets) == hit.1 else { return false }
+                (now, i) = hit
+            }
+            guard Safety.check(.click(i + 1), target: now.targets[i], focus: nil, bundle: now.bundle) == .allow else { return false }
+            job.deciding = nil; supersede()
+            guard let what = try await perform(.click(i + 1), in: now) else { return false }
+            did.append(what); shot = now; expect = { _ in false }
+            return true
+        }
+        for part in parts {
+            let ok: Bool
+            do {
+                switch Quick.goal(part) {
+                case nil: ok = false
+                case .app(let name)?: if try await open(name) { ok = true } else { ok = try await click(name, bare: false) }
+                case .control(let name)?: if try await click(name, bare: false) { ok = true } else { ok = try await open(name) }
+                case .only(let name, let bare)?: ok = try await click(name, bare: bare)
+                }
+            } catch is Miss { return (did, false, shot) }
+            if !ok { return (did, false, shot) }
+        }
+        return (did, true, shot)
     }
 
     private static func center() -> Front? {
@@ -2332,6 +2418,8 @@ private final class NoBrain: Brain {
         var miss = ""
         /// What ended it before it was done: a stop word, new words, more words of the same sentence, a touch or the key.
         var cut = ""
+        /// Parts done without an AI before it got the rest.
+        var quick = 0
         /// What the live screen model did for this request, and how soon after the last word.
         var sight = "", sightMS = 0.0
         /// Questions to the scout, and whether it opened the app.
@@ -2369,6 +2457,7 @@ private final class NoBrain: Brain {
         if ai.kind == .claude { row["model"] = ai.model.isEmpty ? "default" : ai.model }
         // Below zero: before the owner finished talking.
         if let a = mark.ahead { row["live_open_ms"] = Int(a) }
+        if mark.quick > 0 { row["quick_parts"] = mark.quick }
         if !mark.sight.isEmpty { row["live_screen"] = mark.sight; row["live_screen_ms"] = Int(mark.sightMS); row["live_screen_model"] = eye.inUse }
         if mark.scouts > 0 { row["scout_asked"] = mark.scouts; row["scout_opened"] = mark.scouted; row["scout_end"] = mark.scoutEnd; row["scout_ms"] = Int(mark.scoutMS) }
         if let c = job.counsel { row["advice_rounds"] = mark.advised; if let ms = c.ms { row["advice_ms"] = Int(ms) } }

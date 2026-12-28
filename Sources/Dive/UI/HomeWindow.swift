@@ -212,6 +212,7 @@ private struct HomePage<M: DiveModel>: View {
                     .font(.rowDetail).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
         }
+        OrderField(engine: engine).disabled(engine.needsAI || !permissions.trusted)
         if !ready {
             SettingsSection("Finish setup") {
                 if engine.needsAI {
@@ -286,6 +287,20 @@ private struct HomePage<M: DiveModel>: View {
             }
         }
     }
+}
+
+/// Orders without a voice. The window behind this one is the one they are about.
+private struct OrderField<M: DiveModel>: View {
+    @ObservedObject var engine: M
+    @State private var text = ""
+    var body: some View {
+        HStack(spacing: Space.s) {
+            TextField("Type an order", text: $text, prompt: Text("Or type an order, such as: open Calendar and go to next month"))
+                .textFieldStyle(.roundedBorder).controlSize(.large).onSubmit(send)
+            Button("Do It", action: send).controlSize(.large).disabled(text.trimmingCharacters(in: .whitespaces).isEmpty)
+        }
+    }
+    private func send() { let order = text; text = ""; engine.order(order) }
 }
 
 /// A green tick for a finished step.

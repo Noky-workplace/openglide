@@ -31,6 +31,8 @@ import Foundation
     var names: () -> [String] = { [] }
     /// The owner paused and the words stand still, a moment before they are certain.
     var onSettling: (String) -> Void = { _ in }
+    /// The words of this talk so far.
+    var said: String { words.text }
     /// All sound of this talk so far, and whether the owner paused or let the key go. The live screen model hears it too.
     var onSound: ([Float], Bool) -> Void = { _, _ in }
     var onClear: () -> Void = {}
