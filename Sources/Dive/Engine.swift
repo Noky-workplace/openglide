@@ -391,7 +391,7 @@ private final class NoBrain: Brain {
         let key = Reflex.gist(request)
         if history.allSatisfy({ $0.hasPrefix("note:") }), let ready = job.foreseen.removeValue(forKey: key) ?? ahead.foreseen.removeValue(forKey: key), ready.targets == targets { quick = ready.lines; outcome.foreseen = true }
         else { quick = (nerve.idle ? nerve : nerve2 ?? nerve).lines(for: Reflex.turn(app: shot.app, targets: targets, request: request, history: history)) }
-        return (Reflex.race(slow, quick: quick, in: targets, outcome: outcome) { Reflex.allows($0, in: targets, bundle: bundle, request: request) }, outcome)
+        return (Reflex.race(slow, quick: quick, in: targets, outcome: outcome) { Reflex.allows($0, in: targets, bundle: bundle, request: request, did: history) }, outcome)
     }
     /// Thinks about complicated orders while the quick AI acts. Only with a Claude plan whose quick model does not think first.
     private var thinker: Brain?

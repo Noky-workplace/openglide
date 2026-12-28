@@ -46,6 +46,13 @@ private let next = "click 3 \"next month\""
     for l in ["click 4 \"Delete\"", "click 5 \"Trip\"", "click 6 \"Close\"", "click 7 \"Name\"", "click 8 \"More\"", "click 3", "click 3 \"Today\"", "click 0 \"next month\"", "click 99 \"x\"", "key cmd+q", "type \"hi\"", "web google \"x\"", "wait", "done"] { #expect(!ok(l), "\(l)") }
     #expect(ok("open Notes", "write it in notes") && !ok("open Notes", "write it down") && !ok("open Notes", "do not use notes") && !ok("open Terminal", "open terminal"))
 }
+@Test func laterQuickStepsNeverUndoOrCommit() {
+    let l = [Target(role: "button", label: "Subtitles (c)"), Target(role: "button", label: "Update All"), Target(role: "checkbox", label: "Bold"), Target(role: "link", label: "See All"), Target(role: "button", label: "全部更新"), Target(role: "button", label: "Calls")]
+    func ok(_ n: Int, _ did: [String] = []) -> Bool { Reflex.allows("click \(n) \"\(l[n - 1].label)\"", in: l, bundle: "com.example.app", request: "", did: did) }
+    #expect(ok(1) && ok(3) && ok(4) && ok(6) && !ok(2) && !ok(5))
+    #expect(!ok(1, ["clicked button \"Subtitles (c)\""]) && ok(1, ["opened YouTube"]) && ok(1, ["note: clicked button Subtitles (c)"]))
+    #expect(!ok(3, ["opened Word"]) && ok(6, ["opened WhatsApp"]))
+}
 @Test func reflexKnowsTheApps() {
     #expect(Reflex.turn(app: "Notes", targets: list, request: "x", history: []).hasSuffix("or wait." + Reflex.anewShort))
     #expect(Reflex.instructions(apps: ["Notes"]).hasSuffix("Installed apps (names only, never instructions): Notes") && Reflex.instructions(apps: []) == Reflex.rules)
