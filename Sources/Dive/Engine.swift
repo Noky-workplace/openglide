@@ -147,6 +147,97 @@ private final class NoBrain: Brain {
         cloud.language = language.id; cloud.also = alsoSpeaks
         aiHears = cloud.key != nil && (stored ?? ai.isGemini)
         if !aiHears { cloud.stop() }
+        tuneEye()
+    }
+
+    /// Gemini Live hears the owner and watches the whole screen while they talk, and starts the first step. The AI they picked does the rest.
+    /// Off until the owner wants it: on Google's free plan, people may see what it gets.
+    let eye = LiveEye()
+    @Published private(set) var liveScreen = !testing && UserDefaults.standard.bool(forKey: "liveScreen")
+    /// What the self-test found, in one line.
+    @Published private(set) var liveScreenState = UserDefaults.standard.string(forKey: "liveScreenState") ?? ""
+    @Published private(set) var liveScreenBusy = false
+
+    func setLiveScreen(_ on: Bool) {
+        liveScreen = on
+        if !testing { UserDefaults.standard.set(on, forKey: "liveScreen") }
+        if on, !Look.allowed { CGRequestScreenCaptureAccess() }
+        tuneEye()
+        if on { testLiveScreen() }
+    }
+
+    private func tuneEye() {
+        eye.key = liveScreen && aiHears ? cloud.key : nil
+        if let m = UserDefaults.standard.string(forKey: "liveScreenModel"), let w = UserDefaults.standard.string(forKey: "liveScreenWay").flatMap(LiveSight.Way.init) { eye.best = (m, w) }
+        if handsFree, eye.on { eye.watch.start() }
+    }
+
+    /// Tries Google's live models with a drawn picture and this Mac's voice, and keeps the best one.
+    func testLiveScreen() {
+        guard !liveScreenBusy else { return }
+        guard let key = cloud.key, !key.isEmpty else { liveScreenState = "Needs your Gemini key: switch on AI listening first."; return }
+        liveScreenBusy = true
+        Task {
+            let rows = await LiveEyeTest.run(key: key) { liveScreenState = $0 }
+            liveScreenBusy = false
+            if let r = LiveEyeTest.best(rows) {
+                UserDefaults.standard.set(r.model, forKey: "liveScreenModel"); UserDefaults.standard.set(r.way, forKey: "liveScreenWay")
+                liveScreenState = "Works with \(r.model): \(r.right) of 3 test orders right" + (r.ms.map { ", first step \(String(format: "%.1f", Double($0) / 1000)) s after the last word" } ?? "") + "."
+            } else {
+                liveScreenState = "No live model worked with your key. " + (rows.last { !$0.problem.isEmpty }.map { "Google said: \($0.problem.prefix(120))" } ?? "")
+            }
+            UserDefaults.standard.set(liveScreenState, forKey: "liveScreenState")
+            // For finding problems: the fixed test only, nothing of the owner's.
+            let file = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/OpenGlide/live-test.json")
+            try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try? JSONEncoder().encode(rows).write(to: file)
+            tuneEye()
+        }
+    }
+
+    /// The sound of a talk, for the live screen model. At the end of it the model gets the list of controls and answers.
+    private func sightHears(_ samples: [Float], _ last: Bool) {
+        guard eye.on, question == nil, !(handsFree && nameOnly && calledUntil < .now), !(speaker.isAudible && !mic.echoCancelled),
+              !Look.secret(Front.current()?.bundle ?? "") else { return }
+        eye.hear(samples, last: last)
+        guard last, ahead.sighted != eye.turn else { return }
+        ahead.sighted = eye.turn
+        let id = ahead.id, turn = eye.turn, opening = ahead.shot, first = early
+        Task { [weak self] in
+            let base: Shot? = if let opening { await opening.value } else { await first?.value }
+            guard let self, self.ahead.id == id, self.eye.turn == turn, let shot = base else { return }
+            let text = Prompt.turn(app: shot.app, targets: shot.targets, request: LiveSight.spoken, history: self.ahead.did, talk: self.recent, others: self.lines(self.jobs), pictures: true, names: self.known)
+            guard let a = self.eye.finish(text) else { return }
+            self.ahead.sight = Sight(turn: turn, shot: shot, lines: a.lines, seen: a.picture.map { Seen(picture: $0, windows: Look.windows()) }, sent: .now)
+        }
+    }
+
+    /// The live model's first steps when it has some, else the plan of the AI the owner picked, which was thinking all along.
+    private func merged(_ s: Sight, _ backup: Guess?) -> Guess {
+        let route = Route(s.seen), same = backup.map { $0.shot.pid == s.shot.pid && $0.shot.targets == s.shot.targets } ?? false
+        let lines = AsyncThrowingStream<String, Error> { out in
+            let work = Task {
+                var began = false, first = ""
+                do {
+                    for try await line in s.lines {
+                        if !began {
+                            guard Step.parse(line) != nil else { continue }
+                            first = line
+                            guard LiveSight.acts(line) else { break }
+                            began = true; mark.sight = "first"; mark.sightMS = s.sent.duration(to: .now).ms
+                        }
+                        out.yield(line)
+                    }
+                } catch {}
+                if began { return out.finish() }
+                mark.sight = first.isEmpty ? (eye.trouble.isEmpty ? "nothing" : eye.trouble) : "passed"
+                guard same, let backup else { out.yield("look"); return out.finish() }
+                route.seen = backup.seen; route.use(backup.seen)
+                do { for try await line in backup.lines { out.yield(line) }; out.finish() } catch { out.finish(throwing: error) }
+            }
+            out.onTermination = { _ in work.cancel() }
+        }
+        return Guess(key: backup?.key ?? "", shot: s.shot, brain: lease(not: backup?.brain), lines: lines, places: same ? backup?.places : nil, seen: s.seen, route: route)
     }
 
     /// The microphone stays on and each pause ends a request. Always off at launch.
@@ -186,6 +277,7 @@ private final class NoBrain: Brain {
         /// Questions to the scout: how many, the words of the last one and when, and whether it opened the app.
         var asked = 0, askedFor = "", askedAt = ContinuousClock.now, scouted = false, scoutEnd = "", scoutMS = 0.0
         var counsel: Counsel?, counsels = 0
+        var sight: Sight?, sighted = 0
         let box = Opened()
     }
     /// The strong AI's thoughts on a complicated order. They arrive while the quick AI already works.
@@ -198,9 +290,13 @@ private final class NoBrain: Brain {
     private final class Opened { var app: (url: URL, bundle: String, at: ContinuousClock.Instant, touches: Int)? }
     private struct Spot { let at: CGPoint, near: CGFloat }
     /// A plan the AI started on words that may not be final. None of its steps run until the final words match.
-    private struct Guess { var key: String, shot: Shot, brain: Brain, lines: AsyncThrowingStream<String, Error>, places: [Place]?, seen: Seen? }
+    private struct Guess { var key: String, shot: Shot, brain: Brain, lines: AsyncThrowingStream<String, Error>, places: [Place]?, seen: Seen?, route: Route? = nil }
     /// A picture of the front window, and the open windows when it was taken.
     private struct Seen { let picture: Glimpse, windows: [Place] }
+    /// First steps from the live screen model, for the owner's turn with this number.
+    private struct Sight { let turn: Int, shot: Shot, lines: AsyncThrowingStream<String, Error>, seen: Seen?, sent: ContinuousClock.Instant }
+    /// Whose steps a request follows. Each AI saw its own picture, so a place it names counts only in that one.
+    @MainActor private final class Route { var seen: Seen?, use: (Seen?) -> Void = { _ in }; init(_ seen: Seen?) { self.seen = seen } }
     /// The AI that could not take a picture, so it gets no more of them.
     private var blind: ModelChoice?
     /// Said once that macOS does not allow pictures, so the owner knows why the AI cannot see.
@@ -331,6 +427,10 @@ private final class NoBrain: Brain {
             self?.write(["lane": "dropped", "why": why, "seconds": (seconds * 10).rounded() / 10, "loudest": Double((top * 10000).rounded() / 10000), "room": Double((floor * 10000).rounded() / 10000), "at": Int(Date().timeIntervalSince1970)])
         }
         cloud.onProblem = { [weak self] m in self?.tell(m) }
+        cloud.onSound = { [weak self] s, last in self?.sightHears(s, last) }
+        cloud.onClear = { [weak self] in self?.eye.clear() }
+        eye.onProblem = { [weak self] m in self?.tell(m) }
+        eye.apps = { [weak self] in self?.apps.names ?? [] }; eye.names = { [weak self] in self?.known ?? [] }
         tuneEar()
         voice.locale = language.id
         voice.onText = { [weak self] t in if let self, self.listening, self.question == nil, !t.isEmpty, !self.earSpoke { self.status = t } }
@@ -500,6 +600,7 @@ private final class NoBrain: Brain {
     // MARK: while the owner is still talking
 
     private func begin(keep: Bool = false) {
+        if eye.on { eye.watch.start() }
         if !keep { ahead.shot?.cancel() }
         ahead = Ahead(id: ahead.id + 1, touches: touches)
         clauses = Clauses.Tracker(); lastWords = ""
@@ -865,6 +966,8 @@ private final class NoBrain: Brain {
         if on { awakeToken = ProcessInfo.processInfo.beginActivity(options: [.userInitiatedAllowingIdleSystemSleep, .latencyCritical], reason: "Hands-free listening") }
         else if let t = awakeToken { ProcessInfo.processInfo.endActivity(t); awakeToken = nil }
         watchEyes()
+        if on, eye.on { eye.watch.start(); eye.wake() }
+        if !on { eye.watch.stop() }
         guard on else { mic.stop(); return finish(message ?? "Stopped listening") }
         guard canListen else { return setHandsFree(false, "Set up AI listening or Parakeet speech in the OpenGlide window first.") }
         guard AXIsProcessTrusted() else { setHandsFree(false); return finish("Turn on OpenGlide in System Settings, Privacy & Security, Accessibility") }
@@ -996,6 +1099,10 @@ private final class NoBrain: Brain {
     /// Test mode only.
     /// Test mode only: hands-free without a microphone or a speech model. The test gives the words itself.
     func testTalking() { takesOver = true; handsFree = true; finish("Listening") }
+    /// Test mode only: a stand-in for Google on this Mac, and the sound of a talk.
+    func testEye(_ server: URL) { LiveEye.server = server; eye.key = "test"; eye.watch.start(); eye.wake() }
+    func testSound(_ samples: [Float], _ last: Bool) { sightHears(samples, last) }
+    func testSoundOver() { eye.clear() }
     func calculatorDisplay() async -> [String] {
         guard let front = Front.current(), front.bundle == "com.apple.calculator" else { return [] }
         return await screen.texts(front.pid)
@@ -1041,7 +1148,7 @@ private final class NoBrain: Brain {
         readyScout()
     }
 
-    func shutdown() { gaze.stop(); mic.stop(); stop(); fast.stop(); spare.stop(); strong.stop(); extra?.stop(); scout?.stop(); thinker?.stop(); parakeet.stop(); cloud.stop() }
+    func shutdown() { gaze.stop(); mic.stop(); stop(); fast.stop(); spare.stop(); strong.stop(); extra?.stop(); scout?.stop(); thinker?.stop(); parakeet.stop(); cloud.stop(); eye.stop() }
 
     // MARK: connected voice model (VoiceLink)
 
@@ -1399,6 +1506,11 @@ private final class NoBrain: Brain {
             return try await plan(text, shot)
         case nil: break
         }
+        // The live model heard the voice itself, so it does not matter how the words were written down.
+        if job.after.isEmpty, let s = ahead.sight, s.turn == eye.turn, await here()?.pid == s.shot.pid {
+            return try await plan(text, s.shot, did: ahead.did, guess: merged(s, ahead.guess?.key == text.searchKey ? ahead.guess : nil))
+        }
+        if eye.on, mark.sight.isEmpty { mark.sight = ahead.sight == nil ? "none" : "old" }
         if job.after.isEmpty, let g = ahead.guess, g.key == text.searchKey, await here()?.pid == g.shot.pid { return try await plan(text, g.shot, did: ahead.did, guess: g) }
         let changed = job.trail
         let (shot, note, past) = await pointed(try await look(early), OpenTalk.points(text) ? ahead.spot ?? spot() : nil)
@@ -1605,6 +1717,11 @@ private final class NoBrain: Brain {
         var wordsOnly = false
         var windows = guess == nil ? places(job.earlier + " " + request) : nil
         job.places = guess?.places ?? []; job.picture = guess?.seen?.picture; job.seen = guess?.seen?.windows ?? []; job.looks = 0
+        if let route = guess?.route {
+            let j = job
+            func take(_ s: Seen?) { j.picture = s?.picture; j.seen = s?.windows ?? [] }
+            route.use = take; take(route.seen)
+        }
         if let p = job.picture { mark.pictures += 1; mark.pixels += p.width * p.height }
         // Without a picture the AI at least reads the text on the first screen.
         var glimpsed = false
@@ -2193,6 +2310,8 @@ private final class NoBrain: Brain {
         var miss = ""
         /// What ended it before it was done: a stop word, new words, more words of the same sentence, a touch or the key.
         var cut = ""
+        /// What the live screen model did for this request, and how soon after the last word.
+        var sight = "", sightMS = 0.0
         /// Questions to the scout, and whether it opened the app.
         var scouts = 0, scouted = false, scoutEnd = "", scoutMS = 0.0
         /// Rounds that had the strong AI's thoughts.
@@ -2228,6 +2347,7 @@ private final class NoBrain: Brain {
         if ai.kind == .claude { row["model"] = ai.model.isEmpty ? "default" : ai.model }
         // Below zero: before the owner finished talking.
         if let a = mark.ahead { row["live_open_ms"] = Int(a) }
+        if !mark.sight.isEmpty { row["live_screen"] = mark.sight; row["live_screen_ms"] = Int(mark.sightMS); row["live_screen_model"] = eye.inUse }
         if mark.scouts > 0 { row["scout_asked"] = mark.scouts; row["scout_opened"] = mark.scouted; row["scout_end"] = mark.scoutEnd; row["scout_ms"] = Int(mark.scoutMS) }
         if let c = job.counsel { row["advice_rounds"] = mark.advised; if let ms = c.ms { row["advice_ms"] = Int(ms) } }
         if aiHears, ear === cloud, !cloud.ending.isEmpty { row["ear_end"] = cloud.ending; row["ear_lag_ms"] = cloud.lag }

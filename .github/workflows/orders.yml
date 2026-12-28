@@ -23,3 +23,24 @@ jobs:
           echo "--- result"; cat ~/Library/Logs/OpenGlide/bench.json
           echo "--- asked"; cat ~/stand-in.jsonl
           echo "--- log"; cat ~/Library/Logs/OpenGlide/timings.jsonl || true
+
+  # The same with a stand-in for Gemini Live, for the live screen.
+  live:
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: swift build
+      - name: Give the orders to the live screen
+        run: |
+          mkdir -p ~/.local/bin; cp Support/test/stand-in-claude ~/.local/bin/claude
+          python3 -m venv /tmp/v; /tmp/v/bin/pip install -q websockets
+          /tmp/v/bin/python Support/test/stand-in-gemini & s=$!
+          open -a Calendar; sleep 6
+          .build/debug/Dive --bench-sight & p=$!
+          sleep 10; open -a Calendar
+          for i in $(seq 200); do sleep 1; kill -0 $p 2>/dev/null || break; done; kill $p $s 2>/dev/null || true
+          echo "--- result"; cat ~/Library/Logs/OpenGlide/bench.json
+          echo "--- asked"; cat ~/stand-in.jsonl
+          echo "--- live"; cat ~/stand-in-gemini.jsonl
+          echo "--- log"; cat ~/Library/Logs/OpenGlide/timings.jsonl || true

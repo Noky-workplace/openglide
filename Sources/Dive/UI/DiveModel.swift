@@ -29,6 +29,12 @@ import SwiftUI
     var hasEarKey: Bool { get }
     func setAIHears(_ on: Bool)
     func saveEarKey(_ key: String) throws
+    /// Gemini Live watches the whole screen while the owner talks. The state is what its test found.
+    var liveScreen: Bool { get }
+    var liveScreenState: String { get }
+    var liveScreenBusy: Bool { get }
+    func setLiveScreen(_ on: Bool)
+    func testLiveScreen()
     /// Something good enough for listening without a key held is set up.
     var canListen: Bool { get }
     /// The bar shows only answers, problems and questions.
@@ -110,6 +116,11 @@ extension Engine: DiveModel {
     @Published var alsoSpeaks = ""
     var canListen: Bool { speechInstalled || aiHears }
     func setAIHears(_ on: Bool) { aiHears = on }
+    @Published var liveScreen = false
+    @Published var liveScreenState = ""
+    @Published var liveScreenBusy = false
+    func setLiveScreen(_ on: Bool) { liveScreen = on }
+    func testLiveScreen() {}
     func saveEarKey(_ key: String) throws { hasEarKey = true; aiHears = true }
     @Published var simultaneous = true
     let speechSetup = SpeechSetup()
