@@ -94,6 +94,8 @@ import ScreenCaptureKit
     private var drops: [Double] = []
     private var tired: [String: Double] = [:], speakers = Set<String>(), rest = 0.0, told = false
     private var sound: [Float] = [], sent = 0, talking = false, finished = false
+    /// This talk already has a turn, so more sound in it belongs to the same order.
+    private var mid = false
     private var shown = -1, shownAt = 0.0
     private var reply: (turn: Int, out: AsyncThrowingStream<String, Error>.Continuation)?
     private var now: Double { ProcessInfo.processInfo.systemUptime }
@@ -104,13 +106,18 @@ import ScreenCaptureKit
 
     // MARK: the talk
 
-    /// All sound of this talk so far. `last` when the owner paused or let the key go.
-    func hear(_ samples: [Float], last: Bool) {
+    var hears: Bool { talking }
+
+    /// All sound of this talk so far. `last` when the owner paused or let the key go. `words`: some of it was understood as words.
+    func hear(_ samples: [Float], last: Bool, words: Bool = true) {
         guard on else { return }
         if samples.count < sent { clear() }
         // The turn is over. Only a talk that goes on starts another one.
         if finished { if last || samples.count <= sent { return }; finished = false }
-        if !talking { talking = true; turn += 1; shown = -1; end(BrainError("The owner went on.")); codec.fresh(); wake(); if isOpen { begin() } }
+        // A cough or a chair after an order must not end the answer to it, which is still being written.
+        // All sound of a talk comes with each call, so nothing is lost by starting its turn a little later.
+        if !talking, !mid, reply != nil, !words { return }
+        if !talking { mid = true; talking = true; turn += 1; shown = -1; end(BrainError("The owner went on.")); codec.fresh(); wake(); if isOpen { begin() } }
         sound = samples
         push()
     }
@@ -153,7 +160,7 @@ import ScreenCaptureKit
     func clear() {
         // Noise, or words nobody waits for: end the turn, and leave its answer alone.
         if talking, isOpen { send(LiveWords.end) }
-        talking = false; finished = false; sound = []; sent = 0
+        talking = false; finished = false; mid = false; sound = []; sent = 0
     }
 
     // MARK: the connection

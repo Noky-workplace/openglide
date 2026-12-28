@@ -1,0 +1,45 @@
+import Foundation
+
+/// The same question sometimes takes an AI 0.7 seconds and sometimes 4.7. When the first answer hangs, a second session is asked too,
+/// and the first one that writes a line leads to the end. Two answers are never mixed.
+public enum Hedge {
+    /// Seconds without a line before the second one is asked. Most answers have begun by then, so it costs little extra usage.
+    public static let after = 2.3
+
+    public static func race(_ first: AsyncThrowingStream<String, Error>, after: Double = after, second: @escaping @MainActor @Sendable () -> AsyncThrowingStream<String, Error>?,
+                            won: @escaping @MainActor @Sendable (_ second: Bool) -> Void) -> AsyncThrowingStream<String, Error> {
+        enum Said: Sendable { case line(Int, String), over(Int, Error?), late }
+        return AsyncThrowingStream { out in
+            let work = Task { @MainActor in
+                let (said, tell) = AsyncStream<Said>.makeStream()
+                func pump(_ n: Int, _ s: AsyncThrowingStream<String, Error>) -> Task<Void, Never> {
+                    Task { do { for try await l in s { tell.yield(.line(n, l)) }; tell.yield(.over(n, nil)) } catch { tell.yield(.over(n, error)) } }
+                }
+                var tasks = [pump(0, first)], leader: Int?, open: Set<Int> = [0]
+                let timer = Task { try? await Task.sleep(nanoseconds: UInt64(after * 1_000_000_000)); if !Task.isCancelled { tell.yield(.late) } }
+                defer { timer.cancel(); tasks.forEach { $0.cancel() } }
+                await withTaskCancellationHandler {
+                    for await next in said {
+                        switch next {
+                        case .late:
+                            guard leader == nil, open == [0], let s = second() else { continue }
+                            open.insert(1); tasks.append(pump(1, s))
+                        case .line(let n, let line):
+                            // An empty line is not an answer yet.
+                            if leader == nil, !line.trimmingCharacters(in: .whitespaces).isEmpty {
+                                leader = n; timer.cancel(); won(n == 1)
+                                if tasks.count > 1 { tasks[1 - n].cancel() }
+                            }
+                            if leader == n { out.yield(line) }
+                        case .over(let n, let error):
+                            open.remove(n)
+                            if leader == n || (leader == nil && open.isEmpty) { if let error { out.finish(throwing: error) } else { out.finish() }; return }
+                        }
+                    }
+                    out.finish(throwing: CancellationError())
+                } onCancel: { tell.finish() }
+            }
+            out.onTermination = { _ in work.cancel() }
+        }
+    }
+}

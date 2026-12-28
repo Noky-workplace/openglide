@@ -2,16 +2,26 @@
 """Stands in for the claude program in .github/workflows/orders.yml: the same steps for the same request, after a wait like the real one."""
 import json, os, re, sys, time
 log = open(os.path.expanduser("~/stand-in.jsonl"), "a")
+asked = 0
 for line in sys.stdin:
     content = json.loads(line)["message"]["content"]
     picture = isinstance(content, list)
     text = content[-1]["text"] if picture else content
     said = text.rsplit("\nRequest: ", 1)[-1].split("\n")[0].lower()
-    done = "Steps already done" in text
+    done = "Steps already done" in text and "calculator" not in said and "calendar" not in said
     def click(name):
         m = re.search(r"^(\d+) button (%s)$" % name, text, re.M)
         return [f'click {m[1]} "{m[2]}"', "done"] if m else ["look"]
     if done or "reply done" in said: steps = ["done"]
+    elif "calculator" in said or "7" == said:
+        inside = text.startswith("App: Calculator")
+        def keys(names): return [f'click {re.search(r"^([0-9]+) button %s$" % re.escape(n), text, re.M)[1]} "{n}"' if inside and re.search(r"^([0-9]+) button %s$" % re.escape(n), text, re.M) else f'click 0 "{n}"' for n in names]
+        clear = "Clear" if re.search(r"^[0-9]+ button Clear$", text, re.M) else "All Clear"
+        want = ["7"] if "seven" in said else [clear, "1", "2", "Multiply", "3", "4", "Equals"] if "12" in said else [clear, "4", "5", "Add", "6", "Equals"] if "45" in said else []
+        steps = ([] if inside else ["open Calculator"]) + (keys(want) + ["done"] if inside or "seven" in said else ["look"])
+    elif "following month" in said: steps = click("next month")
+    elif "two months" in said: steps = (click("next month")[:1] * 2 + ["done"]) if "button next month" in text else ["look"]
+    elif "open calendar" in said and not text.startswith("App: Calendar"): steps = ["open Calendar", 'click 0 "next month"', "done"]
     elif "next month" in said: steps = click("next month")
     elif "today" in said: steps = click("Today")
     elif "christmas" in said:
@@ -22,6 +32,8 @@ for line in sys.stdin:
     log.write(json.dumps({"at": time.time(), "said": said, "picture": picture, "words": "Text on screen" in text, "steps": steps}) + "\n"); log.flush()
     def out(o): print(json.dumps(o), flush=True)
     out({"type": "stream_event", "event": {"type": "message_start"}})
-    time.sleep(1.3)
+    asked += 1
+    # Some answers hang, as real ones do.
+    time.sleep(4.5 if "following month" in said and os.path.exists("/tmp/hang") and asked and not os.path.exists("/tmp/hung") and not open("/tmp/hung", "w").close() else float(os.environ.get("STAND_IN_WAIT", "1.3")))
     out({"type": "stream_event", "event": {"type": "content_block_delta", "delta": {"type": "text_delta", "text": "\n".join(steps)}}})
     out({"type": "result", "is_error": False})

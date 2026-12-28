@@ -322,6 +322,7 @@ extension HUDState {
         var rows: [[String: Any]] = []
         if CommandLine.arguments.contains("--bench-hands") { rows = await hands(engine); return save(rows) }
         if CommandLine.arguments.contains("--bench-orders") { rows = await orders(engine); return save(rows) }
+        if CommandLine.arguments.contains("--bench-typed") { rows = await typed(engine); return save(rows) }
         if CommandLine.arguments.contains("--bench-sight") { rows = await sight(engine); return save(rows) }
         if CommandLine.arguments.contains("--bench-hold") { rows = await hold(engine); return save(rows) }
         if CommandLine.arguments.contains("--bench-live") { rows = await live(engine); return save(rows) }
@@ -604,6 +605,51 @@ extension HUDState {
         await part("new order during work") { await say("go to next month"); try? await sleepMS(100); await say("go to today please") }
         await part("sentence in two halves") { await say("go to the"); try? await sleepMS(300); await say("next month") }
         await part("stop during work") { await say("go to next month"); try? await sleepMS(100); await say("stop") }
+        return rows
+    }
+
+    /// Typed orders in Calendar and Calculator with the owner's saved AI, each one first with every step planned by the AI and then the normal way.
+    /// What the app shows at the end says whether it was done.
+    private static func typed(_ engine: Engine) async -> [[String: Any]] {
+        var rows: [[String: Any]] = []
+        engine.fence = ["com.apple.iCal", "com.apple.calculator"]; engine.asks = false
+        if Look.allowed { engine.setPictures(true) }
+        let screen = Screen(), format = DateFormatter(); format.locale = Locale(identifier: "en_US"); format.dateFormat = "MMMM yyyy"
+        func month(_ n: Int) -> String { format.string(from: Calendar.current.date(byAdding: .month, value: n, to: .now)!) }
+        func wait() async { for _ in 0..<1600 where engine.running { try? await sleepMS(25) } }
+        func front(_ bundle: String) async {
+            if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundle) { _ = try? await NSWorkspace.shared.openApplication(at: url, configuration: .init()) }
+            try? await sleepMS(1200)
+        }
+        let cal = "com.apple.iCal", calc = "com.apple.calculator"
+        // The order, the app in front before it, what is asked first to get a known start, and what must show in which app at the end.
+        let orders: [(say: String, from: String, before: String?, app: String, shows: String)] = [
+            ("go to next month", cal, "click Today", cal, month(1)),
+            ("go to today", cal, "click next month", cal, month(0)),
+            ("switch to Calculator", cal, nil, calc, ""),
+            ("open Calendar and go to next month", calc, nil, cal, "*"),
+            ("open Calculator and press seven", cal, nil, calc, "7"),
+            ("open Calculator, clear it and work out 12 times 34", cal, nil, calc, "408"),
+            ("move the calendar forward by two months", cal, "click Today", cal, month(2)),
+            ("I want to see the following month", cal, "click Today", cal, month(1)),
+            ("use the calculator to add 45 and 6", cal, nil, calc, "51"),
+        ]
+        for round in 1...(CommandLine.arguments.contains("--long") ? 4 : 2) { for o in orders { for off in [true, false] {
+            engine.quickOff = false
+            await front(o.from == cal && o.app == cal || o.shows == "*" ? cal : o.from)
+            if o.shows == "*" { engine.handle("click Today", from: .now); await wait(); await front(o.from) }
+            if let b = o.before { engine.handle(b, from: .now); await wait(); try? await sleepMS(500) }
+            guard idle() > 1 || !CommandLine.arguments.contains("--polite") else { return rows + [["mode": "stopped, the Mac is in use"]] }
+            engine.quickOff = off
+            engine.order(o.say); await wait(); try? await sleepMS(700)
+            let f = Front.current(), words = f?.bundle == calc ? await screen.texts(f!.pid) : f == nil ? [] : await screen.words(f!)
+            let want = o.shows == "*" ? month(1) : o.shows
+            let right = f?.bundle == o.app && (want.isEmpty || words.contains { let w = $0.filter { !$0.isWhitespace && $0 != "\u{200E}" }, k = want.filter { !$0.isWhitespace }; return o.app == calc ? w.hasSuffix(k) : w.contains(k) })
+            var row: [String: Any] = ["mode": o.say, "round": round, "way": off ? "AI plans all" : "normal", "right": right, "status": engine.status, "plan": engine.planned, "clicked": engine.clicked, "pictures_allowed": Look.allowed]
+            if !right { row["front"] = f?.name ?? "none"; row["shows"] = words.prefix(12).map { String($0.prefix(40)) } }
+            for k in ["model", "lane", "first_action_ms", "total_ms", "brain_first_ms", "scan_ms", "picture_ms", "rounds", "steps", "quick_parts", "asked_twice", "second_led", "last_turn", "failed", "why"] { row[k] = engine.lastTiming[k] }
+            rows.append(row)
+        } } }
         return rows
     }
 

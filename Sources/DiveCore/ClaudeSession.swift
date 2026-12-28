@@ -66,6 +66,9 @@ public final class ClaudeSession: Brain, @unchecked Sendable {
     private var reply: Reply?
     private var busy = false
     private var stale = false
+    /// Why an answer was slow, in numbers only: ms to Claude's first sign of life and to the first words, tokens read, read from the cache, and written.
+    private var facts: [String: Int] = [:], askedAt = ContinuousClock.now
+    public var lastFacts: [String: Int] { queue.sync { facts } }
     private var waiting: [(String, Glimpse?, Reply, UUID)] = []
 
     public init(model: String, quick: Bool, folder: URL, apps: [String] = [], deeper: Bool = false, rules: String? = nil) {
@@ -138,7 +141,7 @@ public final class ClaudeSession: Brain, @unchecked Sendable {
         let (turn, picture, out, _) = waiting.removeFirst()
         do { try start() } catch { out.finish(throwing: error); return next() }
         busy = true; text = ""; turns += 1; reply = out
-        turnID += 1; answers = 0; lastWord = .now
+        turnID += 1; answers = 0; lastWord = .now; askedAt = .now; facts = ["turn": turns]
         watch(turnID, slow: picture != nil)
         let content: Any = picture.map { [["type": "image", "source": ["type": "base64", "media_type": "image/jpeg", "data": $0.base64]], ["type": "text", "text": turn]] as [[String: Any]] } ?? turn
         let message: [String: Any] = ["type": "user", "message": ["role": "user", "content": content]]
@@ -214,10 +217,16 @@ public final class ClaudeSession: Brain, @unchecked Sendable {
                 // A second answer in one turn is a retry. Its steps may already have run.
                 if (event["event"] as? [String: Any])?["type"] as? String == "message_start" {
                     answers += 1
+                    facts["start_ms"] = Int(askedAt.duration(to: .now) / .milliseconds(1))
+                    if let u = ((event["event"] as? [String: Any])?["message"] as? [String: Any])?["usage"] as? [String: Any] {
+                        for (k, name) in [("input_tokens", "new"), ("cache_read_input_tokens", "cached"), ("cache_creation_input_tokens", "to_cache")] { facts[name] = u[k] as? Int }
+                    }
                     if answers > 1 { return teardown(BrainError("Claude's reply broke off, so I stopped. Try again.")) }
                 }
+                if let u = (event["event"] as? [String: Any])?["usage"] as? [String: Any], let n = u["output_tokens"] as? Int { facts["written"] = n }
                 guard let delta = (event["event"] as? [String: Any])?["delta"] as? [String: Any],
                       delta["type"] as? String == "text_delta", let more = delta["text"] as? String else { continue }
+                if facts["words_ms"] == nil { facts["words_ms"] = Int(askedAt.duration(to: .now) / .milliseconds(1)) }
                 text += more; lastWord = .now
                 while let cut = text.firstIndex(of: "\n") {
                     reply?.yield(String(text[..<cut]))
