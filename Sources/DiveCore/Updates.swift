@@ -143,6 +143,10 @@ public enum Updates {
         return (trusted ? [] : ["Accessibility"]) + (pictures && !sees ? ["ScreenCapture"] : [])
     }
 
+    /// Whether this copy runs from the disk image, or from the read-only place where macOS puts a download that was never moved.
+    /// It works from there until the image is gone, and it is a different copy from the one in Applications.
+    public static func misplaced(_ path: String) -> Bool { path.hasPrefix("/Volumes/") || path.contains("/AppTranslocation/") }
+
     /// Whether macOS sees this copy as another app than the last one that ran. `last` is that copy's signature rule. Copies before
     /// 0.1.3 did not save it, so one that was used before counts as another app.
     public static func signerChanged(last: String?, now: String?, usedBefore: Bool) -> Bool {

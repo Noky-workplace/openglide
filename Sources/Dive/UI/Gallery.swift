@@ -39,6 +39,8 @@ import SwiftUI
             ("window-ai-key-testing", ai(ModelChoice(.api, address: "https://api.openai.com/v1", model: "gpt-6-luna"), found, height: 900) { $0.key = "sk-proj-000000000000000000000"; $0.checking = true }),
             ("window-ai-gemini-free", ai(.gemini(), found, height: 1000) { $0.key = "AQ.0000000000000000000000"; $0.speeds = ["Gemini, gemini-3.5-flash-lite": SpeedTest(first: 610, whole: 840, right: 4, asked: 4), "Local, qwen3:8b": SpeedTest(first: 1450, whole: 2300, right: 3, asked: 4)]; $0.check = KeyCheck(ok: true, line: "The key works and the model is there.") }),
             ("window-home-no-ai", window(model { $0.needsAI = true }, .home, fresh, height: 720)),
+            ("window-home-blind", window(model { $0.pictures = true }, .home, Permissions(trusted: true, sees: false, hears: nil), height: 720)),
+            ("window-home-disk-image", window(model { $0.pictures = true }, .home, Permissions(trusted: false, sees: false, hears: nil, misplaced: true), height: 720)),
             ("window-home-ready", window(model(), .home)),
             ("window-home-listening", window(model { $0.handsFree = true; $0.aiHears = true; $0.hasEarKey = true }, .home)),
             ("window-home-ai-listening-off", window(model { $0.hasEarKey = true }, .home)),

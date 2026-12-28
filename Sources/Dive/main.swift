@@ -126,7 +126,7 @@ extension HUDState {
         monitor()
         engine.talkKey.start { [weak self] in self?.talk($0) }
         if !trusted { waitForTrust() }
-        if !testing, MenuBarOnly.windowAtStart(on: MenuBarOnly.isOn(), trusted: trusted) { showHome() }
+        if !testing, MenuBarOnly.windowAtStart(on: MenuBarOnly.isOn(), trusted: trusted && (!(engine.pictures || engine.liveScreen) || Look.allowed)) { showHome() }
         if CommandLine.arguments.contains(where: { $0.hasPrefix("--inspect") }) { Task { await Inspect.run() } }
         if CommandLine.arguments.contains(where: { $0.hasPrefix("--bench") }) { Task { await Bench.run(engine) } }
     }

@@ -123,6 +123,12 @@ private let sample = """
     #expect(stale("/Users/me/openglide/.build/OpenGlide.app").isEmpty)
 }
 
+@Test func aCopyOnTheDiskImageIsNoticed() {
+    #expect(Updates.misplaced("/Volumes/OpenGlide/OpenGlide.app"))
+    #expect(Updates.misplaced("/private/var/folders/x/T/AppTranslocation/0A1B/d/OpenGlide.app"))
+    #expect(!Updates.misplaced("/Applications/OpenGlide.app")); #expect(!Updates.misplaced("/Users/me/openglide/.build/OpenGlide.app"))
+}
+
 @Test func aNewDownloadIsNoticedOnce() {
     #expect(!Updates.signerChanged(last: "a", now: "a", usedBefore: true)); #expect(Updates.signerChanged(last: "a", now: "b", usedBefore: true))
     // The first start ever, and the first start after a version that saved nothing.

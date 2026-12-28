@@ -29,6 +29,22 @@ import Security
         openAccessibilitySettings()
     }
 
+    /// The "Turn On" button for Screen Recording. It clears no row: macOS tells a running app about this switch only after it is
+    /// opened again, so a row that looks off from here can be a good one.
+    static func askForScreen() {
+        CGRequestScreenCaptureAccess()
+        openPrivacy("Privacy_ScreenCapture")
+    }
+
+    /// Quits, and opens this same copy again once it is gone.
+    static func reopen() {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/bin/sh")
+        p.arguments = ["-c", "while kill -0 \"$1\" 2>/dev/null; do sleep 0.2; done; /usr/bin/open \"$2\"", "sh", "\(getpid())", Bundle.main.bundlePath]
+        do { try p.run() } catch { return }
+        NSApp.terminate(nil)
+    }
+
     private static func reset(_ service: String, _ id: String) {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/usr/bin/tccutil")

@@ -152,12 +152,14 @@ struct Permissions {
     var trusted: Bool
     var sees: Bool
     var hears: (note: String, pane: String)?
+    /// Opened from the disk image instead of Applications.
+    var misplaced = false
 
-    @MainActor static func now() -> Permissions { Permissions(trusted: AXIsProcessTrusted(), sees: Look.allowed, hears: hearing()) }
+    @MainActor static func now() -> Permissions { Permissions(trusted: AXIsProcessTrusted(), sees: Look.allowed, hears: hearing(), misplaced: Updates.misplaced(Bundle.main.bundlePath)) }
 
     /// The once-a-second check. Screen Recording is asked only while "Look at pictures" is on.
     @MainActor static func now(lookingAtPictures: Bool, before: Permissions) -> Permissions {
-        Permissions(trusted: AXIsProcessTrusted(), sees: lookingAtPictures ? Look.allowed : before.sees, hears: hearing())
+        Permissions(trusted: AXIsProcessTrusted(), sees: lookingAtPictures ? Look.allowed : before.sees, hears: hearing(), misplaced: before.misplaced)
     }
 
     /// Microphone and Speech Recognition. Nil when both are allowed or not asked yet.

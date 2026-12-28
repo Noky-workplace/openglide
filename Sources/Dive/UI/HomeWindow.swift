@@ -53,9 +53,11 @@ struct HomeWindow<M: DiveModel>: View {
         _form = StateObject(wrappedValue: form ?? PickerForm(draft: connections == nil ? .saved : engine.ai, connections: connections))
     }
 
+    /// The AI should get pictures of the screen, and macOS gives none.
+    private var blind: Bool { (engine.pictures || engine.liveScreen) && !permissions.sees }
     /// Steps left before OpenGlide can work.
     private var missing: Int {
-        (engine.needsAI ? 1 : 0) + (permissions.trusted ? 0 : 1) + (permissions.hears == nil ? 0 : 1) + (engine.canListen ? 0 : 1)
+        (blind ? 1 : 0) + (engine.needsAI ? 1 : 0) + (permissions.trusted ? 0 : 1) + (permissions.hears == nil ? 0 : 1) + (engine.canListen ? 0 : 1)
     }
 
     var body: some View {
@@ -83,14 +85,14 @@ struct HomeWindow<M: DiveModel>: View {
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 1_000_000_000)
                 if Task.isCancelled { return }
-                permissions = .now(lookingAtPictures: engine.pictures, before: permissions)
+                permissions = .now(lookingAtPictures: engine.pictures || engine.liveScreen, before: permissions)
             }
         }
     }
 
     @ViewBuilder private var content: some View {
         switch page {
-        case .home: HomePage(engine: engine, permissions: permissions, open: { page = $0 }, openFreeAI: { form.draft = .gemini(); page = .ai })
+        case .home: HomePage(engine: engine, permissions: permissions, blind: blind, open: { page = $0 }, openFreeAI: { form.draft = .gemini(); page = .ai })
         case .listening: ListeningPage(engine: engine)
         case .ai: AIPage(engine: engine, form: form)
         case .actions: ActionsPage(engine: engine, permissions: permissions)
@@ -164,6 +166,8 @@ private struct PageHeader: View {
 private struct HomePage<M: DiveModel>: View {
     @ObservedObject var engine: M
     let permissions: Permissions
+    /// Pictures are on, but Screen Recording is off.
+    let blind: Bool
     let open: (Page) -> Void
     /// The AI Model page with the free choice filled in.
     let openFreeAI: () -> Void
@@ -185,7 +189,7 @@ private struct HomePage<M: DiveModel>: View {
         if engine.aiHears { return "AI listening, by Google Gemini" }
         return (engine.speechInstalled ? "Parakeet, on this Mac" : "Apple speech, the weakest one") + ". AI listening is off."
     }
-    private var ready: Bool { permissions.trusted && permissions.hears == nil && !needsSpeech && !engine.needsAI }
+    private var ready: Bool { !blind && permissions.trusted && permissions.hears == nil && !needsSpeech && !engine.needsAI }
 
     var body: some View {
         UpdateBanner()
@@ -213,8 +217,21 @@ private struct HomePage<M: DiveModel>: View {
             }
         }
         OrderField(engine: engine).disabled(engine.needsAI || !permissions.trusted)
+        if permissions.misplaced {
+            Notice(text: "OpenGlide is running from the disk image. Quit it, drag it into Applications, and open it from there. Then switch on its permissions.", button: "Open Applications") {
+                NSWorkspace.shared.open(URL(fileURLWithPath: "/Applications"))
+            }
+        }
         if !ready {
             SettingsSection("Finish setup") {
+                if blind {
+                    SettingRow("OpenGlide can't see your screen", symbol: "eye.slash.fill", tint: .orange,
+                               detail: "Screen Recording is off, so your AI works without pictures and makes more mistakes. Press Turn On, switch on OpenGlide in the list, then press Reopen.") {
+                        Button("Turn On") { StalePermissions.askForScreen() }.buttonStyle(.borderedProminent).tint(.dive)
+                        Button("Reopen") { StalePermissions.reopen() }
+                    }
+                    RowDivider()
+                }
                 if engine.needsAI {
                     SettingRow("Pick an AI", symbol: "sparkles", tint: .purple, detail: "Google Gemini and local models are free. Claude and ChatGPT plans work too.") {
                         Button("Set Up Free AI") { openFreeAI() }.buttonStyle(.borderedProminent).tint(.dive)
