@@ -203,6 +203,8 @@ private final class NoBrain: Brain {
     private struct Seen { let picture: Glimpse, windows: [Place] }
     /// The AI that could not take a picture, so it gets no more of them.
     private var blind: ModelChoice?
+    /// Said once that macOS does not allow pictures, so the owner knows why the AI cannot see.
+    private var toldBlind = false
     private var ahead = Ahead()
     /// Says which app to open while the owner still talks. Only with a Claude plan, where a small extra question costs almost nothing.
     private var scout: Brain?, scouting = false, scoutMisses = 0
@@ -1590,6 +1592,10 @@ private final class NoBrain: Brain {
 
     private func plan(_ request: String, _ first: Shot, did: [String] = [], guess: Guess? = nil, pointing: String = "") async throws {
         mark.lane = ai.kind.rawValue
+        if pictures, !testing, !toldBlind, !Look.allowed {
+            toldBlind = true; CGRequestScreenCaptureAccess()
+            tell("I can't see your screen yet. Allow OpenGlide under Screen & System Audio Recording, then reopen it")
+        }
         let named = job.direct
         if job.counsel == nil, job.owner == nil, Advice.needed(request) { job.counsel = counsel(on: request, first) }
         var history = did { didSet { trail = history } }
