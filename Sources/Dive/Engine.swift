@@ -1636,7 +1636,7 @@ private final class NoBrain: Brain {
                 (now, i) = (s, n)
             } else {
                 // The step before changed the screen, so the name must show up on the new one and stay.
-                guard !bare, let s = shot == nil ? try await look() : shot, let hit = try await byName(name, typing: false, in: s, moved: true, expect: expect).hit,
+                guard !bare, let s = shot == nil ? try await look() : shot, let hit = try await byName(name, typing: false, in: s, moved: true, pressed: nil, expect: expect).hit,
                       Quick.control(name, bare: false, in: hit.0.targets) == hit.1 else { return false }
                 (now, i) = hit
             }
