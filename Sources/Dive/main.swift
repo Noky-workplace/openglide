@@ -654,6 +654,8 @@ extension HUDState {
             await front(o.from == cal && o.app == cal || o.shows == "*" ? cal : o.from)
             if o.shows == "*" { engine.handle("click Today", from: .now); await wait(); await front(o.from) }
             if let b = o.before { engine.handle(b, from: .now); await wait(); try? await sleepMS(500) }
+            // The clicks above count as use too, so give them a moment to age.
+            if CommandLine.arguments.contains("--polite") { for _ in 0..<50 where idle() <= 1 { try? await sleepMS(50) } }
             guard idle() > 1 || !CommandLine.arguments.contains("--polite") else { return rows + [["mode": "stopped, the Mac is in use"]] }
             engine.quickOff = way != "normal"; engine.reflexOff = way == "AI plans all"
             engine.order(o.say); await wait(); try? await sleepMS(700)
@@ -721,6 +723,22 @@ extension HUDState {
         var rows: [[String: Any]] = []
         let rules = Reflex.instructions(apps: names), pick = engine.ai.kind != .claude || engine.ai.model.isEmpty ? ClaudeSession.quickModel : engine.ai.model
         let quick = ClaudeSession(model: Reflex.model, quick: true, folder: folder, rules: rules, oneLine: true), low = ClaudeSession(model: Reflex.model, quick: true, folder: folder, rules: rules, oneLine: true, effort: "low")
+        // The same order twice in a row, with the rules as they were in 0.2.4 and as they are now. Nothing else is asked.
+        if CommandLine.arguments.contains("--again") {
+            let was = ClaudeSession(model: Reflex.model, quick: true, folder: folder, rules: rules.replacingOccurrences(of: Reflex.anew, with: ""), oneLine: true, effort: Reflex.effort)
+            low.warm(); was.warm(); try? await sleepMS(9000)
+            for c in cases where !c.3.isEmpty && !c.3.contains("") { for time in 1...2 { for (way, brain) in [("before", was), ("now", low)] {
+                let turn = Reflex.turn(app: c.1, targets: c.2, request: c.0, history: [])
+                let a = await ask(brain, way == "now" ? turn : turn.replacingOccurrences(of: Reflex.anewShort, with: ""), nil)
+                var name = ""; if case .click(let n)? = Step.parse(a.line), c.2.indices.contains(n - 1) { name = c.2[n - 1].label }
+                let runs = Reflex.allows(a.line, in: c.2, bundle: "com.example.app", request: c.0)
+                try? await sleepMS(500)
+                rows.append(["mode": c.0, "way": way, "time": time, "line": a.line, "ms": a.ms, "result": !runs ? "waited" : c.3.contains(name) ? "right" : "wrong"])
+                brain.forget(); keep(rows)
+            } } }
+            low.stop(); was.stop()
+            return rows
+        }
         let own = ClaudeSession(model: pick, quick: true, folder: folder, apps: names)
         quick.warm(); low.warm(); own.warm(); try? await sleepMS(9000)
         // One order after the other through all three, so a slow minute on the network hits each of them.

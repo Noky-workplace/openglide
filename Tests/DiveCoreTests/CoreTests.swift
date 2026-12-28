@@ -486,6 +486,10 @@ private func typicalMiss(_ fit: GazeFit, turn: Double, shift: Double) -> Double 
     // Keypad keys: after 250 ms on a screen that does not change, not before.
     #expect(Step.fresh(old: true, changed: false, typing: false, waited: true, harmless: true) && !Step.fresh(old: true, changed: false, typing: false, waited: false, harmless: true))
     #expect(Step.fresh(old: false, changed: false, typing: true, waited: false, harmless: false))
+    // The keys of a calculator follow each other at once. A screen that only has some digits is no keypad.
+    let keys = (0...9).map { Target(role: "button", label: "\($0)") }
+    #expect(Step.keypad(keys + [Target(role: "button", label: "Add")]) && !Step.keypad(Array(keys.dropLast())) && !Step.keypad(keys + [keys[3]]))
+    #expect(Step.enters("7") && Step.enters("Equals") && Step.enters("All Clear") && !Step.enters("Call") && !Step.enters("12") && !Step.enters("") && !Step.enters("Send"))
     #expect(Step.sameApp(was: 5, now: 5, expected: false) && Step.sameApp(was: 5, now: 9, expected: true) && !Step.sameApp(was: 5, now: 9, expected: false))
 }
 
