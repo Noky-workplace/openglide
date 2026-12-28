@@ -74,6 +74,8 @@ jobs:
         run: |
           mkdir -p ~/.local/bin; cp Support/test/stand-in-claude ~/.local/bin/claude
           .build/debug/Dive --bench-dial; echo "--- dial"; cat ~/Library/Logs/OpenGlide/bench.json
+          python3 -m venv /tmp/v && /tmp/v/bin/pip -q install websockets; /tmp/v/bin/python Support/test/stand-in-gemini & sleep 6
+          .build/debug/Dive --bench-listen --stand-in; echo "--- listen"; cat ~/Library/Logs/OpenGlide/bench.json; kill %1
           .build/debug/Dive --bench-reflex --wide; echo "--- wide"; python3 -c "import json,os,collections;r=json.load(open(os.path.expanduser('~/Library/Logs/OpenGlide/bench.json')));print(len(r), collections.Counter(x['result'] for x in r))"
           .build/debug/Dive --bench-reflex --again; echo "--- again"; cat ~/Library/Logs/OpenGlide/bench.json | head -c 600
           .build/debug/Dive --bench-reflex; echo "--- reflex"; python3 -c "import json,os,collections;r=json.load(open(os.path.expanduser('~/Library/Logs/OpenGlide/bench.json')));print(len(r), r[0])"; rm -f ~/stand-in.jsonl

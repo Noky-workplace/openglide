@@ -15,6 +15,15 @@ enum KeyStore {
         guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let data = out as? Data else { return nil }
         return String(data: data, encoding: .utf8)
     }
+    /// Reads a key only where macOS allows it without asking, so a test never leaves a question on the screen. False: macOS wants to ask.
+    static func quietly(_ server: String) -> (key: String?, allowed: Bool) {
+        SecKeychainSetUserInteractionAllowed(false)
+        defer { SecKeychainSetUserInteractionAllowed(true) }
+        var q = query(server), out: CFTypeRef?
+        q[kSecReturnData as String] = true
+        let status = SecItemCopyMatching(q as CFDictionary, &out)
+        return ((out as? Data).flatMap { String(data: $0, encoding: .utf8) }, status == errSecSuccess || status == errSecItemNotFound)
+    }
     static func save(_ key: String, for server: String) throws {
         let data = [kSecValueData as String: Data(key.utf8)]
         var status = SecItemUpdate(query(server) as CFDictionary, data as CFDictionary)
