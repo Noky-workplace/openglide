@@ -62,6 +62,8 @@ import SwiftUI
     var doubleTapHint: String { get }
     /// Instant mode: each finished part starts while the owner says the rest. On at first.
     var instant: Bool { get set }
+    /// A small, quick Claude model takes a harmless first step while the chosen one thinks. On at first.
+    var reflex: Bool { get set }
     /// New words stop what runs. Off: requests run side by side.
     var takesOver: Bool { get set }
     /// Separate tasks joined by "also" run at the same time. On at first.
@@ -109,6 +111,7 @@ extension Engine: DiveModel {
     @Published var aiProblem: String?
     @Published var needsAI = false
     @Published var instant = false
+    @Published var reflex = true
     @Published var takesOver = true
     @Published var aiHears = false
     @Published var hasEarKey = false

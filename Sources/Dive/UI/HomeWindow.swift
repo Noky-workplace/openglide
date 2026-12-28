@@ -400,6 +400,10 @@ private struct ListeningPage<M: DiveModel>: View {
             ToggleRow(title: "Instant mode", symbol: "bolt.fill", tint: .yellow,
                       detail: "It acts while you still talk. Sending, deleting and paying wait until you finish.",
                       badge: "Beta", isOn: $engine.instant)
+            RowDivider()
+            ToggleRow(title: "Quick first step", symbol: "hare.fill", tint: .orange,
+                      detail: "With a Claude plan, small and quick Haiku makes the first click while your model thinks. Your model checks it.",
+                      badge: "Beta", isOn: $engine.reflex)
         }
         SettingsSection("Live screen", footer: "While you talk, your voice and pictures of your whole screen go to Google. On Google's free plan, Google may use them to improve its products, and people may see them. Turn it off for private work. Password apps are left out, and nothing is saved on this Mac.") {
             ToggleRow(title: "Live screen", symbol: "eye.fill", tint: .purple,

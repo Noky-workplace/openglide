@@ -316,7 +316,7 @@ private final class NoBrain: Brain {
     private final class Opened { var app: (url: URL, bundle: String, at: ContinuousClock.Instant, touches: Int)? }
     private struct Spot { let at: CGPoint, near: CGFloat }
     /// A plan the AI started on words that may not be final. None of its steps run until the final words match.
-    private struct Guess { var key: String, shot: Shot, brain: Brain, lines: AsyncThrowingStream<String, Error>, places: [Place]?, seen: Seen?, route: Route? = nil }
+    private struct Guess { var key: String, shot: Shot, brain: Brain, lines: AsyncThrowingStream<String, Error>, places: [Place]?, seen: Seen?, route: Route? = nil, reflex: Reflex.Outcome? = nil }
     /// A picture of the front window, and the open windows when it was taken.
     private struct Seen { let picture: Glimpse, windows: [Place] }
     /// First steps from the live screen model, for the owner's turn with this number.
@@ -330,6 +330,27 @@ private final class NoBrain: Brain {
     private var ahead = Ahead()
     /// Says which app to open while the owner still talks. Only with a Claude plan, where a small extra question costs almost nothing.
     private var scout: Brain?, scouting = false, scoutMisses = 0
+    /// The small AI that takes the first step while the chosen Claude model thinks. Nil when it is off, or another AI plans.
+    private var nerve: Brain?
+    /// Quick first step: on until the owner switches it off.
+    @Published var reflex = !testing && (UserDefaults.standard.object(forKey: "reflex") as? Bool ?? true) { didSet {
+        if !testing { UserDefaults.standard.set(reflex, forKey: "reflex") }
+        readyNerve()
+    } }
+    private func readyNerve() {
+        nerve?.stop(); nerve = nil
+        guard reflex, ai.kind == .claude, !ai.model.hasPrefix("claude-haiku-") else { return }
+        nerve = ClaudeSession(model: Reflex.model, quick: true, folder: Self.folder, rules: Reflex.instructions(apps: apps.names))
+        nerve?.warm()
+    }
+    /// The chosen AI's answer, with a harmless first step from the small AI in front of it when that comes sooner.
+    /// Not for long orders, words that point at something, or while other requests run, which the new words may be about.
+    private func reflexed(_ slow: AsyncThrowingStream<String, Error>, _ request: String, _ shot: Shot, _ history: [String]) -> (AsyncThrowingStream<String, Error>, Reflex.Outcome)? {
+        guard let nerve, !reflexOff, !Advice.needed(request), !OpenTalk.points(request), !OpenTalk.corrects(request), panel == nil, !shot.targets.isEmpty else { return nil }
+        let outcome = Reflex.Outcome(), targets = shot.targets, bundle = shot.bundle
+        let quick = nerve.lines(for: Reflex.turn(app: shot.app, targets: targets, request: request, history: history))
+        return (Reflex.race(slow, quick: quick, in: targets, outcome: outcome) { Reflex.allows($0, in: targets, bundle: bundle, request: request) }, outcome)
+    }
     /// Thinks about complicated orders while the quick AI acts. Only with a Claude plan whose quick model does not think first.
     private var thinker: Brain?
     /// The last hands-free request, in case the owner only paused in the middle of it, and when this talk began.
@@ -738,6 +759,7 @@ private final class NoBrain: Brain {
     }
     /// Starts with the AI, so the first request does not wait for it.
     private func readyScout() {
+        readyNerve()
         scout?.stop(); scout = nil; scoutMisses = 0; scouting = false
         thinker?.stop(); thinker = nil
         guard ai.kind == .claude, !testing else { return }
@@ -805,7 +827,9 @@ private final class NoBrain: Brain {
             self.takeCounsel(text, seen)
             let turn = Prompt.turn(app: seen.app, targets: seen.targets, request: text, history: self.ahead.did, openMic: self.handsFree && !direct, text: words, pointing: note, talk: self.recent, others: self.lines(self.jobs),
                                    windows: places, screens: places == nil ? [] : Look.screens(), pictures: self.pictures, picture: glimpse?.picture, names: self.known)
-            self.ahead.guess = Guess(key: key, shot: seen, brain: brain, lines: brain.lines(for: turn, picture: glimpse?.picture), places: places, seen: glimpse)
+            var lines = brain.lines(for: turn, picture: glimpse?.picture), outcome: Reflex.Outcome?
+            if !self.running, places == nil, note.isEmpty, let r = self.reflexed(lines, text, seen, self.ahead.did) { (lines, outcome) = r }
+            self.ahead.guess = Guess(key: key, shot: seen, brain: brain, lines: lines, places: places, seen: glimpse, reflex: outcome)
         }
     }
 
@@ -1181,7 +1205,7 @@ private final class NoBrain: Brain {
         readyScout()
     }
 
-    func shutdown() { gaze.stop(); mic.stop(); stop(); fast.stop(); spare.stop(); strong.stop(); extra?.stop(); scout?.stop(); thinker?.stop(); parakeet.stop(); cloud.stop(); eye.stop() }
+    func shutdown() { gaze.stop(); mic.stop(); stop(); fast.stop(); spare.stop(); strong.stop(); extra?.stop(); scout?.stop(); nerve?.stop(); thinker?.stop(); parakeet.stop(); cloud.stop(); eye.stop() }
 
     // MARK: connected voice model (VoiceLink)
 
@@ -1571,6 +1595,8 @@ private final class NoBrain: Brain {
 
     /// Test mode only: every order goes to the AI, to compare.
     var quickOff = false
+    /// Test mode only: no quick first step, to compare.
+    var reflexOff = false
     /// Does the first parts of an order that name an app or a control exactly, up to the first one that does not.
     /// `all`: nothing is left. A step that Safety would ask about stays with the AI's plan, which asks in the usual way.
     private func quick(_ text: String, _ early: Task<Shot?, Never>?) async throws -> (did: [String], all: Bool, shot: Shot?) {
@@ -1844,7 +1870,7 @@ private final class NoBrain: Brain {
         let began = ContinuousClock.now, awakeFor = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .idleDisplaySleepDisabled], reason: "Working on a request")
         defer {
             ProcessInfo.processInfo.endActivity(awakeFor)
-            [fast, spare, strong, extra].forEach { $0?.forget() }
+            [fast, spare, strong, extra, nerve].forEach { $0?.forget() }
         }
         rounds: for _ in 0..<60 {
             // The same plan on the same screen again means it is stuck.
@@ -1858,6 +1884,7 @@ private final class NoBrain: Brain {
             // Thoughts that came after the next turn was started early wait one round, else that turn would be lost.
             let advice = next != nil ? next?.advice : job.counsel?.text
             var turn = ask(for: shot, advice: advice)
+            let points = !pointing.isEmpty
             if advice != nil, ready == nil { mark.advised += 1 }
             pointing = ""
             if let windows { job.places = windows }
@@ -1902,7 +1929,11 @@ private final class NoBrain: Brain {
                     return b.lines(for: sentence, picture: picture)
                 }, won: { otherLeads = $0 })
             }
+            if ready == nil, begun == nil, brain !== strong, !points, windows == nil, text.isEmpty, jobs.count == 1, job.owner == nil, slips == 0, let r = reflexed(answer, request, shot, Prompt.recent(history)) {
+                answer = r.0; mark.reflexes.append(r.1)
+            }
             let lines = Step.pieces(answer)
+            if let o = ready?.reflex { mark.reflexes.append(o) }
             if ready != nil { mark.guessed = true; ready = nil }
             mark.rounds += 1
             var reading = false, seeing: Bool?, listing = false, again = false, ended = false, started = false
@@ -2443,6 +2474,8 @@ private final class NoBrain: Brain {
         var quick = 0
         /// Turns that were asked twice because the first answer hung, and how often the second one led.
         var hedges = 0, hedgeWins = 0
+        /// The small AI's first steps, one for each turn it was asked in.
+        var reflexes: [Reflex.Outcome] = []
         /// What the live screen model did for this request, and how soon after the last word.
         var sight = "", sightMS = 0.0
         /// Questions to the scout, and whether it opened the app.
@@ -2482,6 +2515,9 @@ private final class NoBrain: Brain {
         if let a = mark.ahead { row["live_open_ms"] = Int(a) }
         if mark.hedges > 0 { row["asked_twice"] = mark.hedges; row["second_led"] = mark.hedgeWins }
         if let c = job.brain as? ClaudeSession, mark.brain != nil { row["last_turn"] = c.lastFacts }
+        if !mark.reflexes.isEmpty {
+            row["reflex"] = mark.reflexes.map(\.end); row["reflex_ms"] = mark.reflexes.map { Int($0.ms) }; row["reflex_lead_ms"] = mark.reflexes.map { Int($0.lead) }
+        }
         if mark.quick > 0 { row["quick_parts"] = mark.quick }
         if !mark.sight.isEmpty { row["live_screen"] = mark.sight; row["live_screen_ms"] = Int(mark.sightMS); row["live_screen_model"] = eye.inUse }
         if mark.scouts > 0 { row["scout_asked"] = mark.scouts; row["scout_opened"] = mark.scouted; row["scout_end"] = mark.scoutEnd; row["scout_ms"] = Int(mark.scoutMS) }

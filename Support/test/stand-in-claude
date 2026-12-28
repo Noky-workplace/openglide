@@ -3,6 +3,7 @@
 import json, os, re, sys, time
 log = open(os.path.expanduser("~/stand-in.jsonl"), "a")
 asked = 0
+quick = "claude-haiku-5-5" in sys.argv
 for line in sys.stdin:
     content = json.loads(line)["message"]["content"]
     picture = isinstance(content, list)
@@ -29,11 +30,17 @@ for line in sys.stdin:
         steps = [f'point {int(int(size[1]) * 0.643)} {int(int(size[2]) * 0.68)} "Christmas Eve"', "done"] if picture and size else ['say "I see no picture"', "done"]
     elif "little window" in said: steps = ["key escape", "done"]
     else: steps = ["done"]
-    log.write(json.dumps({"at": time.time(), "said": said, "picture": picture, "words": "Text on screen" in text, "steps": steps}) + "\n"); log.flush()
+    if quick:
+        # The quick first step: one line, sometimes wrong, as a small model is.
+        first = steps[0]
+        if "two months" in said and os.path.exists("/tmp/wrong"): first = (click("Today") + ["wait"])[0]
+        steps = [first if first.startswith(("click", "open")) and " 0 " not in first and "Steps already done" not in text and not done else "wait"]
+    log.write(json.dumps({"at": time.time(), "said": said, "quick": quick, "picture": picture, "words": "Text on screen" in text, "steps": steps}) + "\n"); log.flush()
     def out(o): print(json.dumps(o), flush=True)
     out({"type": "stream_event", "event": {"type": "message_start"}})
     asked += 1
     # Some answers hang, as real ones do.
-    time.sleep(4.5 if "following month" in said and os.path.exists("/tmp/hang") and asked and not os.path.exists("/tmp/hung") and not open("/tmp/hung", "w").close() else float(os.environ.get("STAND_IN_WAIT", "1.3")))
+    if quick: time.sleep(float(os.environ.get("STAND_IN_QUICK", "0.6")))
+    else: time.sleep(4.5 if "following month" in said and os.path.exists("/tmp/hang") and asked and not os.path.exists("/tmp/hung") and not open("/tmp/hung", "w").close() else float(os.environ.get("STAND_IN_WAIT", "1.3")))
     out({"type": "stream_event", "event": {"type": "content_block_delta", "delta": {"type": "text_delta", "text": "\n".join(steps)}}})
     out({"type": "result", "is_error": False})

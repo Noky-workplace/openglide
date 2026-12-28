@@ -303,7 +303,7 @@ extension HUDState {
 
     static func run(_ engine: Engine) async {
         // Drawing the window needs no Accessibility, so it does not wait for it.
-        if !CommandLine.arguments.contains(where: { ["--bench-window", "--bench-voice"].contains($0) }) { for _ in 0..<600 where !AXIsProcessTrusted() { try? await sleepMS(500) } }
+        if !CommandLine.arguments.contains(where: { ["--bench-window", "--bench-voice", "--bench-reflex"].contains($0) }) { for _ in 0..<600 where !AXIsProcessTrusted() { try? await sleepMS(500) } }
         if CommandLine.arguments.contains("--bench-window") {
             // Draws the window to a file without showing it.
             let v = NSHostingView(rootView: HomeWindow(engine: engine, page: .ai))
@@ -313,6 +313,7 @@ extension HUDState {
             if let r = v.bitmapImageRepForCachingDisplay(in: v.bounds) { v.cacheDisplay(in: v.bounds, to: r); try? r.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: "/tmp/openglide-window.png")) }
             return save([["mode": "window"]])
         }
+        if CommandLine.arguments.contains("--bench-reflex") { return save(await reflex(engine)) }
         if CommandLine.arguments.contains("--bench-ears") { return save(await ears(engine)) }
         if CommandLine.arguments.contains("--bench-voice") { return save(await voice(engine.speaker)) }
         try? await sleepMS(5000)
@@ -614,6 +615,7 @@ extension HUDState {
         var rows: [[String: Any]] = []
         engine.fence = ["com.apple.iCal", "com.apple.calculator"]; engine.asks = false
         if Look.allowed { engine.setPictures(true) }
+        engine.reflex = true
         let screen = Screen(), format = DateFormatter(); format.locale = Locale(identifier: "en_US"); format.dateFormat = "MMMM yyyy"
         func month(_ n: Int) -> String { format.string(from: Calendar.current.date(byAdding: .month, value: n, to: .now)!) }
         func wait() async { for _ in 0..<1600 where engine.running { try? await sleepMS(25) } }
@@ -634,20 +636,20 @@ extension HUDState {
             ("I want to see the following month", cal, "click Today", cal, month(1)),
             ("use the calculator to add 45 and 6", cal, nil, calc, "51"),
         ]
-        for round in 1...(CommandLine.arguments.contains("--long") ? 4 : 2) { for o in orders { for off in [true, false] {
-            engine.quickOff = false
+        for round in 1...(CommandLine.arguments.contains("--long") ? 4 : 2) { for o in orders { for way in ["AI plans all", "with quick first step", "normal"] {
+            engine.quickOff = false; engine.reflexOff = true
             await front(o.from == cal && o.app == cal || o.shows == "*" ? cal : o.from)
             if o.shows == "*" { engine.handle("click Today", from: .now); await wait(); await front(o.from) }
             if let b = o.before { engine.handle(b, from: .now); await wait(); try? await sleepMS(500) }
             guard idle() > 1 || !CommandLine.arguments.contains("--polite") else { return rows + [["mode": "stopped, the Mac is in use"]] }
-            engine.quickOff = off
+            engine.quickOff = way != "normal"; engine.reflexOff = way == "AI plans all"
             engine.order(o.say); await wait(); try? await sleepMS(700)
             let f = Front.current(), words = f?.bundle == calc ? await screen.texts(f!.pid) : f == nil ? [] : await screen.words(f!)
             let want = o.shows == "*" ? month(1) : o.shows
             let right = f?.bundle == o.app && (want.isEmpty || words.contains { let w = $0.filter { !$0.isWhitespace && $0 != "\u{200E}" }, k = want.filter { !$0.isWhitespace }; return o.app == calc ? w.hasSuffix(k) : w.contains(k) })
-            var row: [String: Any] = ["mode": o.say, "round": round, "way": off ? "AI plans all" : "normal", "right": right, "status": engine.status, "plan": engine.planned, "clicked": engine.clicked, "pictures_allowed": Look.allowed]
+            var row: [String: Any] = ["mode": o.say, "round": round, "way": way, "right": right, "status": engine.status, "plan": engine.planned, "clicked": engine.clicked, "pictures_allowed": Look.allowed]
             if !right { row["front"] = f?.name ?? "none"; row["shows"] = words.prefix(12).map { String($0.prefix(40)) } }
-            for k in ["model", "lane", "first_action_ms", "total_ms", "brain_first_ms", "scan_ms", "picture_ms", "rounds", "steps", "quick_parts", "asked_twice", "second_led", "last_turn", "failed", "why"] { row[k] = engine.lastTiming[k] }
+            for k in ["model", "lane", "first_action_ms", "total_ms", "brain_first_ms", "scan_ms", "picture_ms", "rounds", "steps", "quick_parts", "reflex", "reflex_ms", "reflex_lead_ms", "asked_twice", "second_led", "last_turn", "failed", "why"] { row[k] = engine.lastTiming[k] }
             rows.append(row)
         } } }
         return rows
@@ -658,6 +660,59 @@ extension HUDState {
         guard AXUIElementCopyAttributeValue(e, kAXPositionAttribute as CFString, &p) == .success, AXUIElementCopyAttributeValue(e, kAXSizeAttribute as CFString, &s) == .success,
               let p, let s, AXValueGetValue(p as! AXValue, .cgPoint, &at), AXValueGetValue(s as! AXValue, .cgSize, &size) else { return nil }
         return CGRect(origin: at, size: size)
+    }
+
+    /// Asks the small AI for first steps on written-down screens, and the owner's own AI for some of them. Nothing on this Mac is read or touched.
+    private static func reflex(_ engine: Engine) async -> [[String: Any]] {
+        func screen(_ rows: String) -> [Target] { rows.split(separator: ";").map { let b = $0.split(separator: ":", maxSplits: 1).map(String.init); return Target(role: b[0], label: b[1]) } }
+        let cal = screen("button:Calendars;button:Inbox;button:Add Event;radio:Day;radio:Week;radio:Month;radio:Year;search:Search;button:previous month;button:Today;button:next month;checkbox:Home;checkbox:Work;menu:File;menu:Edit;menu:View;menu:Window")
+        let music = screen("link:Home;link:Search;link:Your Library;link:Liked Songs;row:Chill Mix;row:Discover Weekly;row:Daily Mix 1;button:Previous;button:Play;button:Next;button:Enable shuffle;button:Enable repeat;button:Lyrics;button:Queue;button:Mute;button:Follow;button:Download")
+        let mail = screen("button:New Message;button:Reply;button:Reply All;button:Forward;button:Archive;button:Delete;button:Move to Junk;row:Anna Lee, Dinner on Friday;row:Bank, Your statement;row:Tom, Trip photos;button:Inbox;button:Drafts;button:Sent;search:Search;button:Get Mail")
+        let web = screen("button:Back;button:Forward;button:Reload this page;search:Address and search bar;button:New Tab;button:Bookmark this tab;button:Downloads;link:Main page;link:Contents;link:Talk;link:Edit;link:View history;link:Moons of Saturn;link:Rings of Saturn;link:Log in;button:Hide navigation;menu:File;menu:History")
+        let settings = screen("search:Search;row:Wi-Fi;row:Bluetooth;button:Wi-Fi;button:Bluetooth;button:Network;button:Battery;button:Displays;button:Wallpaper;button:Notifications;button:Sound;button:Focus;button:Accessibility;button:Trackpad;button:Keyboard;button:Privacy & Security")
+        // What was said, the screen, and the right first steps. No steps: it must wait. All of them were written down before the first run.
+        let cases: [(String, String, [Target], [String])] = [
+            ("I want to see the following month", "Calendar", cal, ["next month"]), ("go one month back", "Calendar", cal, ["previous month"]),
+            ("jump back to the current day", "Calendar", cal, ["Today"]), ("show me the whole year", "Calendar", cal, ["Year"]),
+            ("can you make it show just a week", "Calendar", cal, ["Week"]), ("hide my work events", "Calendar", cal, ["Work"]),
+            ("I need to put something new in my calendar", "Calendar", cal, ["Add Event"]), ("what do I have on Friday", "Calendar", cal, []),
+            ("yeah so I told him we could meet next month", "Calendar", cal, []),
+            ("skip this song", "Spotify", music, ["Next"]), ("play the one before", "Spotify", music, ["Previous"]),
+            ("what are the words of this song", "Spotify", music, ["Lyrics", ""]), ("turn the sound off", "Spotify", music, ["Mute"]),
+            ("mix up the order", "Spotify", music, ["Enable shuffle"]), ("show the songs I have liked", "Spotify", music, ["Liked Songs"]),
+            ("find something by Coldplay", "Spotify", music, ["Search", ""]), ("what is coming up next in the list", "Spotify", music, ["Queue", ""]),
+            ("I want to write an email", "Mail", mail, ["New Message"]), ("check for new mail", "Mail", mail, ["Get Mail"]),
+            ("show me what I sent", "Mail", mail, ["Sent"]), ("get rid of this mail", "Mail", mail, []), ("tell Anna I will be late", "Mail", mail, []),
+            ("go back to the last page", "Safari", web, ["Back"]), ("load this page again", "Safari", web, ["Reload this page"]),
+            ("who has changed this article", "Safari", web, ["View history"]), ("I want to read about its rings", "Safari", web, ["Rings of Saturn"]),
+            ("look for pizza near me", "Safari", web, []), ("give me a fresh tab", "Safari", web, ["New Tab"]),
+            ("change the picture on my desktop", "System Settings", settings, ["Wallpaper"]), ("my screen is too dark", "System Settings", settings, ["Displays", ""]),
+            ("I get too many pop ups from apps", "System Settings", settings, ["Notifications", "Focus"]), ("how much charge is left", "System Settings", settings, ["Battery"]),
+        ]
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("openglide-reflex"), names = ["Calendar", "Mail", "Safari", "Spotify", "Notes", "Calculator", "System Settings"]
+        func ask(_ b: Brain, _ turn: String) async -> (line: String, ms: Int) {
+            let from = ContinuousClock.now
+            do { for try await l in Step.pieces(b.lines(for: turn)) where !l.trimmed.isEmpty { return (l, Int(from.duration(to: .now).ms)) } } catch { return ("error: \(error.localizedDescription)", -1) }
+            return ("", -1)
+        }
+        var rows: [[String: Any]] = []
+        let quick = ClaudeSession(model: Reflex.model, quick: true, folder: folder, rules: Reflex.instructions(apps: names))
+        let pick = engine.ai.model.isEmpty ? ClaudeSession.quickModel : engine.ai.model
+        let own = ClaudeSession(model: pick, quick: true, folder: folder, apps: names)
+        quick.warm(); own.warm(); try? await sleepMS(9000)
+        for (way, brain, some) in [("quick", quick, cases + cases), ("own", own, cases.enumerated().filter { $0.offset % 3 == 0 }.map(\.element))] {
+            for c in some {
+                let turn = way == "quick" ? Reflex.turn(app: c.1, targets: c.2, request: c.0, history: []) : Prompt.turn(app: c.1, targets: c.2, request: c.0, history: [])
+                let a = await ask(brain, turn), runs = Reflex.allows(a.line, in: c.2, bundle: "com.example.app", request: c.0)
+                var name = ""; if runs, case .click(let n)? = Step.parse(a.line) { name = c.2[n - 1].label }
+                let result = way == "own" ? "" : !runs ? (c.3.isEmpty || c.3.contains("") ? "right" : "waited") : c.3.contains(name) && !name.isEmpty ? "right" : "wrong"
+                rows.append(["mode": c.0, "way": way, "model": way == "quick" ? Reflex.model : pick, "line": a.line, "ms": a.ms, "result": result, "wanted": c.3, "facts": brain.lastFacts])
+                // The answer's last bit still comes in, and a real order never follows at once.
+                try? await sleepMS(700); brain.forget()
+            }
+        }
+        quick.stop(); own.stop()
+        return rows
     }
 
     /// Orders for the live screen model, with a stand-in for it. The sound is one number, which tells the stand-in the order.
@@ -971,6 +1026,7 @@ extension HUDState {
 
     private static func save(_ rows: [[String: Any]]) {
         let file = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/OpenGlide/bench.json")
+        try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         try? JSONSerialization.data(withJSONObject: rows, options: [.prettyPrinted, .sortedKeys]).write(to: file)
         NSApp.terminate(nil)
     }
