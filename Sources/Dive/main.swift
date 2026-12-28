@@ -464,7 +464,7 @@ extension HUDState {
         let fake = CommandLine.arguments.contains("--stand-in"), list = await voices()
         for o in EarTest.orders {
             guard let name = EarTest.voice(o.voice, in: list) else { sounds.append([]); continue }
-            let s = await LiveEye.voice(o.say, by: name)
+            let s = await LiveEyeTest.voice(o.say, by: name)
             sounds.append(Array(s.prefix(EarTest.spoken(s))))
         }
         let ear = LiveEar(), mine = UserDefaults.standard.string(forKey: "alsoSpeaks") ?? SpeechLanguage.likely(Locale.preferredLanguages)

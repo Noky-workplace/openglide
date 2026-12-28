@@ -179,7 +179,7 @@ public struct Router {
     }
 
     static func key(_ s: String) -> String {
-        Han.spaced(s.lowercased().unicodeScalars.map { CharacterSet.alphanumerics.contains($0) ? String($0) : " " }.joined())
+        Han.spaced(Safety.visible(s).lowercased().unicodeScalars.map { CharacterSet.alphanumerics.contains($0) ? String($0) : " " }.joined())
             .split(separator: " ").map { digits[String($0)] ?? String($0) }.joined(separator: " ")
     }
     /// Speech writes "seven" where a button may be named "7".

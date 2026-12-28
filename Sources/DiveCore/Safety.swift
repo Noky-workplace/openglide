@@ -36,6 +36,13 @@ public enum Safety {
         default: false
         }
     }
+    /// Text without the marks nobody can see. A web page can hide words for the AI in them, or cut a button's name in two so that no rule knows it.
+    /// The joiner inside emoji stays.
+    static func visible(_ text: String) -> String {
+        func gone(_ c: Unicode.Scalar) -> Bool { c.value > 0x7F && c.value != 0x200D && c.properties.generalCategory == .format || (0xE0000...0xE007F).contains(c.value) }
+        guard text.unicodeScalars.contains(where: gone) else { return text }
+        return String(String.UnicodeScalarView(text.unicodeScalars.filter { !gone($0) }))
+    }
     private static func shown(_ text: String) -> String {
         String(String.UnicodeScalarView(text.unicodeScalars.map { hidden($0) ? "·" : $0 }))
     }
@@ -106,12 +113,13 @@ public enum Safety {
     /// For the Words patterns: no case, no accents, one kind of apostrophe.
     private static func hitFolded(_ pattern: String, _ text: String) -> Bool { hit(pattern, Words.fold(text).replacingOccurrences(of: "’", with: "'")) }
     /// A label that asks first in any language.
-    static func risky(_ label: String) -> Bool { hit(risky, label) || hitFolded(riskyAbroad, label) }
+    static func risky(_ label: String) -> Bool { let label = readable(label); return hit(risky, label) || hitFolded(riskyAbroad, label) }
+    private static func readable(_ label: String) -> String { visible(label).replacingOccurrences(of: "\u{200D}", with: "") }
     /// A label that runs or pastes something in a code app, in any language.
-    static func runs(_ label: String) -> Bool { hit(runs, label) || hitFolded(runsAbroad, label) }
+    static func runs(_ label: String) -> Bool { let label = readable(label); return hit(runs, label) || hitFolded(runsAbroad, label) }
 
     /// A click that sends a message or mail.
-    public static func sends(_ target: Target) -> Bool { hit(#"(?i)^\s*send\b"#, target.label) || hitFolded(sendsAbroad, target.label) }
+    public static func sends(_ target: Target) -> Bool { let label = readable(target.label); return hit(#"(?i)^\s*send\b"#, label) || hitFolded(sendsAbroad, label) }
 
     /// The owner's own words ask to send: "send", "reply", "forward", or a request that starts with "text", "message" or "tell".
     /// "Write an email to Bob saying hi" does not: that ends at the filled draft. A send verb with "don't", "not", "never" or "no"

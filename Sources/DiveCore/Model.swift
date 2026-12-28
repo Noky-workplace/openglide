@@ -393,6 +393,6 @@ public enum Prompt {
     }
 
     static func clean(_ s: String, _ max: Int = 70) -> String {
-        String(s.components(separatedBy: .newlines).joined(separator: " ").prefix(max))
+        String(Safety.visible(s).components(separatedBy: .newlines).joined(separator: " ").prefix(max))
     }
 }
