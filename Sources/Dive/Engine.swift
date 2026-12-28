@@ -575,7 +575,7 @@ private final class NoBrain: Brain {
     /// Reads the screen while the owner is still talking.
     private func headStart() {
         begin()
-        guard let front = Front.current() else { return }
+        guard let front = Front.meant() else { return }
         early = Task { [screen] in await screen.scan(front) }
         prime()
     }
@@ -791,7 +791,7 @@ private final class NoBrain: Brain {
     }
 
     private func freshShot() async -> Shot? {
-        guard let front = Front.current() else { return nil }
+        guard let front = Front.meant() else { return nil }
         return await screen.scan(front)
     }
 

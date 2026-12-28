@@ -43,6 +43,10 @@ struct Front: Sendable {
 }
 
 extension Front {
+    /// The app an order is about: the one in front, or the one behind OpenGlide's own window, such as right after "Start Listening" was clicked there.
+    @MainActor static func meant() -> Front? {
+        current() ?? behind().map { Front(pid: $0.processIdentifier, name: $0.localizedName ?? "App", bundle: $0.bundleIdentifier ?? "") }
+    }
     /// The app whose window is nearest the top, apart from Dive. Window owners only, no titles.
     @MainActor static func behind() -> NSRunningApplication? {
         let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
