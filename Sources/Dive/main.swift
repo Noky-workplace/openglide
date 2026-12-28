@@ -612,6 +612,27 @@ extension HUDState {
             for _ in 1...4 { await part("slow talk, \(name)") { await slowly("I would like to see the following month") } }
         }
         engine.foreseeOff = false
+        // Two orders in one breath. With instant mode the first one starts while the second is still being said.
+        for (name, all) in [("English", ["go", "go to", "go to next", "go to next month", "go to next month and", "go to next month and then", "go to next month and then go", "go to next month and then go to", "go to next month and then go to today", "go to next month and then go to today please"]),
+                            ("Chinese", ["我想", "我想睇", "我想睇下個月", "我想睇下個月，", "我想睇下個月，然後", "我想睇下個月，然後撳", "我想睇下個月，然後撳今", "我想睇下個月，然後撳今日", "我想睇下個月，然後撳今日啦"])] {
+            for on in [false, true] {
+                engine.instant = on; try? await sleepMS(500)
+                var end = ContinuousClock.now, firstAt: ContinuousClock.Instant?
+                engine.clicked = []
+                await part("two orders in one breath, \(name), \(on ? "started while talking" : "after the talk")") {
+                    let watch = Task { while !Task.isCancelled { if firstAt == nil, !engine.clicked.isEmpty { firstAt = .now }; try? await sleepMS(10) } }
+                    engine.mic.onSpeech()
+                    for w in all { for _ in 0..<2 { try? await sleepMS(180); engine.mic.onPartial(w, false) } }
+                    end = .now
+                    try? await sleepMS(400); engine.mic.onPartial(all.last!, true)
+                    try? await sleepMS(250); engine.mic.onWords(all.last!, 0.65)
+                    for _ in 0..<600 where engine.running || firstAt == nil && end.duration(to: .now) < .seconds(5) { try? await sleepMS(25) }
+                    watch.cancel()
+                }
+                rows[rows.count - 1]["after_last_word_ms"] = firstAt.map { Int(end.duration(to: $0) / .milliseconds(1)) }
+            }
+        }
+        engine.instant = false
         engine.reflex = false; engine.guessAlways = false
         await part("plain") { await say("go to next month") }
         await part("back") { await say("go to today please") }

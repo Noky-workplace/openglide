@@ -461,7 +461,7 @@ private final class NoBrain: Brain {
     /// Test mode only: the plan lines of the last request.
     private(set) var planned: [String] = []
     /// Test mode only: the controls that got a click in the last request.
-    private(set) var clicked: [String] = []
+    var clicked: [String] = []
     /// Test mode only: the one app a test may touch. Anything else in front ends the run.
     var fence: Set<String> = []
     /// Test mode only: the one sentence that may press Play.
@@ -1654,9 +1654,11 @@ private final class NoBrain: Brain {
         // OpenGlide's own window may still be closing after a typed order.
         for _ in 0..<25 where await here() == nil { try await sleepMS(20) }
         var did: [String] = [], shot: Shot?, expect: (String) -> Bool = { _ in false }
+        /// With "Never ask" there is no question to leave to the AI's plan. The name was said and matches exactly.
+        func fine(_ v: Verdict) -> Bool { v.inMode(asks: asking) == .allow }
         func open(_ name: String) async throws -> Bool {
             guard let app = apps.find(name), app.exact, app.url.pathExtension == "app", let bundle = Bundle(url: app.url)?.bundleIdentifier, fence.isEmpty || fence.contains(bundle),
-                  Safety.checkOpen(app: app.url.deletingPathExtension().lastPathComponent, bundle: bundle, alias: name, request: text) == .allow else { return false }
+                  fine(Safety.checkOpen(app: app.url.deletingPathExtension().lastPathComponent, bundle: bundle, alias: name, request: text)) else { return false }
             job.deciding = nil; supersede()
             guard let what = try await perform(.open(name), in: nil) else { return false }
             did.append(what); expect = expected(.open(name)); await follow()
@@ -1686,7 +1688,7 @@ private final class NoBrain: Brain {
                       Quick.control(name, bare: false, in: hit.0.targets) == hit.1 else { return false }
                 (now, i) = hit
             }
-            guard Safety.check(.click(i + 1), target: now.targets[i], focus: nil, bundle: now.bundle) == .allow else { return false }
+            guard fine(Safety.check(.click(i + 1), target: now.targets[i], focus: nil, bundle: now.bundle)) else { return false }
             job.deciding = nil; supersede()
             guard let what = try await perform(.click(i + 1), in: now) else { return false }
             did.append(what); shot = now; expect = { _ in false }

@@ -136,6 +136,8 @@ public enum Clauses {
     /// `paused`: the owner stopped talking for a moment, which can close the last command too, when it starts with one of `ends`.
     /// `done`: the commands that already started, in order. "And" after one of those starts a new command: "click 7", a pause, "and click 8".
     public static func split(_ text: String, paused: Bool = false, ends: Set<String> = pauseEnds, done: [String] = []) -> [Clause] {
+        // Chinese has no spaces between words, so it is cut in its own way.
+        if Han.has(text) { return Han.clauses(text, paused: paused, ends: ends) }
         let w = words(text)
         guard !w.isEmpty else { return [] }
         var out: [Clause] = []

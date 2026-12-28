@@ -176,15 +176,17 @@ public enum Han {
     /// The owner means the thing under the pointer or on the screen.
     static func points(_ s: String) -> Bool { s.range(of: "呢個|呢度|呢啲|呢頁|呢條|嗰個|嗰度|嗰啲|呢邊|這個|这个|這裡|这里|這裏|這邊|这边|這些|这些|那個|那个|那裡|那里|那邊|那边|那些", options: .regularExpression) != nil }
 
+    /// What stands between two orders in one sentence.
+    private static let joins = "(?i)" + "(?:[，、；。！？,;!?]|\\.(?=\\s))? *(?:然後再?|然后再?|跟住再?|跟着|之後再?|之后再?|接著|接着|同埋|順便|顺便|(?i:and then|then|and)(?!\\w))[，,]? *|[，；。！？,;!?] *(?:再)?|再(?=" + verbs + ")"
+
     /// The orders in one sentence, each in English when it is a plain one: "打開備忘錄然後撳新增" is "open Notes", "click 新增".
     public static func parts(_ raw: String) -> [String] {
         let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard has(text) else { return [text] }
         // Quoted or dictated words are never cut.
         guard text.rangeOfCharacter(from: CharacterSet(charactersIn: "\"“”「」『』：:")) == nil else { return [text] }
-        let joins = "(?:[，、；。！？,;!?]|\\.(?=\\s))? *(?:然後再?|然后再?|跟住再?|跟着|之後再?|之后再?|接著|接着|同埋|順便|顺便|(?i:and then|then|and)(?!\\w))[，,]? *|[，；。！？,;!?] *(?:再)?|再(?=" + verbs + ")"
         var out: [String] = []
-        for piece in text.replacingOccurrences(of: "(?i)" + joins, with: "\u{1}", options: .regularExpression).split(separator: "\u{1}") {
+        for piece in text.replacingOccurrences(of: joins, with: "\u{1}", options: .regularExpression).split(separator: "\u{1}") {
             let s = trim(String(piece))
             if s.isEmpty { continue }
             // "打開備忘錄寫低牛奶" has no joining word. The app opens first, whatever follows, unless the rest is about something in it.
@@ -193,6 +195,38 @@ public enum Han {
             } else { out.append(order(s) ?? s) }
         }
         return out.isEmpty ? [text] : out
+    }
+
+    /// After one of these come words for a message or a field, and they can be anything.
+    private static let dictated = "寫|写|輸入|输入|打字|鍵入|键入|記低|记下|記下|話俾|話畀|話比|話佢|講|讲|說|说|告訴|告诉|提醒|發|发|傳|传|寄|覆|回复|叫做|嗌做|(?<![a-z])(?:type|write|say|send|reply|tell|text|message|email|remind|ask|note|called|named)(?![a-z])"
+
+    /// The orders in what was said so far, for instant mode, which starts the first while the owner says the next.
+    /// A new one starts only at a command word, so "買牛奶同埋雞蛋" stays whole, and nothing is cut after dictated words.
+    static func clauses(_ text: String, paused: Bool, ends: Set<String>) -> [Clauses.Clause] {
+        var cuts: [(end: String.Index, next: String.Index, join: String)] = []
+        let quoted = text.rangeOfCharacter(from: CharacterSet(charactersIn: "\"“”「」『』：:")) != nil
+        func dictates(_ s: Substring) -> Bool { quoted || s.range(of: "(?i)" + dictated, options: .regularExpression) != nil }
+        var from = text.startIndex, at = text.startIndex
+        while !quoted, let r = text.range(of: joins, options: .regularExpression, range: at..<text.endIndex) {
+            at = r.upperBound > r.lowerBound ? r.upperBound : text.index(after: r.lowerBound)
+            guard r.lowerBound > from, !dictates(text[from..<r.lowerBound]) else { if dictates(text[from..<r.lowerBound]) { break }; continue }
+            let rest = trim(String(text[r.upperBound...]))
+            guard !rest.isEmpty, begins(rest) || rest.range(of: "(?i)^" + verbs, options: .regularExpression) != nil || OpenTalk.corrects(rest) else { continue }
+            cuts.append((r.lowerBound, r.upperBound, String(text[r]))); from = r.upperBound
+        }
+        let starts = [text.startIndex] + cuts.map(\.next), stops = cuts.map(\.end) + [text.endIndex]
+        return starts.indices.compactMap { i in
+            var a = starts[i], b = stops[i]
+            while a < b, text[a].isWhitespace || text[a].isPunctuation { a = text.index(after: a) }
+            while b > a, text[text.index(before: b)].isWhitespace || text[text.index(before: b)].isPunctuation { b = text.index(before: b) }
+            guard a < b else { return nil }
+            let s = String(text[a..<b]), last = i == starts.count - 1, corrects = i > 0 && OpenTalk.corrects(s)
+            let core = trim(Router.strip(s, "^(?:我想要?你?|我要你?|想)"))
+            let verb = order(core)?.split(separator: " ").first.map(String.init) ?? (core.range(of: "(?i)^" + verbs, options: .regularExpression) != nil ? "do" : nil)
+            let ended = paused && !dictates(text[a..<b]) && verb.map(ends.contains) == true && OpenTalk.pause(after: s) < 1
+            return Clauses.Clause(text: s, key: Clauses.key(s), joiner: i == 0 ? .start : corrects ? .correction : .then, closer: !last ? .words : ended ? .pause : nil, verb: corrects ? nil : verb,
+                                  dictates: dictates(text[a..<b]), at: text.distance(from: text.startIndex, to: a))
+        }
     }
 
     /// The apps to open at the start, for Live. The last one is closed only when more words follow it.

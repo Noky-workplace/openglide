@@ -25,7 +25,7 @@ for line in sys.stdin:
     elif "two months" in said: steps = (click("next month")[:1] * 2 + ["done"]) if "button next month" in text else ["look"]
     elif "open calendar" in said and not text.startswith("App: Calendar"): steps = ["open Calendar", 'click 0 "next month"', "done"]
     elif "next month" in said: steps = click("next month")
-    elif "today" in said: steps = click("Today")
+    elif "today" in said or "今日" in said: steps = click("Today")
     elif "christmas" in said:
         size = re.search(r"(\d+) x (\d+) pixels", text)
         steps = [f'point {int(int(size[1]) * 0.643)} {int(int(size[2]) * 0.68)} "Christmas Eve"', "done"] if picture and size else ['say "I see no picture"', "done"]

@@ -113,3 +113,26 @@ import Testing
     #expect(SpeechLanguage.likely(["en-US", "zh-Hans-CN"]) == "cmn-Hans-CN")
     #expect(SpeechLanguage.likely(["en-US", "cs-CZ"]) == "")
 }
+
+@Test func chineseOrdersStartWhileTheOwnerGoesOn() {
+    func texts(_ s: String, paused: Bool = false) -> [String] { Clauses.split(s, paused: paused).filter(\.closed).map(\.text) }
+    #expect(texts("打開計數機，撳七，再撳八") == ["打開計數機", "撳七"])
+    #expect(Clauses.split("我想睇下個月然後打開第一個").map(\.text) == ["我想睇下個月", "打開第一個"])
+    let wish = Clauses.split("我想睇下個月，然後撳今日")
+    #expect(wish.count == 2 && Clauses.early(wish[0]))
+    #expect(texts("撳新增跟住撳儲存") == ["撳新增"])
+    #expect(texts("碌落去", paused: true) == ["碌落去"] && texts("碌落去") == [])
+    // Dictated words can hold anything, and a list is one thing.
+    #expect(texts("寫低買牛奶，然後打開燈") == [] && texts("send俾陳大文話我遲到，然後打開燈") == [])
+    #expect(texts("搵牛奶同埋雞蛋") == [] && texts("寫：買牛奶，然後返屋企") == [])
+    // The words after a correction change what came before.
+    let fixed = Clauses.split("打開備忘錄，唔係，打開日曆").contains { $0.corrects }
+    #expect(fixed)
+    var t = Clauses.Tracker()
+    let one = t.feed("打開計數機", paused: false), two = t.feed("打開計數機，撳", paused: false)
+    #expect(one.isEmpty && two.count <= 1)
+    let ready = t.feed("打開計數機，撳七", paused: false)
+    #expect(ready.map(\.text) == ["打開計數機"] || ready.isEmpty)
+    let end = Clauses.ending(started: [(Clauses.key("打開計數機"), true)], said: "打開計數機，撳七。")
+    #expect(end.rest == "撳七。" && end.drop.isEmpty && end.mismatch.isEmpty && !end.halt)
+}
