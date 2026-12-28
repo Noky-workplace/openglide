@@ -1720,7 +1720,7 @@ private final class NoBrain: Brain {
                 let plain = !reading && seeing == nil && !listing && windows == nil && panel == nil && slips == 0 && brain !== strong && budget.ready
                 let free = plain && (fast === spare || lease(not: brain) !== brain)
                 shot = try await settled(after: shot, early: free ? { read in
-                    let advice = job.counsel?.text, turn = ask(for: read, picture: nil, advice: advice)
+                    let advice = self.job.counsel?.text, turn = ask(for: read, picture: nil, advice: advice)
                     next = (turn, read, brain, brain.lines(for: turn), .now, advice)
                 } : nil)
             } else { shot = try await look() }
