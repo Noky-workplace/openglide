@@ -1,0 +1,37 @@
+name: Real screens
+# Opens real apps on a GitHub Mac and saves what OpenGlide reads there.
+on:
+  workflow_dispatch:
+  push:
+    branches: [probe]
+permissions:
+  contents: read
+jobs:
+  look:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: swift build
+      - name: Look
+        run: |
+          mkdir -p out; D=.build/debug/Dive
+          see() { mkdir -p out/$1; ( $D --inspect-screen=$PWD/out/$1 & p=$!; for i in $(seq 40); do sleep 0.5; kill -0 $p 2>/dev/null || break; done; kill $p 2>/dev/null ) || true; python3 -c "
+          import json;d=json.load(open('out/$1/screen.json'));print('$1',{k:(len(v) if isinstance(v,list) else v) for k,v in d.items()})" || echo "$1 nothing"; }
+          open -a Safari "https://en.wikipedia.org/wiki/Hong_Kong"; sleep 8; see safari-wiki
+          open -a Safari "https://www.youtube.com/results?search_query=lofi"; sleep 8; see safari-youtube
+          open -a "Google Chrome" "https://news.ycombinator.com" --args --no-first-run --no-default-browser-check; sleep 12; see chrome-hn
+          open -a Notes; sleep 6; see notes
+          open -a Calendar; sleep 6; see calendar
+          open -a "System Settings"; sleep 5; see settings
+          open -a Finder ~/; sleep 3; see finder
+          open -a Calculator; sleep 3; see calculator
+          open -a Reminders; sleep 5; see reminders
+          open -a Maps; sleep 6; see maps
+          screencapture -x out/whole.png || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: real-screens
+          path: out
+          retention-days: 5

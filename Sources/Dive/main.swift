@@ -236,6 +236,27 @@ extension HUDState {
 /// --inspect-find also saves the names that hold the words asked for, cut to 40 characters, in a file only this user can read.
 @MainActor enum Inspect {
     static func run() async {
+        #if DEBUG
+        // --inspect-screen=folder: what the AI would get for the app in front, for tests in GitHub Actions. Never in the download.
+        if let folder = CommandLine.arguments.first(where: { $0.hasPrefix("--inspect-screen=") })?.dropFirst(17) {
+            let screen = Screen(), to = URL(fileURLWithPath: String(folder))
+            var out: [String: Any] = ["trusted": AXIsProcessTrusted(), "pictures": Look.allowed]
+            if let front = Front.current() {
+                out["app"] = front.name; out["bundle"] = front.bundle
+                await screen.prepare(front.pid, front.bundle); try? await sleepMS(1500)
+                if let shot = await screen.scan(front) {
+                    out["scan_ms"] = Int(shot.ms); out["complete"] = shot.complete; out["targets"] = shot.targets.map { [$0.role, $0.label] }
+                    let t = ContinuousClock.now
+                    out["words"] = await screen.words(front); out["words_ms"] = Int(t.duration(to: .now).ms)
+                    let p = ContinuousClock.now
+                    do { let g = try await Look.take(shot.pid, shot.window, whole: false); out["picture_ms"] = Int(p.duration(to: .now).ms); out["size"] = [g.width, g.height]; try g.jpeg.write(to: to.appendingPathComponent("picture.jpg")) }
+                    catch { out["picture_error"] = (error as? Miss)?.text ?? error.localizedDescription }
+                } else { out["scan"] = "nothing" }
+            }
+            try? JSONSerialization.data(withJSONObject: out, options: [.prettyPrinted, .sortedKeys]).write(to: to.appendingPathComponent("screen.json"))
+            return NSApp.terminate(nil)
+        }
+        #endif
         let target = CommandLine.arguments.contains("--inspect-spotify") ? "com.spotify.client" : "com.brave.Browser"
         var out: [String: Any] = ["trusted": AXIsProcessTrusted()]
         // --inspect-find=words: is a named control in the list the AI gets? Never switches flags or apps, never clicks.
