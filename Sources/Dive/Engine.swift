@@ -2400,6 +2400,10 @@ private final class NoBrain: Brain {
         if panel != nil, Front.current()?.pid != under { panel = nil; throw Miss("The app in front changed.") }
     }
 
+    /// A press through Accessibility arrives at once and a pointer click a moment later, so "6" then "=" could come the wrong way round.
+    private var clickedAt = ContinuousClock.now
+    private func letClicksLand() async throws { if clickedAt.duration(to: .now) < .milliseconds(120) { try await sleepMS(120) } }
+
     private func click(_ it: Item, _ step: Step, _ front: Front) async throws -> Bool {
         try await gate(step, it.target, nil, front.bundle, detail: Safety.sends(it.target) ? Safety.sendDetail(await screen.fields(front.pid)) : nil)
         guard let now = await screen.current(it.element), now.role == it.target.role, now.label == it.target.label else { return false }
@@ -2408,11 +2412,14 @@ private final class NoBrain: Brain {
         switch await screen.hit(it.element, at: point, pid: front.pid) {
         case .clear:
             try Task.checkCancellation(); try same(front)
-            try Input.click(point)
+            try Input.click(point); clickedAt = .now
         case .covered:
+            try await letClicksLand()
             guard await screen.press(it.element) else { throw Miss("“\(it.target.label.prefix(40))” is covered by something.") }
         // The Dock or a floating panel over a window that is in front: the control itself takes the press, without the pointer.
-        case .otherApp: guard await screen.press(it.element) else { throw Miss("Another app covers that control.") }
+        case .otherApp:
+            try await letClicksLand()
+            guard await screen.press(it.element) else { throw Miss("Another app covers that control.") }
         }
         mark.acted(since: job.released)
         return true

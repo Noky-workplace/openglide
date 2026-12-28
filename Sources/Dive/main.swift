@@ -634,7 +634,7 @@ extension HUDState {
             ("I want to see the following month", cal, "click Today", cal, month(1)),
             ("use the calculator to add 45 and 6", cal, nil, calc, "51"),
         ]
-        for round in 1...2 { for o in orders { for off in [true, false] {
+        for round in 1...(CommandLine.arguments.contains("--long") ? 4 : 2) { for o in orders { for off in [true, false] {
             engine.quickOff = false
             await front(o.from == cal && o.app == cal || o.shows == "*" ? cal : o.from)
             if o.shows == "*" { engine.handle("click Today", from: .now); await wait(); await front(o.from) }
