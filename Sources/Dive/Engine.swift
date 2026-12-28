@@ -1747,10 +1747,11 @@ private final class NoBrain: Brain {
         mark.acted(since: job.released)
         var before = await screen.layout(front), still = 0
         if toEnd {
-            for _ in 0..<60 {
+            for turn in 0..<60 {
                 try same(front)
-                try await Input.scroll(down ? 60 : -60, in: window)
-                try await sleepMS(220)
+                // One leap reaches the end of most pages. Some lists only follow a wheel, so every other turn is one.
+                if turn % 2 == 0 { try Input.nudge(down ? 40_000 : -40_000) } else { try await Input.scroll(down ? 60 : -60, in: window) }
+                try await sleepMS(150)
                 let now = await screen.layout(front)
                 still = now == before ? still + 1 : 0
                 before = now
