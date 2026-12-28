@@ -117,8 +117,8 @@ private final class NoBrain: Brain {
         known = SpeechLanguage.names(names); cloud.renew()
     } }
     private lazy var known = testing ? [] : SpeechLanguage.names(names)
-    /// A second language the owner mixes in, only with AI listening. Empty: none.
-    @Published var alsoSpeaks = UserDefaults.standard.string(forKey: "alsoSpeaks") ?? "" { didSet {
+    /// A second language the owner mixes in, only with AI listening. Empty: none. Until they choose, it is the Chinese their Mac is set up for.
+    @Published var alsoSpeaks = UserDefaults.standard.string(forKey: "alsoSpeaks") ?? SpeechLanguage.likely(Locale.preferredLanguages) { didSet {
         if !testing { UserDefaults.standard.set(alsoSpeaks, forKey: "alsoSpeaks") }
         cloud.also = alsoSpeaks
     } }
@@ -305,6 +305,8 @@ private final class NoBrain: Brain {
         /// Questions to the scout: how many, the words of the last one and when, and whether it opened the app.
         var asked = 0, askedFor = "", askedAt = ContinuousClock.now, scouted = false, scoutEnd = "", scoutMS = 0.0
         var counsel: Counsel?, counsels = 0
+        /// Answers of the small AI for the words so far.
+        var foreseen: [String: (targets: [Target], lines: AsyncThrowingStream<String, Error>)] = [:]
         var sight: Sight?, sighted = 0
         let box = Opened()
     }
@@ -334,24 +336,48 @@ private final class NoBrain: Brain {
     private var scout: Brain?, scouting = false, scoutMisses = 0
     /// The small AI that takes the first step while the chosen Claude model thinks. Nil when it is off, or another AI plans.
     private var nerve: Brain?
+    /// The same small AI once more, so a question about newer words never waits for the one before it.
+    private var nerve2: Brain?
     /// Quick first step: on until the owner switches it off.
     @Published var reflex = !testing && (UserDefaults.standard.object(forKey: "reflex") as? Bool ?? true) { didSet {
         if !testing { UserDefaults.standard.set(reflex, forKey: "reflex") }
         readyNerve()
     } }
     private func readyNerve() {
-        nerve?.stop(); nerve = nil
+        nerve?.stop(); nerve2?.stop(); nerve = nil; nerve2 = nil
         // Sonnet 5.5 without thinking starts to answer as soon as Haiku does (0.8 seconds each on the owner's Mac, 2026-12-28), so there it would gain nothing.
         guard reflex, ai.kind == .claude, ai.thinksFirst || testing else { return }
-        nerve = ClaudeSession(model: Reflex.model, quick: true, folder: Self.folder, rules: Reflex.instructions(apps: apps.names), oneLine: true, effort: Reflex.effort)
-        nerve?.warm()
+        func one() -> Brain { ClaudeSession(model: Reflex.model, quick: true, folder: Self.folder, rules: Reflex.instructions(apps: apps.names), oneLine: true, effort: Reflex.effort) }
+        nerve = one(); nerve2 = one()
+        nerve?.warm(); nerve2?.warm()
+    }
+    /// Test mode only: ask the small AI only when the chosen one is asked, as before 0.3.0, to compare.
+    var foreseeOff = false
+
+    /// Asks the small AI about the words so far, the moment they change. When they turn out to be the whole order, its step is ready sooner.
+    /// Nothing runs from this: the answer waits until the order is complete, and only one for exactly those words and that screen counts.
+    private func foresee(_ raw: String) {
+        let text = OpenTalk.direct(raw) ?? raw, key = Reflex.gist(text)
+        guard !foreseeOff, !reflexOff, nerve != nil, !running, question == nil, ahead.did.isEmpty, ahead.foreseen.count < Reflex.mostEarly, ahead.foreseen[key] == nil, ahead.touches == touches,
+              Han.count(key) >= 2, OpenTalk.kind(text) == .request, OpenTalk.pause(after: text) < 1, !Advice.needed(text), !OpenTalk.points(text), !OpenTalk.corrects(text), let first = early else { return }
+        var r = router
+        if r.match(text, now: ProcessInfo.processInfo.systemUptime) != nil { return }
+        let id = ahead.id
+        Task { [weak self] in
+            guard let shot = await first.value, let self, self.ahead.id == id, self.ahead.did.isEmpty, self.ahead.foreseen[key] == nil, self.ahead.foreseen.count < Reflex.mostEarly,
+                  shot.hasPage || self.awake.contains(shot.pid), let mind = [self.nerve, self.nerve2].compactMap({ $0 }).first(where: \.idle) else { return }
+            self.ahead.foreseen[key] = (shot.targets, mind.lines(for: Reflex.turn(app: shot.app, targets: shot.targets, request: text, history: [])))
+        }
     }
     /// The chosen AI's answer, with a harmless first step from the small AI in front of it when that comes sooner.
     /// Not for long orders, words that point at something, or while other requests run, which the new words may be about.
     private func reflexed(_ slow: AsyncThrowingStream<String, Error>, _ request: String, _ shot: Shot, _ history: [String]) -> (AsyncThrowingStream<String, Error>, Reflex.Outcome)? {
         guard let nerve, !reflexOff, !Advice.needed(request), !OpenTalk.points(request), !OpenTalk.corrects(request), panel == nil, !shot.targets.isEmpty else { return nil }
         let outcome = Reflex.Outcome(), targets = shot.targets, bundle = shot.bundle
-        let quick = nerve.lines(for: Reflex.turn(app: shot.app, targets: targets, request: request, history: history))
+        let quick: AsyncThrowingStream<String, Error>
+        // An answer is used once. It was about these words and this screen, or it does not count.
+        if history.isEmpty, let ready = ahead.foreseen.removeValue(forKey: Reflex.gist(request)), ready.targets == targets { quick = ready.lines; outcome.foreseen = true }
+        else { quick = (nerve.idle ? nerve : nerve2 ?? nerve).lines(for: Reflex.turn(app: shot.app, targets: targets, request: request, history: history)) }
         return (Reflex.race(slow, quick: quick, in: targets, outcome: outcome) { Reflex.allows($0, in: targets, bundle: bundle, request: request) }, outcome)
     }
     /// Thinks about complicated orders while the quick AI acts. Only with a Claude plan whose quick model does not think first.
@@ -472,6 +498,7 @@ private final class NoBrain: Brain {
             // Open apps first: they are the ones the owner talks about.
             (self?.known ?? []) + NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular }.compactMap(\.localizedName) + (self?.apps.names ?? [])
         }
+        cloud.onLate = { [weak self] text in if let self, self.handsFree, !text.isEmpty { self.foresee(self.whole(text)) } }
         cloud.onSettling = { [weak self] text in if self?.handsFree == true { self?.mic.settling(text) } }
         mic.onDropped = { [weak self] why, seconds, top, floor in
             self?.write(["lane": "dropped", "why": why, "seconds": (seconds * 10).rounded() / 10, "loudest": Double((top * 10000).rounded() / 10000), "room": Double((floor * 10000).rounded() / 10000), "at": Int(Date().timeIntervalSince1970)])
@@ -701,6 +728,7 @@ private final class NoBrain: Brain {
             openEarly(lead.name, url, bundle)
         }
         askScout(text, key, direct: named != nil)
+        foresee(text)
         if same { guess(text, key, direct: named != nil, paused: paused) }
     }
 
@@ -779,7 +807,7 @@ private final class NoBrain: Brain {
         if let c = ahead.counsel, !c.done || Self.size(text) <= c.words + 4 { return }
         ahead.counsels += 1; ahead.counsel = counsel(on: text, shot)
     }
-    private static func size(_ text: String) -> Int { max(text.split(separator: " ").count, text.count / 6) }
+    private static func size(_ text: String) -> Int { max(Han.count(text), text.count / 6) }
 
     private func counsel(on text: String, _ shot: Shot) -> Counsel? {
         guard let thinker else { return nil }
@@ -1212,7 +1240,7 @@ private final class NoBrain: Brain {
         readyScout()
     }
 
-    func shutdown() { gaze.stop(); mic.stop(); stop(); fast.stop(); spare.stop(); strong.stop(); extra?.stop(); scout?.stop(); nerve?.stop(); thinker?.stop(); parakeet.stop(); cloud.stop(); eye.stop() }
+    func shutdown() { gaze.stop(); mic.stop(); stop(); fast.stop(); spare.stop(); strong.stop(); extra?.stop(); scout?.stop(); nerve?.stop(); nerve2?.stop(); thinker?.stop(); parakeet.stop(); cloud.stop(); eye.stop() }
 
     // MARK: connected voice model (VoiceLink)
 
@@ -1885,7 +1913,7 @@ private final class NoBrain: Brain {
         let began = ContinuousClock.now, awakeFor = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .idleDisplaySleepDisabled], reason: "Working on a request")
         defer {
             ProcessInfo.processInfo.endActivity(awakeFor)
-            [fast, spare, strong, extra, nerve].forEach { $0?.forget() }
+            [fast, spare, strong, extra, nerve, nerve2].forEach { $0?.forget() }
         }
         rounds: for _ in 0..<60 {
             // The same plan on the same screen again means it is stuck.
@@ -2524,7 +2552,7 @@ private final class NoBrain: Brain {
         if let b = mark.brain { row["brain_first_ms"] = Int(b) }
         // About 750 pixels per token, from Anthropic's own rule.
         row["pictures"] = mark.pictures; if mark.glance > 0 { row["picture_ms"] = Int(mark.glance) }; row["sees"] = Look.allowed; row["picture_tokens"] = mark.pixels / 750
-        row["ignored"] = mark.ignored; row["said"] = mark.said; row["pointed"] = mark.pointed; row["words"] = request.split(separator: " ").count
+        row["ignored"] = mark.ignored; row["said"] = mark.said; row["pointed"] = mark.pointed; row["words"] = Han.count(request); row["chinese"] = Han.has(request)
         // The wait for a still screen between rounds, and how much of it the AI was already thinking.
         if mark.settles > 0 { row["settles"] = mark.settles; row["settle_ms"] = Int(mark.settle) }
         if mark.nextUsed + mark.nextDropped > 0 { row["next_used"] = mark.nextUsed; row["next_dropped"] = mark.nextDropped; row["next_lead_ms"] = Int(mark.lead) }
@@ -2539,7 +2567,7 @@ private final class NoBrain: Brain {
         if let c = job.brain as? ClaudeSession, mark.brain != nil { row["last_turn"] = c.lastFacts }
         if mark.moved > 0 { row["session_busy"] = mark.moved }
         if !mark.reflexes.isEmpty {
-            row["reflex"] = mark.reflexes.map(\.end); row["reflex_ms"] = mark.reflexes.map { Int($0.ms) }; row["reflex_lead_ms"] = mark.reflexes.map { Int($0.lead) }
+            row["reflex"] = mark.reflexes.map(\.end); row["reflex_ms"] = mark.reflexes.map { Int($0.ms) }; row["reflex_early"] = mark.reflexes.map(\.foreseen); row["reflex_lead_ms"] = mark.reflexes.map { Int($0.lead) }
         }
         if mark.quick > 0 { row["quick_parts"] = mark.quick }
         if !mark.sight.isEmpty { row["live_screen"] = mark.sight; row["live_screen_ms"] = Int(mark.sightMS); row["live_screen_model"] = eye.inUse }

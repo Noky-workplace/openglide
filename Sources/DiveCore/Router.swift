@@ -19,7 +19,7 @@ public struct Router {
 
     public static func clean(_ raw: String) -> String {
         var s = raw.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "’", with: "'")
-        while let c = s.last, ".!?,".contains(c) { s.removeLast() }
+        while let c = s.last, ".!?,。！？，".contains(c) { s.removeLast() }
         return strip(strip(s, #"(?i)^(?:(?:please|hey|okay|ok|can you|could you|now)[, ]+)+"#), #"(?i),? please$"#)
     }
 
@@ -96,7 +96,7 @@ public struct Router {
     }
 
     public mutating func match(_ raw: String, now: TimeInterval) -> Local? {
-        let text = Self.clean(raw), low = text.lowercased()
+        let said = Self.clean(raw), text = Han.order(said) ?? said, low = text.lowercased()
         guard !text.isEmpty else { return nil }
         if ["stop", "cancel", "stop it", "never mind", "nevermind"].contains(low) { return .stop }
         func rest(_ verb: String) -> String? {
@@ -154,12 +154,13 @@ public struct Router {
     }
 
     static func key(_ s: String) -> String {
-        s.lowercased().unicodeScalars.map { CharacterSet.alphanumerics.contains($0) ? String($0) : " " }.joined()
+        Han.spaced(s.lowercased().unicodeScalars.map { CharacterSet.alphanumerics.contains($0) ? String($0) : " " }.joined())
             .split(separator: " ").map { digits[String($0)] ?? String($0) }.joined(separator: " ")
     }
     /// Speech writes "seven" where a button may be named "7".
     private static let digits = ["zero": "0", "one": "1", "two": "2", "three": "3", "four": "4", "five": "5",
-                                 "six": "6", "seven": "7", "eight": "8", "nine": "9", "ten": "10"]
+                                 "six": "6", "seven": "7", "eight": "8", "nine": "9", "ten": "10",
+                                 "零": "0", "一": "1", "二": "2", "三": "3", "四": "4", "五": "5", "六": "6", "七": "7", "八": "8", "九": "9", "十": "10"]
 
     /// Only a single exact match clicks locally. Two matches go to the model.
     public static func find(_ spoken: String, in targets: [Target]) -> Int? {

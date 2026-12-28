@@ -52,7 +52,7 @@ public enum Scout {
 
     /// Enough new words to ask. `last` is what was asked about before.
     public static func due(_ words: String, last: String, asked: Int, since: Double) -> Bool {
-        let n = OpenTalk.plain(words).split(separator: " ").count, before = OpenTalk.plain(last).split(separator: " ").count
+        let n = Han.count(OpenTalk.plain(words)), before = Han.count(OpenTalk.plain(last))
         return asked < most && n >= 3 && (asked == 0 || since >= 0.7 && n >= before + 2)
     }
 }

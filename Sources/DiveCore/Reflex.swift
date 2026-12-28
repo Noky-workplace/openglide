@@ -48,6 +48,11 @@ public enum Reflex {
         Prompt.turn(app: app, targets: targets, request: request, history: history) + "\nOne line only: click N \"label\", open NAME, or wait." + anewShort
     }
 
+    /// Questions about the words so far, for one order at most, since each uses a little of the owner's plan.
+    public static let mostEarly = 5
+    /// The words that decide what an order asks for. "Go to next month, please" and "go to next month" are the same one.
+    public static func gist(_ text: String) -> String { Han.bare(OpenTalk.plain(Router.clean(text))) }
+
     /// Whether a step may run before the chosen AI has said anything. Only a named, listed control or an app that Safety would not ask about.
     public static func allows(_ line: String, in targets: [Target], bundle: String, request: String) -> Bool {
         switch Step.parse(line) {
@@ -61,11 +66,11 @@ public enum Reflex {
             return Safety.check(.click(n), target: t, focus: nil, bundle: bundle) == .allow
         case .open(let name)?:
             // The owner must have named it, and not to say that it should stay closed.
-            return Safety.checkOpen(app: name, bundle: nil, alias: nil, request: request) == .allow && request.range(of: #"(?i)\b(not|never|don['’]?t|without)\b"#, options: .regularExpression) == nil
+            return Safety.checkOpen(app: name, bundle: nil, alias: nil, request: request) == .allow && request.range(of: #"(?i)\b(not|never|don['’]?t|without)\b|唔好|唔使|唔要|不要|不用|别|別"#, options: .regularExpression) == nil
         default: return false
         }
     }
-    private static func closes(_ label: String) -> Bool { label.range(of: #"(?i)^\s*(close|quit|minimi[sz]e|cancel|stop|undo|exit|leave|end|hang up)\b"#, options: .regularExpression) != nil }
+    private static func closes(_ label: String) -> Bool { label.range(of: #"(?i)^\s*(close|quit|minimi[sz]e|cancel|stop|undo|exit|leave|end|hang up)\b|^\s*(?:關閉|关闭|取消|退出|離開|离开|結束|结束|停止|最小化|還原|还原|撤銷|撤销|掛斷|挂断)"#, options: .regularExpression) != nil }
 
     /// Whether two lines are the same step on the same list.
     public static func same(_ a: String, _ b: String, in targets: [Target]) -> Bool {
@@ -83,6 +88,9 @@ public enum Reflex {
         private var _end = "", _ms = 0.0, _lead = 0.0
         private let began = ContinuousClock.now
         public init() {}
+        /// It was asked while the owner still talked.
+        public var foreseen: Bool { get { lock.withLock { _early } } set { lock.withLock { _early = newValue } } }
+        private var _early = false
         private var now: Double { let d = began.duration(to: .now).components; return Double(d.seconds) * 1000 + Double(d.attoseconds) / 1e15 }
         /// asked, waited (it had no step), refused (its step may not run early), first, agreed, wrong, or late.
         public var end: String { lock.withLock { _end } }

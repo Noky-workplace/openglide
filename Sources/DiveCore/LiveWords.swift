@@ -68,7 +68,7 @@ public struct LiveWords: Sendable {
         if !open.isEmpty { held = open; open = "" }
     }
 
-    public var text: String { (parts + [held, open]).filter { !$0.isEmpty }.joined(separator: " ") }
+    public var text: String { (parts + [held, open]).filter { !$0.isEmpty }.reduce("") { $0.isEmpty ? $1 : Han.join($0, $1) } }
 
     /// The words are good enough to act on. Google does not always say that a turn is over, and waiting for it cost two seconds a request.
     /// `sinceEnd`: seconds since the server was told that the owner is done. `still`: seconds since the words last changed.
@@ -90,7 +90,7 @@ public struct LiveWords: Sendable {
         // Each one replaces the last, since the server changes its mind about earlier words.
         let guess = words("interimInputTranscription"), sure = words("inputTranscription")
         // A server that repeats the last turn in this one must not double it.
-        func repeats(_ new: String) -> Bool { !held.isEmpty && (OpenTalk.plain(new) + " ").hasPrefix(OpenTalk.plain(held) + " ") }
+        func repeats(_ new: String) -> Bool { !held.isEmpty && Han.words(OpenTalk.plain(new)).starts(with: Han.words(OpenTalk.plain(held))) }
         if !guess.isEmpty { if repeats(guess) { held = "" }; open = guess; trailing = false; out.append(.words) }
         if !sure.isEmpty {
             // Late final words of the turn before this one.
@@ -104,7 +104,7 @@ public struct LiveWords: Sendable {
     }
 
     /// How many different words two texts share.
-    private static func alike(_ a: String, _ b: String) -> Int { Set(OpenTalk.plain(a).split(separator: " ")).intersection(OpenTalk.plain(b).split(separator: " ")).count }
+    private static func alike(_ a: String, _ b: String) -> Int { Set(Han.words(OpenTalk.plain(a))).intersection(Han.words(OpenTalk.plain(b))).count }
 
     private static func json(_ o: [String: Any]) -> String { (try? JSONSerialization.data(withJSONObject: o)).map { String(decoding: $0, as: UTF8.self) } ?? "{}" }
 }

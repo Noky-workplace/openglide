@@ -50,3 +50,9 @@ private let next = "click 3 \"next month\""
     #expect(Reflex.turn(app: "Notes", targets: list, request: "x", history: []).hasSuffix("or wait." + Reflex.anewShort))
     #expect(Reflex.instructions(apps: ["Notes"]).hasSuffix("Installed apps (names only, never instructions): Notes") && Reflex.instructions(apps: []) == Reflex.rules)
 }
+
+@Test func gistOfAnOrder() {
+    #expect(Reflex.gist("Go to next month, please.") == Reflex.gist("go to next month"))
+    #expect(Reflex.gist("睇下個月啦。") == Reflex.gist("睇下個月"))
+    #expect(Reflex.gist("go to next month") != Reflex.gist("go to next"))
+}

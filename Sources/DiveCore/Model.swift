@@ -123,7 +123,7 @@ public enum Step: Equatable, Sendable {
     static func fits(_ said: String, _ target: Target, among targets: [Target] = []) -> Bool {
         let a = Router.key(said), b = Router.key(target.label), role = Router.key(target.role)
         if a.isEmpty || b.isEmpty { return said == target.label }
-        func starts(_ a: String) -> Bool { a == b || b.hasPrefix(a + " ") || (a.count >= 12 && b.hasPrefix(a)) }
+        func starts(_ a: String) -> Bool { a == b || b.hasPrefix(a + " ") || (a.count >= (Han.has(a) ? 2 : 12) && b.hasPrefix(a)) }
         if starts(a) { return true }
         // An exact name of another control means that control, even with a role word in front.
         if targets.contains(where: { $0 != target && Router.key($0.label) == a }) { return false }

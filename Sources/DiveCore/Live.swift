@@ -19,6 +19,7 @@ public enum Live {
 
     /// The apps to open, in order, from the start of the sentence up to the first other kind of request.
     public static func opens(_ text: String, words spoken: Spoken = .current) -> [Lead] {
+        if Han.has(text) { return Han.opens(text) }
         let opens = spoken.opens, joins = spoken.joins, articles = spoken.articles
         let joined = direct(Router.clean(text)).replacingOccurrences(of: #"[,.;!?]+(\s|$)"#, with: " and ", options: .regularExpression)
         // Punctuation at the very end of a partial sentence is a guess, not a pause.

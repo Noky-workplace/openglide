@@ -593,7 +593,7 @@ extension HUDState {
             for _ in 0..<600 where engine.running { try? await sleepMS(25) }
             try? await sleepMS(700)
             var row: [String: Any] = ["mode": name, "status": engine.status, "clicked": engine.clicked, "plan": engine.planned, "pictures_allowed": Look.allowed, "keys": engine.seenKeys]
-            for k in ["steps", "cut", "pictures", "picture_ms", "brain_first_ms", "first_action_ms", "total_ms", "early_plan_used", "early_plan_miss", "early_plans", "session_busy", "reflex", "asked_twice", "rounds"] { row[k] = engine.lastTiming[k] }
+            for k in ["steps", "cut", "pictures", "picture_ms", "brain_first_ms", "first_action_ms", "total_ms", "early_plan_used", "early_plan_miss", "early_plans", "session_busy", "reflex", "reflex_ms", "reflex_early", "reflex_lead_ms", "asked_twice", "rounds"] { row[k] = engine.lastTiming[k] }
             if let front = Front.current() { row["app"] = front.name; row["shows"] = await Screen().words(front).filter { $0.count > 60 || $0.contains("2027") || $0.contains("Today") }.prefix(5).map { String($0.prefix(90)) } }
             engine.seenKeys = []; rows.append(row)
         }
@@ -605,10 +605,11 @@ extension HUDState {
             try? await sleepMS(400); engine.mic.onPartial(text, true)
             try? await sleepMS(250); engine.mic.onWords(text, 0.65)
         }
-        for reflex in [false, true] { for always in [true, false] { for _ in 1...3 {
-            engine.reflex = reflex; engine.guessAlways = always; try? await sleepMS(1500)
-            await part("slow talk, \(always ? "before" : "now")\(reflex ? ", quick first step" : "")") { await slowly("I would like to see the following month") }
-        } } }
+        for (name, always, reflex, early) in [("before", true, false, false), ("now", false, false, false), ("quick first step", false, true, false), ("quick first step, asked while talking", false, true, true)] {
+            engine.reflex = reflex; engine.guessAlways = always; engine.foreseeOff = !early; try? await sleepMS(1500)
+            for _ in 1...4 { await part("slow talk, \(name)") { await slowly("I would like to see the following month") } }
+        }
+        engine.foreseeOff = false
         engine.reflex = false; engine.guessAlways = false
         await part("plain") { await say("go to next month") }
         await part("back") { await say("go to today please") }
@@ -648,6 +649,8 @@ extension HUDState {
             ("move the calendar forward by two months", cal, "click Today", cal, month(2)),
             ("I want to see the following month", cal, "click Today", cal, month(1)),
             ("use the calculator to add 45 and 6", cal, nil, calc, "51"),
+            ("打開計數機，撳七", cal, nil, calc, "7"),
+            ("我想睇下個月", cal, "click Today", cal, month(1)),
         ]
         for round in 1...(CommandLine.arguments.contains("--long") ? 4 : 2) { for o in orders { for way in ["AI plans all", "with quick first step", "normal"] {
             engine.quickOff = false; engine.reflexOff = true

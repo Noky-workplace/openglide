@@ -13,6 +13,7 @@ for line in sys.stdin:
     def click(name):
         m = re.search(r"^(\d+) button (%s)$" % name, text, re.M)
         return [f'click {m[1]} "{m[2]}"', "done"] if m else ["look"]
+    if "計數機" in said: said = "calculator seven"
     if done or "reply done" in said: steps = ["done"]
     elif "calculator" in said or "7" == said:
         inside = text.startswith("App: Calculator")
@@ -20,7 +21,7 @@ for line in sys.stdin:
         clear = "Clear" if re.search(r"^[0-9]+ button Clear$", text, re.M) else "All Clear"
         want = ["7"] if "seven" in said else [clear, "1", "2", "Multiply", "3", "4", "Equals"] if "12" in said else [clear, "4", "5", "Add", "6", "Equals"] if "45" in said else []
         steps = ([] if inside else ["open Calculator"]) + (keys(want) + ["done"] if inside or "seven" in said else [f'click 0 "{n}"' for n in want] + ["done"] if "45" in said else ["look"])
-    elif "following month" in said: steps = click("next month")
+    elif "following month" in said or "下個月" in said: steps = click("next month")
     elif "two months" in said: steps = (click("next month")[:1] * 2 + ["done"]) if "button next month" in text else ["look"]
     elif "open calendar" in said and not text.startswith("App: Calendar"): steps = ["open Calendar", 'click 0 "next month"', "done"]
     elif "next month" in said: steps = click("next month")
