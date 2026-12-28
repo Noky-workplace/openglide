@@ -64,6 +64,15 @@ public enum OpenTalk: Equatable, Sendable {
         return key(text).range(of: #"^(and then|then|after (that|this)|next|when|once)\b"#, options: .regularExpression) != nil
     }
 
+    /// The owner paused in the middle of a sentence and goes on: both halves are one request. Only when the first half led to nothing,
+    /// and either it stopped short or the new words carry on from it. A new command stands alone.
+    public static func joins(_ old: String, _ new: String, words: Spoken = .current) -> Bool {
+        guard kind(old, words: words) == .request, kind(new, words: words) == .request, !corrects(new, words: words), direct(new) == nil else { return false }
+        let first = plain(new).split(separator: " ").first.map(String.init) ?? ""
+        return pause(after: old, words: words) >= 1 || carriesOn.contains(first)
+    }
+    private static let carriesOn: Set<String> = ["and", "or", "to", "in", "into", "on", "with", "for", "from", "about", "that", "which", "saying", "called", "named", "because", "then", "at", "by", "of"]
+
     /// A bare command word such as "open" still needs its object.
     private static let needsObject: Set<String> = ["open", "close", "search", "play", "type", "write", "click", "send", "find", "show", "make", "create", "set", "go", "switch", "scroll", "select",
                                                    "launch", "start", "quit", "delete", "add", "put", "take", "copy", "paste", "read", "turn", "press", "use", "move", "drag", "tell", "ask",

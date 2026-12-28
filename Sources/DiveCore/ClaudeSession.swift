@@ -66,8 +66,8 @@ public final class ClaudeSession: Brain, @unchecked Sendable {
     private var pictured = false, stale = false
     private var waiting: [(String, Glimpse?, Reply, UUID)] = []
 
-    public init(model: String, quick: Bool, folder: URL, apps: [String] = [], deeper: Bool = false) {
-        self.model = model; self.quick = quick; effort = Self.effort(model, quick: quick, deeper: deeper); self.folder = folder; system = Prompt.instructions(apps: apps)
+    public init(model: String, quick: Bool, folder: URL, apps: [String] = [], deeper: Bool = false, rules: String? = nil) {
+        self.model = model; self.quick = quick; effort = Self.effort(model, quick: quick, deeper: deeper); self.folder = folder; system = rules ?? Prompt.instructions(apps: apps)
     }
 
     public static func executable() -> String? {

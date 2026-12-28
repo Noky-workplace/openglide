@@ -11,10 +11,16 @@ public enum Live {
     }
     private static let verbs: Set<String> = ["play", "search", "find", "look", "click", "type", "make", "create", "show", "tell", "write", "send", "open", "work", "go", "start", "check"]
 
+    /// "Um, can you go to Notes and" says the same as "open Notes and". Only words that ask for it now: "I will open" is not a request.
+    private static func direct(_ s: String) -> String {
+        s.replacingOccurrences(of: #"(?i)^(?:(?:um+|uh+|so|well|alright|hey|ok|okay|please|just|now|(?:can|could|would|will) you|i (?:want|need|would like) you to|i'd like you to|let's|go ahead and)\b[, ]*)+(?=\S)"#, with: "", options: .regularExpression)
+            .replacingOccurrences(of: #"(?i)^(?:go|switch|jump|head)(?: back| over)? to (?=\S)"#, with: "open ", options: .regularExpression)
+    }
+
     /// The apps to open, in order, from the start of the sentence up to the first other kind of request.
     public static func opens(_ text: String, words spoken: Spoken = .current) -> [Lead] {
         let opens = spoken.opens, joins = spoken.joins, articles = spoken.articles
-        let joined = Router.clean(text).replacingOccurrences(of: #"[,.;!?]+(\s|$)"#, with: " and ", options: .regularExpression)
+        let joined = direct(Router.clean(text)).replacingOccurrences(of: #"[,.;!?]+(\s|$)"#, with: " and ", options: .regularExpression)
         // Punctuation at the very end of a partial sentence is a guess, not a pause.
         let words = OpenTalk.key(joined).split(separator: " ").map(String.init)
         // The words are compared without accents, and the app name keeps them: "otevři Kalendář".

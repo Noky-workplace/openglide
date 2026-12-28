@@ -45,7 +45,10 @@ import Foundation
     /// The owner is talking, or the final words are not there yet. Only then is a lost connection worth opening again.
     private var active = false
     private var answer: (id: Int, reply: CheckedContinuation<String?, Never>)?, count = 0
-    private var seen = "", changedAt = 0.0
+    /// The words last given out, when they last changed, when the server was told the owner is done, and whether final words came after that.
+    private var seen = "", changedAt = 0.0, endedAt = 0.0, sure = false
+    /// For the timing log: what ended the wait for the last words, and how long after the end of talk they still changed, in ms.
+    private(set) var ending = "", lag = 0
     private var now: Double { ProcessInfo.processInfo.systemUptime }
 
     // MARK: the talk
@@ -63,17 +66,23 @@ import Foundation
     /// New words at once. The same words only when they stood still for a moment, since the server is a little behind the owner.
     private func latest() -> String? {
         let text = words.text
-        if text != seen { seen = text; changedAt = now } else if now - changedAt < 0.4 { return nil }
+        if text != seen { seen = text } else if now - changedAt < 0.2 { return nil }
         return text.isEmpty ? nil : text
     }
 
-    func finish() async -> String? { await settle() }
+    func finish() async -> String? {
+        let text = await settle()
+        // Ready for the next talk, unless that one already began.
+        if !active { clear() }
+        return text
+    }
 
     func hear(_ samples: [Float], last: Bool) async -> String? {
         if samples.count < sent { clear() }
         sound = samples; active = true
         if last { return await settle() }
         self.last = false
+        if socket == nil { wake() }
         push()
         return latest()
     }
@@ -82,18 +91,27 @@ import Foundation
     private func settle() async -> String? {
         guard ready, sound.count > 3200 else { return nil }
         dropAnswer()
-        active = true; last = true; count += 1
-        let id = count
+        active = true; last = true; count += 1; sure = false; endedAt = now; lag = 0; ending = ""
+        let id = count, from = now
         wake(); push()
         return await withCheckedContinuation { reply in
             answer = (id, reply)
-            Task { [weak self] in try? await sleepMS(2000); self?.resolve(id, late: true) }
+            Task { [weak self] in
+                while let self, self.answer?.id == id {
+                    let end = self.turning || !self.isOpen ? 0 : self.now - self.endedAt
+                    if LiveWords.settled(sinceEnd: end, still: self.now - self.changedAt, final: self.sure, words: !self.words.text.isEmpty) {
+                        return self.resolve(id, late: true, by: self.sure ? "final" : "still")
+                    }
+                    if self.now - from > LiveWords.longest { return self.resolve(id, late: true, by: "late") }
+                    try? await sleepMS(30)
+                }
+            }
         }
     }
 
-    private func resolve(_ id: Int, late: Bool = false) {
+    private func resolve(_ id: Int, late: Bool = false, by how: String = "ended") {
         guard let a = answer, a.id == id else { return }
-        answer = nil; active = false
+        answer = nil; active = false; ending = how
         trouble = words.text.isEmpty ? (late ? (isOpen ? "late" : "not connected") : "no words") : ""
         a.reply.resume(returning: late && words.text.isEmpty ? nil : words.text)
     }
@@ -104,22 +122,25 @@ import Foundation
     func clear() {
         giveUp()
         // An open turn on the server would mix into the next talk.
-        if turning || waiting > 0 { close() }
+        let used = turning || waiting > 0
+        if used { close() }
         sound.removeAll(keepingCapacity: true); sent = 0; last = false; retried = false; seen = ""; changedAt = now
         words.fresh()
+        // A new connection right away, so the next talk does not wait for one.
+        if used { wake() }
     }
 
     /// Sends what is new, about a tenth of a second at a time.
     private func push() {
         guard isOpen, socket != nil else { return }
         if sent < sound.count {
-            if !turning { send(LiveWords.start); turning = true }
+            if !turning { send(LiveWords.start); turning = true; words.more() }
             while sent < sound.count {
                 let to = min(sound.count, sent + 1600)
                 send(LiveWords.sound(sound[sent..<to])); sent = to
             }
         }
-        if last, turning { send(LiveWords.end); turning = false; waiting += 1 } else if last, waiting == 0, answer != nil { resolve(count) }
+        if last, turning { send(LiveWords.end); turning = false; waiting += 1; endedAt = now } else if last, waiting == 0, answer != nil { resolve(count) }
         usedAt = now
     }
 
@@ -156,13 +177,13 @@ import Foundation
     private func send(_ text: String) { socket?.send(.string(text)) { _ in } }
 
     private func received(_ text: String) {
-        for event in words.read(text) {
+        let before = words.text, events = words.read(text)
+        if words.text != before { changedAt = now; if last, !turning { lag = Int((now - endedAt) * 1000) } }
+        for event in events {
             switch event {
             case .ready: isOpen = true; told = false; push()
             case .words: break
-            case .final:
-                // The end of the turn normally follows at once.
-                if let id = answer?.id, waiting == 1 { Task { [weak self] in try? await sleepMS(250); self?.resolve(id) } }
+            case .final: if waiting == 1, last, !turning { sure = true }
             case .ended:
                 waiting = max(0, waiting - 1)
                 if waiting == 0, last, !turning, let id = answer?.id { resolve(id) }
@@ -175,7 +196,8 @@ import Foundation
     private func lost(_ why: String) {
         let worked = isOpen, busy = active
         close()
-        if worked, !busy { return }
+        // Nobody is talking. The next talk opens it again, and tells the owner if that fails.
+        if !busy { return }
         if worked, !retried {
             retried = true; sent = 0; words.fresh()
             return wake()

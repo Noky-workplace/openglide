@@ -10,6 +10,8 @@ public struct LiveWords: Sendable {
 
     /// Whole parts of this talk, and the words still being heard.
     private var parts: [String] = [], open = ""
+    /// Words of a turn that ended without final words, kept while the owner goes on in the next turn.
+    private var held = ""
     /// The last turn ended with `generationComplete`. A `turnComplete` right after it belongs to the same turn.
     private var trailing = false
 
@@ -20,7 +22,7 @@ public struct LiveWords: Sendable {
         case ready
         /// The words changed.
         case words
-        /// The final words of a turn. Its end may still follow.
+        /// The final words of a turn. Its end may still follow, or never come.
         case final
         /// A turn is over, with or without words.
         case ended
@@ -57,9 +59,25 @@ public struct LiveWords: Sendable {
     }
 
     /// A new talk. What the server says about the last one is over by then.
-    public mutating func fresh() { parts = []; open = "" }
+    public mutating func fresh() { parts = []; open = ""; held = "" }
 
-    public var text: String { (parts + [open]).filter { !$0.isEmpty }.joined(separator: " ") }
+    /// The owner goes on after a pause, in a new turn. The server may never give final words for the last one, so what it heard stays.
+    public mutating func more() {
+        if !held.isEmpty, !open.isEmpty { parts.append(held) }
+        if !open.isEmpty { held = open; open = "" }
+    }
+
+    public var text: String { (parts + [held, open]).filter { !$0.isEmpty }.joined(separator: " ") }
+
+    /// The words are good enough to act on. Google does not always say that a turn is over, and waiting for it cost two seconds a request.
+    /// `sinceEnd`: seconds since the server was told that the owner is done. `still`: seconds since the words last changed.
+    public static func settled(sinceEnd: Double, still: Double, final: Bool, words: Bool) -> Bool {
+        guard words else { return sinceEnd >= longest }
+        if final { return sinceEnd >= 0.1 && still >= 0.1 }
+        return sinceEnd >= 0.4 && still >= 0.4 || sinceEnd >= 1.2
+    }
+    /// Seconds to wait when no word came at all, such as on a slow connection.
+    public static let longest = 2.0
 
     public mutating func read(_ message: String) -> [Event] {
         guard let row = try? JSONSerialization.jsonObject(with: Data(message.utf8)) as? [String: Any] else { return [] }
@@ -70,12 +88,22 @@ public struct LiveWords: Sendable {
         func words(_ name: String) -> String { ((content[name] as? [String: Any])?["text"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
         // Each one replaces the last, since the server changes its mind about earlier words.
         let guess = words("interimInputTranscription"), sure = words("inputTranscription")
-        if !guess.isEmpty { open = guess; trailing = false; out.append(.words) }
-        if !sure.isEmpty { parts.append(sure); open = ""; trailing = false; out.append(.final) }
+        // A server that repeats the last turn in this one must not double it.
+        func repeats(_ new: String) -> Bool { !held.isEmpty && (OpenTalk.plain(new) + " ").hasPrefix(OpenTalk.plain(held) + " ") }
+        if !guess.isEmpty { if repeats(guess) { held = "" }; open = guess; trailing = false; out.append(.words) }
+        if !sure.isEmpty {
+            // Late final words of the turn before this one.
+            if !held.isEmpty, open.isEmpty || Self.alike(sure, held) > Self.alike(sure, open) { parts.append(sure); held = "" }
+            else { if repeats(sure) { held = "" }; if !held.isEmpty { parts.append(held); held = "" }; parts.append(sure); open = "" }
+            trailing = false; out.append(.final)
+        }
         let made = content["generationComplete"] as? Bool == true, over = content["turnComplete"] as? Bool == true
         if made { trailing = !over; out.append(.ended) } else if over { if trailing { trailing = false } else { out.append(.ended) } }
         return out
     }
+
+    /// How many different words two texts share.
+    private static func alike(_ a: String, _ b: String) -> Int { Set(OpenTalk.plain(a).split(separator: " ")).intersection(OpenTalk.plain(b).split(separator: " ")).count }
 
     private static func json(_ o: [String: Any]) -> String { (try? JSONSerialization.data(withJSONObject: o)).map { String(decoding: $0, as: UTF8.self) } ?? "{}" }
 }

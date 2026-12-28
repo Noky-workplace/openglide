@@ -50,6 +50,9 @@ public enum Safety {
         return named ? .allow : .confirm("Open \(label)? You did not name it.")
     }
 
+    /// An app that may open while the owner still talks, on a good guess: not one that runs code, holds passwords or changes the Mac.
+    public static func harmlessOpen(app: String, bundle: String) -> Bool { !hit(guardedApps, app) && !runsCode(bundle) }
+
     /// Going to an open window. Words that point at one window count as naming it, since the AI works out which one that is.
     public static func checkWindow(app: String, bundle: String, request: String) -> Verdict {
         checkOpen(app: app, bundle: bundle, alias: nil, request: Place.pointed(request) ? app : request)

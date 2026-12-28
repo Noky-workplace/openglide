@@ -168,14 +168,20 @@ private final class NoBrain: Brain {
         var miss = ""
         /// Where the owner pointed when they said "this".
         var spot: Spot?
+        /// Questions to the scout: how many, the words of the last one and when, and whether it opened the app.
+        var asked = 0, askedFor = "", askedAt = ContinuousClock.now, scouted = false
         let box = Opened()
     }
     /// Filled in when the app is open, which can be after the owner finished talking.
     private final class Opened { var app: (url: URL, bundle: String, at: ContinuousClock.Instant, touches: Int)? }
     private struct Spot { let at: CGPoint, near: CGFloat }
     /// A plan the AI started on words that may not be final. None of its steps run until the final words match.
-    private struct Guess { let key: String, shot: Shot, brain: Brain, lines: AsyncThrowingStream<String, Error>, places: [Place]? }
+    private struct Guess { var key: String, shot: Shot, brain: Brain, lines: AsyncThrowingStream<String, Error>, places: [Place]? }
     private var ahead = Ahead()
+    /// Says which app to open while the owner still talks. Only with a Claude plan, where a small extra question costs almost nothing.
+    private var scout: Brain?, scouting = false, scoutMisses = 0
+    /// The last hands-free request, in case the owner only paused in the middle of it, and when this talk began.
+    private var half: (text: String, job: Job, at: ContinuousClock.Instant)?, talkAt = ContinuousClock.now
     private var quietUntil = ContinuousClock.now, heldSince = ContinuousClock.now, heldFor = ""
     private var router = Router()
     private var request: String { job.text }
@@ -281,6 +287,7 @@ private final class NoBrain: Brain {
         if gaze.fit == nil { eyes = false }
         fast.warm()
         if spare !== fast { spare.warm() }
+        readyScout()
         voice.parakeet = parakeet
         cloud.names = { [weak self] in
             // Open apps first: they are the ones the owner talks about.
@@ -301,13 +308,14 @@ private final class NoBrain: Brain {
         }
         mic.onSpeech = { [weak self] in
             guard let self else { return }
+            self.talkAt = .now
             // A new request: the last one never got a clean end, and a stop was for that one.
             self.fresh()
             guard self.question == nil else { return }
             if self.running { if self.handsFree, !self.nameOnly, !self.speaker.isSpeaking { self.heldFor = "-"; self.holdStill("") }; return }
             self.headStart()
         }
-        mic.onPartial = { [weak self] text, paused in self?.makeWay(text); self?.partial(text, paused: paused) }
+        mic.onPartial = { [weak self] text, paused in guard let self else { return }; self.makeWay(text); self.partial(self.whole(text), paused: paused) }
         mic.onWords = { [weak self] text, quiet in self?.heard(text, quiet: quiet) }
         mic.onCleared = { [weak self] in self?.dropLive() }
         mic.onMissed = { [weak self] in self?.dropLive(); if let self, !self.running, !self.nameOnly { self.finish("I missed that. Say it again.") } }
@@ -399,6 +407,13 @@ private final class NoBrain: Brain {
         if busy { headStart() }
     }
 
+    /// The words with the half sentence before them, when the owner only stopped to think and nothing was done with it yet.
+    private func whole(_ text: String) -> String {
+        guard takesOver, handsFree, let h = half, h.job.ended, !h.job.failed, h.job.mark.steps == 0, !h.job.mark.said, question == nil,
+              h.at.duration(to: talkAt) < .milliseconds(2500), OpenTalk.joins(h.text, text) else { return text }
+        return h.text.trimmingCharacters(in: CharacterSet(charactersIn: " .!?,…")) + " " + text
+    }
+
     /// Ends every running and waiting request, what it says and what its AI still writes. The other AI session stays warm for the new words.
     private func dropWork() {
         waiting.removeAll(); speaker.stop()
@@ -466,27 +481,74 @@ private final class NoBrain: Brain {
             guard let (url, exact) = apps.find(lead.name), exact, url.pathExtension == "app", let bundle = Bundle(url: url)?.bundleIdentifier,
                   lead.closed || paused || (!apps.grows(lead.name) && lead.name.count > 3), fence.isEmpty || fence.contains(bundle),
                   Safety.checkOpen(app: url.deletingPathExtension().lastPathComponent, bundle: bundle, alias: lead.name, request: text) == .allow else { break }
-            if ahead.did.isEmpty { stepAside(); unprime() }
-            if testing { acts.append((.now, "opening \(lead.name)")) }
-            ahead.did.append("opened \(lead.name)"); ahead.names.append(lead.name.searchKey)
-            if ahead.at == nil { ahead.at = .now }
-            early?.cancel(); early = nil
-            let before = ahead.shot
-            ahead.shot = Task { [weak self, box = ahead.box] in
-                _ = await before?.value
-                guard let self, !Task.isCancelled, (try? await self.apps.open(url)) != nil else { return nil }
-                box.app = (url, bundle, .now, self.touches)
-                guard let front = Front.current() else { return nil }
-                return await self.screen.scan(front)
-            }
+            openEarly(lead.name, url, bundle)
         }
+        askScout(text, key, direct: named != nil)
         if same { guess(text, key, direct: named != nil) }
+    }
+
+    /// Opens an app and reads its window while the owner still talks.
+    private func openEarly(_ name: String, _ url: URL, _ bundle: String) {
+        if ahead.did.isEmpty { stepAside(); unprime() }
+        if testing { acts.append((.now, "opening \(name)")) }
+        ahead.did.append("opened \(name)"); ahead.names.append(name.searchKey)
+        if ahead.at == nil { ahead.at = .now }
+        early?.cancel(); early = nil
+        // A plan for the window before this one is of no use now. Its session is still writing, so the next plan takes the other one.
+        ahead.guess?.key = ""
+        let before = ahead.shot
+        ahead.shot = Task { [weak self, box = ahead.box] in
+            _ = await before?.value
+            guard let self, !Task.isCancelled, (try? await self.apps.open(url)) != nil else { return nil }
+            box.app = (url, bundle, .now, self.touches)
+            guard let front = Front.current() else { return nil }
+            return await self.screen.scan(front)
+        }
+    }
+
+    /// Asks a quick AI which app the words so far need, and opens it. Only opening: a wrong guess leaves a window, and nothing is lost.
+    private func askScout(_ text: String, _ key: String, direct: Bool) {
+        guard instant, ai.kind == .claude, !testing, !scouting, scoutMisses < 3, ahead.did.isEmpty, let front = Front.current(), OpenTalk.kind(text) == .request,
+              Scout.due(key, last: ahead.askedFor, asked: ahead.asked, since: ahead.askedAt.duration(to: .now).ms / 1000) else { return }
+        var r = router
+        guard r.match(text, now: ProcessInfo.processInfo.systemUptime) == nil else { return }
+        let scout = self.scout ?? newScout(), id = ahead.id
+        ahead.asked += 1; ahead.askedFor = key; ahead.askedAt = .now; scouting = true
+        Task { [weak self] in
+            var reply: String?
+            do {
+                for try await line in scout.lines(for: Scout.turn(text, front: front.name)) where reply == nil && !line.trimmed.isEmpty { reply = line }
+                self?.scoutMisses = 0
+            } catch { if !(error is CancellationError) { self?.scoutMisses += 1 } }
+            guard let self else { return }
+            self.scouting = false
+            // The owner is still talking about the same thing, and nothing else has started.
+            guard let name = reply.flatMap(Scout.app), self.ahead.id == id, self.ahead.did.isEmpty, !self.running, self.hands == nil, self.question == nil, self.ahead.touches == self.touches,
+                  let (url, exact) = self.apps.find(name), exact, url.pathExtension == "app", let bundle = Bundle(url: url)?.bundleIdentifier,
+                  Safety.harmlessOpen(app: url.deletingPathExtension().lastPathComponent, bundle: bundle), bundle != Front.current()?.bundle else { return }
+            self.ahead.scouted = true
+            // The plans made so far were for another window, so one more is allowed.
+            self.ahead.guesses = max(0, self.ahead.guesses - 1)
+            self.openEarly(name, url, bundle)
+            self.guess(text, self.ahead.last == key ? key : "", direct: direct)
+        }
+    }
+
+    @discardableResult private func newScout() -> Brain {
+        let s = ClaudeSession(model: Scout.model, quick: true, folder: Self.folder, rules: Scout.rules(apps: apps.names))
+        scout = s; s.warm()
+        return s
+    }
+    /// Starts with the AI, so the first request does not wait for it.
+    private func readyScout() {
+        scout?.stop(); scout = nil; scoutMisses = 0; scouting = false
+        if ai.kind == .claude, !testing { newScout() }
     }
 
     /// At most three early plans for one request, and fewer with other AIs, since each one uses the owner's plan or money.
     private func guess(_ text: String, _ key: String, direct: Bool) {
         var r = router
-        guard ahead.guesses < ai.earlyPlans, ahead.guess?.key != key else { return }
+        guard !key.isEmpty, ahead.guesses < ai.earlyPlans, ahead.guess?.key != key else { return }
         guard OpenTalk.kind(text) == .request, OpenTalk.pause(after: text) < 1 else { ahead.miss = "unfinished"; return }
         guard r.match(text, now: ProcessInfo.processInfo.systemUptime) == nil else { ahead.miss = "router"; return }
         let id = ahead.id, opening = ahead.shot, first = early
@@ -733,11 +795,11 @@ private final class NoBrain: Brain {
             reply(false)
         }
         makeWay(text)
+        var text = whole(text)
         if OpenTalk.calls(text) {
             calledUntil = .now + .seconds(8); quietUntil = max(quietUntil, .now + .seconds(3))
             return running ? () : finish("Yes?")
         }
-        var text = text
         let named = OpenTalk.direct(text)
         if named == nil, calledUntil > .now { text = "Glide, " + text }
         calledUntil = .now
@@ -758,7 +820,9 @@ private final class NoBrain: Brain {
                 if ["slower", "go slower", "a bit slower", "slow down"].contains(word) { slow.pace = max(25, pace / 1.6); return }
             }
             if !running { stepAside() }
+            let before = count
             handle(text, from: .now - .milliseconds(Int(quiet * 1000)))
+            half = count > before ? jobs.last.map { (words ?? text, $0, .now) } : nil
         }
     }
 
@@ -794,6 +858,7 @@ private final class NoBrain: Brain {
 
     /// The owner ends everything that runs.
     private func halt() {
+        half = nil
         for j in jobs { j.mark.stopped = true; Self.$current.withValue(j) { log() } }
         stop(); finish("Stopped")
     }
@@ -846,6 +911,7 @@ private final class NoBrain: Brain {
         tuneEar()
         fast.warm()
         if spare !== fast { spare.warm() }
+        readyScout()
         if !testing { ModelChoice.saved = choice }
     }
 
@@ -862,9 +928,10 @@ private final class NoBrain: Brain {
         stop()
         fast.stop(); spare.stop(); strong.stop(); extra?.stop(); extra = nil
         fast.warm(); if spare !== fast { spare.warm() }
+        readyScout()
     }
 
-    func shutdown() { gaze.stop(); mic.stop(); stop(); fast.stop(); spare.stop(); strong.stop(); extra?.stop(); parakeet.stop(); cloud.stop() }
+    func shutdown() { gaze.stop(); mic.stop(); stop(); fast.stop(); spare.stop(); strong.stop(); extra?.stop(); scout?.stop(); parakeet.stop(); cloud.stop() }
 
     // MARK: connected voice model (VoiceLink)
 
@@ -1160,6 +1227,7 @@ private final class NoBrain: Brain {
         mark.together = jobs.count
         mark.steps = ahead.did.count; mark.guesses = ahead.guesses
         if ahead.guesses == 0 { mark.miss = ahead.miss.isEmpty ? "no partial" : ahead.miss }
+        mark.scouts = ahead.asked; mark.scouted = ahead.scouted
         mark.ahead = ahead.at.map { job.released.duration(to: $0).ms }
         job.brain = ahead.guess.flatMap { $0.key == text.searchKey ? $0.brain : nil } ?? lease(not: ahead.guess?.brain)
         if !job.after.isEmpty {
@@ -1945,6 +2013,8 @@ private final class NoBrain: Brain {
         var kind = ""
         /// Why the request had no early plan.
         var miss = ""
+        /// Questions to the scout, and whether it opened the app.
+        var scouts = 0, scouted = false
         mutating func acted(since t: ContinuousClock.Instant) { steps += 1; if first == nil { first = t.duration(to: .now).ms } }
     }
     private var mark: Mark { get { job.mark } set {
@@ -1973,6 +2043,8 @@ private final class NoBrain: Brain {
         if !mark.miss.isEmpty { row["early_plan_miss"] = mark.miss }
         // Below zero: before the owner finished talking.
         if let a = mark.ahead { row["live_open_ms"] = Int(a) }
+        if mark.scouts > 0 { row["scout_asked"] = mark.scouts; row["scout_opened"] = mark.scouted }
+        if aiHears, ear === cloud, !cloud.ending.isEmpty { row["ear_end"] = cloud.ending; row["ear_lag_ms"] = cloud.lag }
         if let f = mark.first { row["first_action_ms"] = Int(f) }
         if job.live != nil { row["instant"] = true; if let i = mark.instant { row["instant_lead_ms"] = Int(i) } }
         if mark.split > 0 { row["split"] = mark.split }
