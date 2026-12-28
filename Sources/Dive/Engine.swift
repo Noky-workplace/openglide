@@ -1892,14 +1892,14 @@ private final class NoBrain: Brain {
             glimpsed = true
             let picture = pictures ? job.picture : nil
             var other: Brain?, otherLeads = false
-            let words = Prompt.add(picture, to: turn), asked = brain
-            var answer = ready?.lines ?? begun ?? brain.lines(for: words, picture: picture)
+            let sentence = Prompt.add(picture, to: turn), asked = brain
+            var answer = ready?.lines ?? begun ?? brain.lines(for: sentence, picture: picture)
             // Only on the owner's Claude plan, which has a second warm session of the same model. Not for a turn that already runs.
             if ready == nil, begun == nil, ai.kind == .claude, brain !== strong {
                 answer = Hedge.race(answer, second: { [weak self] in
                     guard let self, let b = Optional(self.lease(not: asked)), b !== asked else { return nil }
                     other = b; self.mark.hedges += 1
-                    return b.lines(for: words, picture: picture)
+                    return b.lines(for: sentence, picture: picture)
                 }, won: { otherLeads = $0 })
             }
             let lines = Step.pieces(answer)
