@@ -987,6 +987,8 @@ private final class NoBrain: Brain {
     }
 
     /// Test mode only.
+    /// Test mode only: hands-free without a microphone or a speech model. The test gives the words itself.
+    func testTalking() { takesOver = true; handsFree = true; finish("Listening") }
     func calculatorDisplay() async -> [String] {
         guard let front = Front.current(), front.bundle == "com.apple.calculator" else { return [] }
         return await screen.texts(front.pid)

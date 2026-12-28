@@ -321,6 +321,7 @@ extension HUDState {
         guard idle() >= 20 else { NSApp.terminate(nil); return }
         var rows: [[String: Any]] = []
         if CommandLine.arguments.contains("--bench-hands") { rows = await hands(engine); return save(rows) }
+        if CommandLine.arguments.contains("--bench-orders") { rows = await orders(engine); return save(rows) }
         if CommandLine.arguments.contains("--bench-hold") { rows = await hold(engine); return save(rows) }
         if CommandLine.arguments.contains("--bench-live") { rows = await live(engine); return save(rows) }
         if CommandLine.arguments.contains("--bench-outline") {
@@ -568,6 +569,40 @@ extension HUDState {
         try? await sleepMS(500)
         rows += await ears(engine)
         try? FileManager.default.removeItem(at: file)
+        return rows
+    }
+
+    /// Orders that meet noise, talk, new orders and pictures, in Calendar. The words come as if they were heard, so it needs no speech model.
+    /// .github/workflows/orders.yml runs it with a stand-in for Claude that always gives the same steps.
+    private static func orders(_ engine: Engine) async -> [[String: Any]] {
+        var rows: [[String: Any]] = []
+        engine.fence = ["com.apple.iCal"]; engine.asks = false; engine.testTalking()
+        if Look.allowed { engine.setPictures(true) }
+        func say(_ text: String, words: Bool = true) async {
+            engine.mic.onSpeech()
+            let all = text.split(separator: " ")
+            for n in 1...max(1, all.count) where !text.isEmpty { try? await sleepMS(140); engine.mic.onPartial(all.prefix(n).joined(separator: " "), false) }
+            try? await sleepMS(250); if !text.isEmpty { engine.mic.onPartial(text, true) }
+            try? await sleepMS(400); if words { engine.mic.onWords(text, 0.65) } else { engine.mic.onCleared() }
+        }
+        func part(_ name: String, _ body: () async -> Void) async {
+            let clicks = engine.clicked.count
+            await body()
+            for _ in 0..<600 where engine.running { try? await sleepMS(25) }
+            try? await sleepMS(700)
+            var row: [String: Any] = ["mode": name, "status": engine.status, "clicked": Array(engine.clicked.dropFirst(clicks)), "plan": engine.planned, "pictures_allowed": Look.allowed, "keys": engine.seenKeys]
+            for k in ["steps", "cut", "pictures", "picture_ms", "brain_first_ms", "first_action_ms", "total_ms", "early_plan_used", "early_plan_miss", "rounds"] { row[k] = engine.lastTiming[k] }
+            engine.seenKeys = []; rows.append(row)
+        }
+        await part("plain") { await say("go to next month") }
+        await part("back") { await say("go to today please") }
+        await part("picture") { await say("open christmas eve") }
+        await part("escape") { await say("close the little window") }
+        await part("noise during work") { await say("go to next month"); try? await sleepMS(100); await say("", words: false) }
+        await part("talk during work") { await say("go to next month"); try? await sleepMS(100); await say("yeah I told him about it yesterday") }
+        await part("new order during work") { await say("go to next month"); try? await sleepMS(100); await say("go to today please") }
+        await part("sentence in two halves") { await say("go to the"); try? await sleepMS(300); await say("next month") }
+        await part("stop during work") { await say("go to next month"); try? await sleepMS(100); await say("stop") }
         return rows
     }
 

@@ -141,9 +141,9 @@ private func collect(_ brain: Brain, _ turn: String = "hi") async -> (lines: [St
     let folder = FileManager.default.temporaryDirectory
     let b = try ModelChoice(.claude).brains(folder: folder, apps: [], key: nil)
     #expect((b.fast as? ClaudeSession)?.model == "claude-sonnet-5-5"); #expect((b.spare as? ClaudeSession)?.model == "claude-sonnet-5-5")
-    #expect((b.strong as? ClaudeSession)?.model == "claude-opus-5-5")
+    #expect((b.strong as? ClaudeSession)?.model == "claude-opus-5-6")
     let haiku = try ModelChoice(.claude, model: "claude-haiku-5-5").brains(folder: folder, apps: [], key: nil)
-    #expect((haiku.fast as? ClaudeSession)?.model == "claude-haiku-5-5"); #expect((haiku.strong as? ClaudeSession)?.model == "claude-opus-5-5")
+    #expect((haiku.fast as? ClaudeSession)?.model == "claude-haiku-5-5"); #expect((haiku.strong as? ClaudeSession)?.model == "claude-opus-5-6")
     // Choices saved before this change have an empty model and get the default.
     let old = try JSONDecoder().decode(ModelChoice.self, from: Data(#"{"kind":"claude","address":"","model":"","strong":""}"#.utf8))
     #expect((try old.brains(folder: folder, apps: [], key: nil).fast as? ClaudeSession)?.model == "claude-sonnet-5-5")
@@ -230,5 +230,5 @@ let pipedPlans = [
     #expect(ClaudeSession.effort("claude-opus-5-5", quick: false, deeper: false) == "low" && ClaudeSession.effort("claude-opus-5-5", quick: false, deeper: true) == "medium")
     let body = AnthropicSession.body(model: "claude-opus-5-5", system: "rules", turn: "t", picture: nil, strong: false, stream: true)
     #expect(body["thinking"] == nil && (body["output_config"] as? [String: String]) == ["effort": "low"])
-    #expect(ModelChoice(.claude).earlyPlans == 3 && ModelChoice(.claude, model: "claude-opus-5-5").earlyPlans == 2)
+    #expect(ModelChoice(.claude).earlyPlans == 3 && ModelChoice(.claude, model: "claude-opus-5-6").earlyPlans == 3 && ClaudeSession.effort("claude-opus-5-6", quick: true, deeper: false) == "low")
 }

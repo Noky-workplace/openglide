@@ -42,7 +42,9 @@ public final class ClaudeSession: Brain, @unchecked Sendable {
     public typealias Reply = AsyncThrowingStream<String, Error>.Continuation
     /// The quick lanes. Haiku 5.5 can write its first step sooner, but on the on-screen bench (2026-12-21) it took two rounds for each
     /// sum that Sonnet 5.5 did in one, and got one wrong. Offline it planned 19 of 30 sums right, Sonnet 30 of 30.
-    public static let quickModel = "claude-sonnet-5-5", strongModel = "claude-opus-5-5"
+    /// Opus 5.6 at low effort, with a picture of real screens, planned 17 of 17 orders without a clear mistake on the owner's Mac (2026-12-28, one run each)
+    /// and was quicker than Opus 5.5: 1.6 against 2.0 seconds to the first words, median. Sonnet 5.5 took 1.3 seconds and got one wrong.
+    public static let quickModel = "claude-sonnet-5-5", strongModel = "claude-opus-5-6"
     /// Only these can answer without thinking first. Every other model runs at low effort in the quick lanes.
     static func thinksFirst(_ model: String) -> Bool { !(model.hasPrefix("claude-sonnet-5-5") || model.hasPrefix("claude-haiku-")) }
     /// The effort for Claude Code. Nil leaves it alone, because thinking is off. A quick lane that already runs a strong model
