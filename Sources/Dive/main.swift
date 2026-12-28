@@ -814,10 +814,10 @@ extension HUDState {
         // Everyday orders in more apps, in English and Chinese, first steps and later ones. Only the small AI, as it is used now.
         if CommandLine.arguments.contains("--wide") {
             low.warm(); try? await sleepMS(9000)
-            for c in ReflexCases.wide {
+            for c in ReflexCases.wide where !CommandLine.arguments.contains("--later") || !c.did.isEmpty {
                 let list = screen(c.screen), a = await ask(low, Reflex.turn(app: c.app, targets: list, request: c.say, history: c.did), nil)
                 var name = ""; if case .click(let n)? = Step.parse(a.line), list.indices.contains(n - 1) { name = list[n - 1].label } else if case .open(let app)? = Step.parse(a.line) { name = "open " + app }
-                let runs = Reflex.allows(a.line, in: list, bundle: "com.example.app", request: c.say)
+                let runs = Reflex.allows(a.line, in: list, bundle: "com.example.app", request: c.say, did: c.did)
                 rows.append(["mode": c.say, "app": c.app, "way": c.did.isEmpty ? "first step" : "later step", "line": a.line, "ms": a.ms, "wanted": c.right, "result": !runs ? (c.right.isEmpty ? "right" : "waited") : c.right.contains(name) ? "right" : "wrong"])
                 try? await sleepMS(400); low.forget(); keep(rows)
             }

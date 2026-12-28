@@ -55,7 +55,8 @@ public enum Reflex {
     public static func gist(_ text: String) -> String { Han.bare(OpenTalk.plain(Router.clean(text))) }
 
     /// Whether a step may run before the chosen AI has said anything. Only a named, listed control or an app that Safety would not ask about.
-    public static func allows(_ line: String, in targets: [Target], bundle: String, request: String) -> Bool {
+    /// `did`: the steps already done. A later step may not press the same control again or change a switch: the order may be finished, and a second press undoes it.
+    public static func allows(_ line: String, in targets: [Target], bundle: String, request: String, did: [String] = []) -> Bool {
         switch Step.parse(line) {
         case .click(let n)?:
             guard targets.indices.contains(n - 1) else { return false }
@@ -63,7 +64,9 @@ public enum Reflex {
             // A row may only be selected by a click, and a field only gets the keyboard.
             guard ["button", "link", "radio", "menuitem", "popup", "menu", "checkbox", "tab"].contains(t.role), !t.label.isEmpty, Step.names(line, t, among: targets) else { return false }
             // Two controls with one name: the choice needs the picture.
-            guard targets.filter({ Router.key($0.label) == Router.key(t.label) }).count == 1, !closes(t.label) else { return false }
+            guard targets.filter({ Router.key($0.label) == Router.key(t.label) }).count == 1, !closes(t.label), !commits(t.label) else { return false }
+            let steps = did.filter { !$0.hasPrefix("note:") }
+            if !steps.isEmpty, t.role == "checkbox" || steps.contains(where: { $0.hasPrefix("clicked") && (" " + Router.key($0) + " ").contains(" " + Router.key(t.label) + " ") }) { return false }
             return Safety.check(.click(n), target: t, focus: nil, bundle: bundle) == .allow
         case .open(let name)?:
             // The owner must have named it, and not to say that it should stay closed.
@@ -71,6 +74,8 @@ public enum Reflex {
         default: return false
         }
     }
+    /// Does something for good or for many things at once. The chosen AI decides about those. On the owner's Mac (2026-12-28) the small one pressed "Update All" at once.
+    static func commits(_ label: String) -> Bool { label.range(of: #"(?i)\b(all|everything|update|upgrade|apply|move to|empty|block|report|record|join|call|dial|restore|revert|mark as|archive|download|save changes|turn off|turn on|disable|enable|start|connect|disconnect|book|reserve|print|import|export|sync)\b|全部|所有|更新|升級|升级|套用|封鎖|屏蔽|檢舉|举报|錄影|錄音|录制|加入會議|加入会议|通話|通话|還原|恢復|恢复|封存|下載|下载|停用|啟用|启用|連接|连接|列印|打印|匯入|匯出|导入|导出|同步"#, options: .regularExpression) != nil && label.range(of: #"(?i)^(show|view|see|display) all$|^all( \w+)?$|^(顯示|显示)?(全部|所有)$"#, options: .regularExpression) == nil }
     private static func closes(_ label: String) -> Bool { label.range(of: #"(?i)^\s*(close|quit|minimi[sz]e|cancel|stop|undo|exit|leave|end|hang up)\b|^\s*(?:關閉|关闭|取消|退出|離開|离开|結束|结束|停止|最小化|還原|还原|撤銷|撤销|掛斷|挂断)"#, options: .regularExpression) != nil }
 
     /// Whether two lines are the same step on the same list.
