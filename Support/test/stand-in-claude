@@ -19,7 +19,7 @@ for line in sys.stdin:
         def keys(names): return [f'click {re.search(r"^([0-9]+) button %s$" % re.escape(n), text, re.M)[1]} "{n}"' if inside and re.search(r"^([0-9]+) button %s$" % re.escape(n), text, re.M) else f'click 0 "{n}"' for n in names]
         clear = "Clear" if re.search(r"^[0-9]+ button Clear$", text, re.M) else "All Clear"
         want = ["7"] if "seven" in said else [clear, "1", "2", "Multiply", "3", "4", "Equals"] if "12" in said else [clear, "4", "5", "Add", "6", "Equals"] if "45" in said else []
-        steps = ([] if inside else ["open Calculator"]) + (keys(want) + ["done"] if inside or "seven" in said else ["look"])
+        steps = ([] if inside else ["open Calculator"]) + (keys(want) + ["done"] if inside or "seven" in said else [f'click 0 "{n}"' for n in want] + ["done"] if "45" in said else ["look"])
     elif "following month" in said: steps = click("next month")
     elif "two months" in said: steps = (click("next month")[:1] * 2 + ["done"]) if "button next month" in text else ["look"]
     elif "open calendar" in said and not text.startswith("App: Calendar"): steps = ["open Calendar", 'click 0 "next month"', "done"]
