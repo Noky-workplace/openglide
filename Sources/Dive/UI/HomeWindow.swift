@@ -328,6 +328,21 @@ struct SpeechRow<M: DiveModel>: View {
 
 // MARK: - Listening
 
+/// Saved when the owner presses Return or leaves the page, so a half typed name is never used.
+private struct NamesRow<M: DiveModel>: View {
+    @ObservedObject var engine: M
+    @State private var draft = ""
+    var body: some View {
+        SettingRow("Names to know", symbol: "character.book.closed.fill", tint: .orange, detail: "With commas between them.") {
+            TextField("Names to know", text: $draft, prompt: Text("Chappell Roan, Sham Shui Po"))
+                .textFieldStyle(.roundedBorder).labelsHidden().frame(width: 260)
+                .onSubmit { engine.names = draft }
+        }
+        .onAppear { draft = engine.names }
+        .onDisappear { engine.names = draft }
+    }
+}
+
 /// Speech, hands-free, Instant mode, the Voice connector (Gemini Live, ElevenLabs, OpenAI Realtime), spoken replies and eye tracking.
 private struct ListeningPage<M: DiveModel>: View {
     @ObservedObject var engine: M
@@ -339,6 +354,17 @@ private struct ListeningPage<M: DiveModel>: View {
             HearingRow(engine: engine)
             RowDivider()
             SpeechRow(engine: engine, setup: engine.speechSetup)
+        }
+        SettingsSection("Difficult words", footer: "Add names it gets wrong: people, chats, songs, places. With AI listening they go to Google, and the AI you chose gets them with each request.") {
+            NamesRow(engine: engine)
+            RowDivider()
+            SettingRow("I also speak", symbol: "globe", tint: .teal, detail: engine.aiHears ? "For words of a second language in between." : "Needs AI listening.") {
+                Picker("I also speak", selection: $engine.alsoSpeaks) {
+                    Text("Nothing else").tag("")
+                    ForEach(SpeechLanguage.second.filter { $0.id != engine.language.id }) { Text($0.name).tag($0.id) }
+                }
+                .labelsHidden().fixedSize().disabled(!engine.aiHears)
+            }
         }
         SettingsSection("Keep listening", footer: engine.doubleTapHint) {
             ToggleRow(title: "Keep listening", symbol: "mic.fill", tint: .red,

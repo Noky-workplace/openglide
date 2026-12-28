@@ -43,6 +43,15 @@ public struct SpeechLanguage: Hashable, Sendable, Identifiable {
         SpeechLanguage("pl-PL", "Polski"), SpeechLanguage("pt-BR", "Português (Brasil)"), SpeechLanguage("pt-PT", "Português (Portugal)"),
         SpeechLanguage("sk-SK", "Slovenčina"),
     ]
+    /// Languages only Gemini hears here, so they can be the second language with AI listening. The codes are from Google's list.
+    public static let second: [SpeechLanguage] = [SpeechLanguage("yue-Hant-HK", "廣東話 (Cantonese)"), SpeechLanguage("cmn-Hans-CN", "普通话 (Mandarin)")] + all
+    /// Names and words the owner typed, one per line or with commas between them.
+    public static func names(_ typed: String) -> [String] {
+        var seen = Set<String>()
+        return Array(typed.components(separatedBy: CharacterSet(charactersIn: ",，、;\n")).map { String($0.trimmingCharacters(in: .whitespacesAndNewlines).prefix(40)) }
+            .filter { !$0.isEmpty && seen.insert($0.lowercased()).inserted }.prefix(60))
+    }
+
     /// The two-letter codes of `all`.
     public static let codes = Set(all.map(\.code))
 

@@ -33,6 +33,9 @@ import SwiftUI
     var canListen: Bool { get }
     /// The bar shows only answers, problems and questions.
     var quietBar: Bool { get set }
+    /// Names it should know, and a second language the owner mixes in (empty: none).
+    var names: String { get set }
+    var alsoSpeaks: String { get set }
     /// This Mac's own sound is filtered out of the hands-free microphone.
     var filterSound: Bool { get set }
     /// The language OpenGlide listens in.
@@ -103,6 +106,8 @@ extension Engine: DiveModel {
     @Published var hasEarKey = false
     @Published var quietBar = true
     @Published var filterSound = false
+    @Published var names = ""
+    @Published var alsoSpeaks = ""
     var canListen: Bool { speechInstalled || aiHears }
     func setAIHears(_ on: Bool) { aiHears = on }
     func saveEarKey(_ key: String) throws { hasEarKey = true; aiHears = true }

@@ -37,8 +37,9 @@ public struct LiveWords: Sendable {
     }
 
     /// `names` are words it should expect, such as the apps on this Mac. OpenGlide says itself when a turn starts and ends.
-    public static func setup(language: String, names: [String]) -> String {
-        var hear: [String: Any] = ["languageCodes": [language], "mode": "VERBATIM"]
+    /// `also` is a second language the owner mixes in.
+    public static func setup(language: String, also: String = "", names: [String]) -> String {
+        var hear: [String: Any] = ["languageCodes": also.isEmpty || also == language ? [language] : [language, also], "mode": "VERBATIM"]
         var seen = Set<String>()
         let list = names.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty && $0.count <= 40 && seen.insert($0.lowercased()).inserted }
         if !list.isEmpty { hear["customVocabulary"] = Array(list.prefix(mostNames)) }

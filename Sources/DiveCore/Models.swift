@@ -20,7 +20,7 @@ public struct ModelChoice: Codable, Equatable, Sendable {
     public var earlyPlans: Int { if isGemini { return Allowance.gemini.spare() ? 2 : 0 }; return switch kind { case .claude: thinksFirst ? 2 : 3; case .chatgpt: 3; case .api: 1; case .local: 0 } }
 
     /// A Claude plan model that thinks before each answer is slower and uses more of the plan, so it starts less work early.
-    private var thinksFirst: Bool { let m = model.trimmingCharacters(in: .whitespaces); return !m.isEmpty && ClaudeSession.thinksFirst(m) }
+    public var thinksFirst: Bool { let m = model.trimmingCharacters(in: .whitespaces); return !m.isEmpty && ClaudeSession.thinksFirst(m) }
 
     public static let presets: [(name: String, kind: Kind, address: String, model: String)] = [
         ("Ollama", .local, "http://localhost:11434/v1", ""), ("LM Studio", .local, "http://localhost:1234/v1", ""),

@@ -27,6 +27,7 @@ import Foundation
     let name = "gemini"
     var key: String? { didSet { if key != oldValue { close(); rest = 0; told = false } } }
     var language = "en-US" { didSet { if language != oldValue { close() } } }
+    var also = "" { didSet { if also != oldValue { renew() } } }
     var names: () -> [String] = { [] }
     /// Why it cannot hear, told once until it works again.
     var onProblem: (String) -> Void = { _ in }
@@ -154,7 +155,7 @@ import Foundation
         let session = URLSession(configuration: .ephemeral), socket = session.webSocketTask(with: LiveWords.request(key: key))
         self.session = session; self.socket = socket; openedAt = now; usedAt = now
         socket.resume()
-        send(LiveWords.setup(language: language, names: ["OpenGlide"] + names()))
+        send(LiveWords.setup(language: language, also: also, names: ["OpenGlide"] + names()))
         reader = Task { [weak self] in
             while !Task.isCancelled {
                 do {
@@ -218,6 +219,9 @@ import Foundation
         old?.cancel(with: .normalClosure, reason: nil)
         session?.finishTasksAndInvalidate(); session = nil
     }
+
+    /// The next talk opens a connection with the new settings.
+    func renew() { if active { leaving = true } else { close() } }
 
     func stop() { giveUp(); close() }
 }
