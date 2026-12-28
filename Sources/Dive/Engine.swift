@@ -2411,7 +2411,8 @@ private final class NoBrain: Brain {
             try Input.click(point)
         case .covered:
             guard await screen.press(it.element) else { throw Miss("“\(it.target.label.prefix(40))” is covered by something.") }
-        case .otherApp: throw Miss("Another app covers that control.")
+        // The Dock or a floating panel over a window that is in front: the control itself takes the press, without the pointer.
+        case .otherApp: guard await screen.press(it.element) else { throw Miss("Another app covers that control.") }
         }
         mark.acted(since: job.released)
         return true

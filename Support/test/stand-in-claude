@@ -19,7 +19,7 @@ for line in sys.stdin:
         clear = "Clear" if re.search(r"^[0-9]+ button Clear$", text, re.M) else "All Clear"
         want = ["7"] if "seven" in said else [clear, "1", "2", "Multiply", "3", "4", "Equals"] if "12" in said else [clear, "4", "5", "Add", "6", "Equals"] if "45" in said else []
         steps = ([] if inside else ["open Calculator"]) + (keys(want) + ["done"] if inside or "seven" in said else ["look"])
-    elif "month after" in said: steps = click("next month")
+    elif "following month" in said: steps = click("next month")
     elif "two months" in said: steps = (click("next month")[:1] * 2 + ["done"]) if "button next month" in text else ["look"]
     elif "open calendar" in said and not text.startswith("App: Calendar"): steps = ["open Calendar", 'click 0 "next month"', "done"]
     elif "next month" in said: steps = click("next month")
@@ -34,6 +34,6 @@ for line in sys.stdin:
     out({"type": "stream_event", "event": {"type": "message_start"}})
     asked += 1
     # Some answers hang, as real ones do.
-    time.sleep(4.5 if "month after" in said and os.path.exists("/tmp/hang") and asked and not os.path.exists("/tmp/hung") and not open("/tmp/hung", "w").close() else float(os.environ.get("STAND_IN_WAIT", "1.3")))
+    time.sleep(4.5 if "following month" in said and os.path.exists("/tmp/hang") and asked and not os.path.exists("/tmp/hung") and not open("/tmp/hung", "w").close() else float(os.environ.get("STAND_IN_WAIT", "1.3")))
     out({"type": "stream_event", "event": {"type": "content_block_delta", "delta": {"type": "text_delta", "text": "\n".join(steps)}}})
     out({"type": "result", "is_error": False})

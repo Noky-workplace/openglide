@@ -631,7 +631,7 @@ extension HUDState {
             ("open Calculator and press seven", cal, nil, calc, "7"),
             ("open Calculator, clear it and work out 12 times 34", cal, nil, calc, "408"),
             ("move the calendar forward by two months", cal, "click Today", cal, month(2)),
-            ("I want to see the month after this one", cal, "click Today", cal, month(1)),
+            ("I want to see the following month", cal, "click Today", cal, month(1)),
             ("use the calculator to add 45 and 6", cal, nil, calc, "51"),
         ]
         for round in 1...2 { for o in orders { for off in [true, false] {
