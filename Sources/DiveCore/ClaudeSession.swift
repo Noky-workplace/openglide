@@ -43,8 +43,13 @@ public final class ClaudeSession: Brain, @unchecked Sendable {
     /// The quick lanes. Haiku 5.5 can write its first step sooner, but on the on-screen bench (2026-12-21) it took two rounds for each
     /// sum that Sonnet 5.5 did in one, and got one wrong. Offline it planned 19 of 30 sums right, Sonnet 30 of 30.
     public static let quickModel = "claude-sonnet-5-5", strongModel = "claude-opus-5-5"
+    /// Only these can answer without thinking first. Every other model runs at low effort in the quick lanes.
+    static func thinksFirst(_ model: String) -> Bool { !(model.hasPrefix("claude-sonnet-5-5") || model.hasPrefix("claude-haiku-")) }
+    /// The effort for Claude Code. Nil leaves it alone, because thinking is off. A quick lane that already runs a strong model
+    /// hands hard requests to the same model with more thought.
+    static func effort(_ model: String, quick: Bool, deeper: Bool) -> String? { quick ? (thinksFirst(model) ? "low" : nil) : (deeper ? "medium" : "low") }
     let model: String
-    private let quick: Bool
+    private let quick: Bool, effort: String?
     private let folder: URL
     private let system: String
     private let queue = DispatchQueue(label: "dive.claude")
@@ -61,8 +66,8 @@ public final class ClaudeSession: Brain, @unchecked Sendable {
     private var pictured = false, stale = false
     private var waiting: [(String, Glimpse?, Reply, UUID)] = []
 
-    public init(model: String, quick: Bool, folder: URL, apps: [String] = []) {
-        self.model = model; self.quick = quick; self.folder = folder; system = Prompt.instructions(apps: apps)
+    public init(model: String, quick: Bool, folder: URL, apps: [String] = [], deeper: Bool = false) {
+        self.model = model; self.quick = quick; effort = Self.effort(model, quick: quick, deeper: deeper); self.folder = folder; system = Prompt.instructions(apps: apps)
     }
 
     public static func executable() -> String? {
@@ -144,7 +149,7 @@ public final class ClaudeSession: Brain, @unchecked Sendable {
         queue.asyncAfter(deadline: .now() + 1) { [weak self] in
             guard let self, self.busy, self.turnID == id else { return }
             // The first turn of a fresh process is slower.
-            let limit: Duration = self.quick ? (self.turns <= 1 || slow ? .seconds(20) : .seconds(12)) : .seconds(60)
+            let limit: Duration = self.quick && self.effort != nil ? .seconds(30) : self.quick ? (self.turns <= 1 || slow ? .seconds(20) : .seconds(12)) : .seconds(60)
             if self.lastWord.duration(to: .now) < limit { return self.watch(id, slow: slow) }
             self.teardown(BrainError("Claude took too long, so I stopped. Try again."))
             if !self.busy, self.waiting.isEmpty { self.warm() }
@@ -160,9 +165,9 @@ public final class ClaudeSession: Brain, @unchecked Sendable {
         p.arguments = ["-p", "--model", model, "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
                        "--include-partial-messages", "--tools", "", "--strict-mcp-config", "--setting-sources", "",
                        "--disable-slash-commands", "--no-session-persistence", "--system-prompt", system]
-            + (quick ? [] : ["--effort", "low"])
+            + (effort.map { ["--effort", $0] } ?? [])
         var env = Self.environment(path)
-        if quick { env["MAX_THINKING_TOKENS"] = "0" }
+        if effort == nil { env["MAX_THINKING_TOKENS"] = "0" }
         p.environment = env
         p.currentDirectoryURL = folder
         p.standardInput = stdin; p.standardOutput = stdout; p.standardError = FileHandle.nullDevice

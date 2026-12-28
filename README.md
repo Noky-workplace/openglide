@@ -52,8 +52,8 @@ Pick it in the OpenGlide window under "AI Model". On first start OpenGlide check
 | Choice | What you need | Cost | State |
 |---|---|---|---|
 | Google Gemini | A key from [Google AI Studio](https://aistudio.google.com/apikey), no card needed | Free within Google's daily limits, see [Free AI](#free-ai) | New in OpenGlide, not tested with a real key yet |
-| Claude plan | [Claude Code](https://code.claude.com), signed in | Counts toward your plan | Tested. Quick requests use Sonnet 5.5, hard ones Opus 5.5. You can pick Haiku 5.5 for quick requests, but it is less exact |
-| Claude API key (fast) | An Anthropic API key | Billed per token to your Anthropic account, not your plan | Beta, not tested with a real key. Quick requests use Sonnet 5.5, hard ones Opus 5.5. Haiku 5.5 is a choice, but it is less exact. Talks to Anthropic directly and keeps OpenGlide's rules in Anthropic's prompt cache |
+| Claude plan | [Claude Code](https://code.claude.com), signed in | Counts toward your plan | Tested. Quick requests use Sonnet 5.5, hard ones Opus 5.5. You can pick Opus 5.5 for everything: it understands more, but it is slower and uses your plan faster. Haiku 5.5 is a choice too, but it is less exact |
+| Claude API key (fast) | An Anthropic API key | Billed per token to your Anthropic account, not your plan | Beta, not tested with a real key. Quick requests use Sonnet 5.5, hard ones Opus 5.5. Opus 5.5 for everything and Haiku 5.5, which is less exact, are choices. Talks to Anthropic directly and keeps OpenGlide's rules in Anthropic's prompt cache |
 | ChatGPT plan | [Codex CLI](https://github.com/openai/codex), signed in with ChatGPT (`codex login`) | Counts toward your plan | Beta. Pick a recommended model, or one under "Other models" (they work but may be slower). Tested on a ChatGPT Go plan with Codex 0.179 |
 | Local model | "Set Up" installs [Ollama](https://ollama.com) and a model. LM Studio works too | Free | Beta. See [Local models](#local-models) |
 | API key | Any server with the OpenAI chat format: OpenAI, OpenRouter and others | You pay per request | Beta, not tested with a real account |
@@ -96,6 +96,8 @@ By default OpenGlide turns your speech into text on your Mac and speaks its own 
 
 ### Spoken replies
 OpenGlide says its short answers out loud. Under Listening > Spoken replies you choose when (off, in hands-free, which is the default, or always), the voice, and the speed. Play Sample lets you hear it.
+
+**Ignore music and videos** is off by default. Switch it on under Listening if sound from this Mac sets off hands-free. The macOS filter can make your voice less clear.
 
 **Talk while it works** is off by default. Switch it on and OpenGlide says a short line such as "On it" when a request needs more than 1.5 seconds, and "Still working on it" on long ones. The lines are fixed, so they need no extra AI turn, and the work goes on while it speaks. In hands-free it stays quiet when the microphone has no echo cancelling, so "stop" is always heard.
 

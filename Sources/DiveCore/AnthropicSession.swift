@@ -6,7 +6,7 @@ import Foundation
 /// Each request stands alone, so one object can answer several at once.
 public final class AnthropicSession: Brain, @unchecked Sendable {
     public static let address = "https://api.anthropic.com/v1"
-    public static let quickModels = ["claude-sonnet-5-5", "claude-haiku-5-5"]
+    public static let quickModels = ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"]
     /// The same quick model as the Claude plan. In offline replays (2026-12-21) Haiku 5.5 got 11 of 30 sums wrong and Sonnet none.
     public static let quickModel = "claude-sonnet-5-5", strongModel = "claude-opus-5-5"
     /// A busy Anthropic gets one more try after this many seconds, plus up to half a second.
@@ -128,20 +128,20 @@ public final class AnthropicSession: Brain, @unchecked Sendable {
     }
 
     /// The request. The rules carry a cache mark, so later requests read them from the cache.
-    /// Quick lanes run without thinking, like the Claude plan's quick lanes; the strong one thinks at low effort.
+    /// Quick lanes run without thinking, like the Claude plan's quick lanes; the strong one, and Opus anywhere, thinks at low effort.
     static func body(model: String, system: String, turn: String, picture: Glimpse?, strong: Bool, stream: Bool) -> [String: Any] {
         let content: Any = picture.map { [["type": "image", "source": ["type": "base64", "media_type": "image/jpeg", "data": $0.base64]], ["type": "text", "text": turn]] as [[String: Any]] } ?? turn
         var b: [String: Any] = [
             "model": model,
             // Zero writes the cache and no answer.
-            "max_tokens": stream ? (strong ? 16000 : 4096) : 0,
+            "max_tokens": stream ? (strong || ClaudeSession.thinksFirst(model) ? 16000 : 4096) : 0,
             "system": [["type": "text", "text": system, "cache_control": ["type": "ephemeral", "ttl": "1h"]]],
             "messages": [["role": "user", "content": content]],
         ]
         if stream { b["stream"] = true }
         // The warm request must match real ones, or it fills a cache they never read.
         if let t = thinking(model, strong: strong) { b["thinking"] = t }
-        if strong { b["output_config"] = ["effort": "low"] }
+        if strong || ClaudeSession.thinksFirst(model) { b["output_config"] = ["effort": "low"] }
         return b
     }
 

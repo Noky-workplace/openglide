@@ -33,6 +33,8 @@ import Foundation
     /// After a failure the speech on this Mac takes over for a while.
     var ready: Bool { key?.isEmpty == false && now > rest }
     private var rest = 0.0, told = false
+    /// Why the last talk was not heard here, as one word for the timing log. Empty when it was.
+    private(set) var trouble = ""
 
     private var session: URLSession?, socket: URLSessionWebSocketTask?, reader: Task<Void, Never>?
     private var isOpen = false, leaving = false, openedAt = 0.0, usedAt = 0.0
@@ -92,6 +94,7 @@ import Foundation
     private func resolve(_ id: Int, late: Bool = false) {
         guard let a = answer, a.id == id else { return }
         answer = nil; active = false
+        trouble = words.text.isEmpty ? (late ? (isOpen ? "late" : "not connected") : "no words") : ""
         a.reply.resume(returning: late && words.text.isEmpty ? nil : words.text)
     }
 
@@ -178,7 +181,7 @@ import Foundation
             return wake()
         }
         // Not accepted, or no internet. The speech on this Mac takes over.
-        rest = now + 60
+        rest = now + 60; trouble = "refused or offline"
         giveUp()
         guard !told else { return }
         told = true

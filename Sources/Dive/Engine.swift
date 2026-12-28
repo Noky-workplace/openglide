@@ -101,6 +101,13 @@ private final class NoBrain: Brain {
     @Published private(set) var notice: String?
     private var noticeEnd: Task<Void, Never>?
 
+    /// macOS filters this Mac's own sound out of the hands-free microphone. It can make the voice less clear, so it is off until the owner
+    /// wants it. While OpenGlide speaks its replies it is always on, else "stop" could not be heard over them.
+    @Published var filterSound = UserDefaults.standard.bool(forKey: "filterSound") { didSet {
+        if !testing { UserDefaults.standard.set(filterSound, forKey: "filterSound") }
+        if handsFree, filterSound != oldValue { setHandsFree(false, "Start listening again to use the new setting.") }
+    } }
+
     /// Gemini listens, with the owner's key. Without a choice of their own it is on when Gemini is also the AI they picked.
     @Published private(set) var aiHears = false
     let cloud = LiveEar()
@@ -666,7 +673,7 @@ private final class NoBrain: Brain {
             for _ in 0..<200 where self?.ear.ready == false { try? await sleepMS(100) }
             guard let self, self.handsFree else { return }
             guard self.ear.ready else { return self.setHandsFree(false, "The speech model did not start. Quit and reopen OpenGlide.") }
-            do { if microphone { try await self.mic.start() } } catch { return self.setHandsFree(false, error.localizedDescription) }
+            do { if microphone { try await self.mic.start(cancelEcho: self.filterSound || self.speaker.settings.when.speaks(handsFree: true)) } } catch { return self.setHandsFree(false, error.localizedDescription) }
             guard self.handsFree else { return self.mic.stop() }
             self.finish(self.nameOnly ? "Listening. Start with \"OpenGlide\"." : "Listening. Just talk, no key needed.")
             while self.handsFree {
@@ -1907,8 +1914,10 @@ private final class NoBrain: Brain {
 
     /// Times only. Nothing that was said or shown is written to disk.
     private func log() {
-        var row: [String: Any] = ["lane": mark.lane, "speech_ms": Int(mark.speech), "heard_by": handsFree ? ear.name : voice.heardBy, "hands_free": handsFree, "why": mark.why, "scan_ms": Int(mark.scan), "steps": mark.steps,
+        var row: [String: Any] = ["lane": mark.lane, "speech_ms": Int(mark.speech), "heard_by": handsFree ? ear.name : voice.heardBy, "ai_listening": aiHears, "hands_free": handsFree, "why": mark.why, "scan_ms": Int(mark.scan), "steps": mark.steps,
                                   "asked": mark.asked, "failed": mark.failed, "stopped_by_owner": mark.stopped, "asks_mode": asks, "rounds": mark.rounds, "wrong_name": mark.mismatched, "total_ms": Int(job.released.duration(to: .now).ms), "together": mark.together]
+        // Gemini should have listened and something else did.
+        if aiHears, !cloud.trouble.isEmpty { row["ai_listening_problem"] = cloud.trouble }
         if let b = mark.brain { row["brain_first_ms"] = Int(b) }
         // About 750 pixels per token, from Anthropic's own rule.
         row["pictures"] = mark.pictures; row["picture_tokens"] = mark.pixels / 750

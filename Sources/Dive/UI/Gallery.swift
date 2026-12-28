@@ -41,6 +41,7 @@ import SwiftUI
             ("window-home-no-ai", window(model { $0.needsAI = true }, .home, fresh, height: 720)),
             ("window-home-ready", window(model(), .home)),
             ("window-home-listening", window(model { $0.handsFree = true; $0.aiHears = true; $0.hasEarKey = true }, .home)),
+            ("window-home-ai-listening-off", window(model { $0.hasEarKey = true }, .home)),
             ("window-listening-ai", window(model { $0.aiHears = true; $0.hasEarKey = true }, .listening, height: 900)),
             ("overlay-0-quiet-answer", hud(HUDState(status: "Your next meeting is the design review with Sam and Priya at 3 PM in the Lisbon room. It runs for one hour.", whole: true))),
             ("window-home-first-run", window(model { $0.speechInstalled = false; $0.speechReady = false }, .home, fresh, height: 720)),

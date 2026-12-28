@@ -15,9 +15,12 @@ public struct ModelChoice: Codable, Equatable, Sendable {
 
     /// Next turns a request may start early and throw away. A local model answers one at a time, so there it would only be in the way.
     /// Gemini's free plan counts requests per minute and per day, so there it depends on what is left, see `Allowance`.
-    public var earlyTurns: Int { if isGemini { return Allowance.gemini.spare() ? 1 : 0 }; return switch kind { case .claude, .chatgpt: 2; case .api: 1; case .local: 0 } }
+    public var earlyTurns: Int { if isGemini { return Allowance.gemini.spare() ? 1 : 0 }; return switch kind { case .claude: thinksFirst ? 1 : 2; case .chatgpt: 2; case .api: 1; case .local: 0 } }
     /// Plans started while the owner is still talking. Each one costs usage, or slows a local model down.
-    public var earlyPlans: Int { if isGemini { return Allowance.gemini.spare() ? 2 : 0 }; return switch kind { case .claude, .chatgpt: 3; case .api: 1; case .local: 0 } }
+    public var earlyPlans: Int { if isGemini { return Allowance.gemini.spare() ? 2 : 0 }; return switch kind { case .claude: thinksFirst ? 2 : 3; case .chatgpt: 3; case .api: 1; case .local: 0 } }
+
+    /// A Claude plan model that thinks before each answer is slower and uses more of the plan, so it starts less work early.
+    private var thinksFirst: Bool { let m = model.trimmingCharacters(in: .whitespaces); return !m.isEmpty && ClaudeSession.thinksFirst(m) }
 
     public static let presets: [(name: String, kind: Kind, address: String, model: String)] = [
         ("Ollama", .local, "http://localhost:11434/v1", ""), ("LM Studio", .local, "http://localhost:1234/v1", ""),
@@ -58,12 +61,12 @@ public struct ModelChoice: Codable, Equatable, Sendable {
     public func brains(folder: URL, apps: [String], key: String?) throws -> (fast: Brain, spare: Brain, strong: Brain) {
         switch kind {
         case .claude:
-            // Empty means the tested default. The owner can pick Haiku for the quick lanes in the OpenGlide window.
+            // Empty means the tested default. The owner can pick Opus or Haiku for the quick lanes in the OpenGlide window.
             let pick = model.trimmingCharacters(in: .whitespaces), hard = strong.trimmingCharacters(in: .whitespaces)
             let quick = pick.isEmpty ? ClaudeSession.quickModel : pick
             return (ClaudeSession(model: quick, quick: true, folder: folder, apps: apps),
                     ClaudeSession(model: quick, quick: true, folder: folder, apps: apps),
-                    ClaudeSession(model: hard.isEmpty ? ClaudeSession.strongModel : hard, quick: false, folder: folder, apps: apps))
+                    ClaudeSession(model: hard.isEmpty ? ClaudeSession.strongModel : hard, quick: false, folder: folder, apps: apps, deeper: ClaudeSession.thinksFirst(quick)))
         case .chatgpt:
             // At low effort GPT models skipped asked-for steps in live tests. Medium matched Claude at 2 to 6 s a round.
             let quick = CodexSession(model: model, effort: "medium", folder: folder, apps: apps)

@@ -180,6 +180,11 @@ private struct HomePage<M: DiveModel>: View {
     }
     private var shortcut: TalkShortcut { engine.talkKey.shortcut }
     private var needsSpeech: Bool { !engine.canListen }
+    /// What hears the owner now, and the better choice when there is one.
+    private var hearing: String {
+        if engine.aiHears { return "AI listening, by Google Gemini" }
+        return (engine.speechInstalled ? "Parakeet, on this Mac" : "Apple speech, the weakest one") + ". AI listening is off."
+    }
     private var ready: Bool { permissions.trusted && permissions.hears == nil && !needsSpeech && !engine.needsAI }
 
     var body: some View {
@@ -266,6 +271,11 @@ private struct HomePage<M: DiveModel>: View {
                 Button("Change") { open(.ai) }
             }
             RowDivider()
+            SettingRow("Voice recognition", symbol: "ear.fill", tint: .purple, detail: hearing) {
+                    if engine.hasEarKey, !engine.aiHears { Button("Turn On AI") { engine.setAIHears(true) }.buttonStyle(.borderedProminent).tint(.dive) }
+                Button("Change") { open(.listening) }
+            }
+            RowDivider()
             ToggleRow(title: "Keep listening", symbol: "mic.fill", tint: .red,
                       detail: engine.canListen ? engine.doubleTapHint : "Needs AI listening or Parakeet speech first.",
                       isOn: Binding(get: { engine.handsFree }, set: { engine.switchHandsFree($0) }))
@@ -338,6 +348,9 @@ private struct ListeningPage<M: DiveModel>: View {
             RowDivider()
             ToggleRow(title: "Only listen after “OpenGlide”", symbol: "text.bubble.fill", tint: .indigo,
                       detail: "Ignores talk that does not start with its name. “Stop” always works.", isOn: $engine.nameOnly)
+            RowDivider()
+            ToggleRow(title: "Ignore music and videos", symbol: "speaker.slash.fill", tint: .teal,
+                      detail: "Filters out what this Mac plays. It can make your voice less clear, so turn it on only when you need it.", isOn: $engine.filterSound)
         }
         SettingsSection("While you talk", footer: "Works when you hold right ⌥ and in hands-free.") {
             ToggleRow(title: "Instant mode", symbol: "bolt.fill", tint: .yellow,

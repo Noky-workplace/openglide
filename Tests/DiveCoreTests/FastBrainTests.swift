@@ -126,7 +126,7 @@ private func collect(_ brain: Brain, _ turn: String = "hi") async -> (lines: [St
     let choice = ModelChoice.claudeKey()
     #expect(choice.isClaudeKey); #expect(choice.keyName == "api.anthropic.com")
     // Sonnet first, as on the Claude plan. Haiku stays a choice.
-    #expect(choice.model == "claude-sonnet-5-5"); #expect(AnthropicSession.quickModels == ["claude-sonnet-5-5", "claude-haiku-5-5"])
+    #expect(choice.model == "claude-sonnet-5-5"); #expect(AnthropicSession.quickModels == ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"])
     #expect(ModelChoice.claudeKey(model: "claude-haiku-5-5").model == "claude-haiku-5-5")
     #expect(!ModelChoice(.api, address: "https://api.openai.com/v1", model: "m").isClaudeKey)
     #expect(!ModelChoice(.claude).isClaudeKey)
@@ -221,4 +221,14 @@ let pipedPlans = [
     #expect(got.count == 8)
     #expect(got.first == "Clearing first.")
     #expect(got.last == "done")
+}
+
+/// Opus cannot switch thinking off, so in the quick lanes it runs at low effort. Sonnet and Haiku answer at once.
+@Test func opusCanDoEverything() {
+    #expect(ClaudeSession.effort("claude-opus-5-5", quick: true, deeper: false) == "low")
+    #expect(ClaudeSession.effort("claude-sonnet-5-5", quick: true, deeper: false) == nil && ClaudeSession.effort("claude-haiku-5-5", quick: true, deeper: false) == nil)
+    #expect(ClaudeSession.effort("claude-opus-5-5", quick: false, deeper: false) == "low" && ClaudeSession.effort("claude-opus-5-5", quick: false, deeper: true) == "medium")
+    let body = AnthropicSession.body(model: "claude-opus-5-5", system: "rules", turn: "t", picture: nil, strong: false, stream: true)
+    #expect(body["thinking"] == nil && (body["output_config"] as? [String: String]) == ["effort": "low"])
+    #expect(ModelChoice(.claude).earlyPlans == 3 && ModelChoice(.claude, model: "claude-opus-5-5").earlyPlans == 2)
 }
