@@ -52,6 +52,17 @@ private let next = "click 3 \"next month\""
     #expect(ok(1) && ok(3) && ok(4) && ok(6) && !ok(2) && !ok(5))
     #expect(!ok(1, ["clicked button \"Subtitles (c)\""]) && ok(1, ["opened YouTube"]) && ok(1, ["note: clicked button Subtitles (c)"]))
     #expect(!ok(3, ["opened Word"]) && ok(6, ["opened WhatsApp"]))
+    // A first step may not press any of these, and a later step presses only names known to be harmless.
+    func press(_ name: String, _ did: [String] = [], role: String = "button", bundle: String = "com.example.app") -> Bool {
+        Reflex.allows("click 1 \"\(name)\"", in: [Target(role: role, label: name)], bundle: bundle, request: "", did: did)
+    }
+    for s in ["全部更新", "錄製", "錄影", "錄音", "刪除", "删除", "付款", "加入會議", "語音通話", "視像通話", "封鎖", "發佈", "清空垃圾桶", "分享畫面", "結束會議", "離開", "訂閱", "登出", "全部標示為已讀", "開始錄影", "加入購物車", "撥號", "移至垃圾桶",
+              "Record", "Update All", "Join", "Block", "Add to Cart", "Go Live", "Empty Trash", "Follow", "Leave", "Video call", "Sign Out"] {
+        #expect(!press(s), "\(s)"); #expect(!press(s, ["opened X"]), "\(s)")
+    }
+    for s in ["全員靜音", "Nudge", "Swap", "拍一拍", "Go", "Roll back", "Next: pay now", "套用", "Get", "取得"] { #expect(!press(s, ["opened X"]), "\(s)") }
+    for s in ["Next", "Full screen (f)", "Subtitles/closed captions (c)", "New Note", "今天", "下個月", "下个月", "新郵件", "List View", "Calls"] { #expect(press(s, ["opened X"]), "\(s)") }
+    #expect(press("7", ["opened Calculator"], bundle: "com.apple.calculator") && !press("7", ["opened X"]))
 }
 @Test func reflexKnowsTheApps() {
     #expect(Reflex.turn(app: "Notes", targets: list, request: "x", history: []).hasSuffix("or wait." + Reflex.anewShort))

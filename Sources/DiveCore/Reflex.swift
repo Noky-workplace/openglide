@@ -66,7 +66,7 @@ public enum Reflex {
             // Two controls with one name: the choice needs the picture.
             guard targets.filter({ Router.key($0.label) == Router.key(t.label) }).count == 1, !closes(t.label), !commits(t.label) else { return false }
             let steps = did.filter { !$0.hasPrefix("note:") }
-            if !steps.isEmpty, t.role == "checkbox" || steps.contains(where: { $0.hasPrefix("clicked") && (" " + Router.key($0) + " ").contains(" " + Router.key(t.label) + " ") }) { return false }
+            if !steps.isEmpty, !harmless(t, bundle) || steps.contains(where: { $0.hasPrefix("clicked") && (" " + Router.key($0) + " ").contains(" " + Router.key(t.label) + " ") }) { return false }
             return Safety.check(.click(n), target: t, focus: nil, bundle: bundle) == .allow
         case .open(let name)?:
             // The owner must have named it, and not to say that it should stay closed.
@@ -75,7 +75,27 @@ public enum Reflex {
         }
     }
     /// Does something for good or for many things at once. The chosen AI decides about those. On the owner's Mac (2026-12-28) the small one pressed "Update All" at once.
-    static func commits(_ label: String) -> Bool { label.range(of: #"(?i)\b(all|everything|update|upgrade|apply|move to|empty|block|report|record|join|call|dial|restore|revert|mark as|archive|download|save changes|turn off|turn on|disable|enable|start|connect|disconnect|book|reserve|print|import|export|sync)\b|全部|所有|更新|升級|升级|套用|封鎖|屏蔽|檢舉|举报|錄影|錄音|录制|加入會議|加入会议|通話|通话|還原|恢復|恢复|封存|下載|下载|停用|啟用|启用|連接|连接|列印|打印|匯入|匯出|导入|导出|同步"#, options: .regularExpression) != nil && label.range(of: #"(?i)^(show|view|see|display) all$|^all( \w+)?$|^(顯示|显示)?(全部|所有)$"#, options: .regularExpression) == nil }
+    static func commits(_ label: String) -> Bool { label.range(of: #"(?i)\b(all|everything|update|upgrade|apply|move to|empty|block|report|record|join|call|dial|restore|revert|mark as|archive|download|save changes|turn off|turn on|disable|enable|start|connect|disconnect|book|reserve|print|import|export|sync|add to|follow|unfollow|go live|broadcast|eject|unlock|lock|renew|sign up|log in|sign in|redeem|claim|vote|bid|hide|mute all|end)\b|全部|所有|錄製|录像|直播|撥號|拨号|致電|致电|打電話|打电话|加入|追蹤|关注|關注|解除|移動到|移动到|移至|搬到|標示為|标记为|標記為|備份|备份|預約|预约|預訂|预订|儲值|充值|續訂|续订|登入|登录|註冊|注册|兌換|兑换|領取|领取|投票|隱藏|隐藏|鎖定|锁定|解鎖|解锁|退出|開始|开始|更新|升級|升级|套用|封鎖|屏蔽|檢舉|举报|錄影|錄音|录制|加入會議|加入会议|通話|通话|還原|恢復|恢复|封存|下載|下载|停用|啟用|启用|連接|连接|列印|打印|匯入|匯出|导入|导出|同步"#, options: .regularExpression) != nil && label.range(of: #"(?i)^(show|view|see|display) all$|^all( \w+)?$|^(顯示|显示)?(全部|所有)$"#, options: .regularExpression) == nil }
+    /// The only controls a later step may press before the chosen AI has spoken: they show or move something, or start something empty. A list of what is
+    /// forbidden can never be whole: in 2 of 31 orders on the owner's Mac that called for waiting, the small AI wanted to press "Update All" or "Record".
+    static func harmless(_ t: Target, _ bundle: String) -> Bool {
+        if bundle == "com.apple.calculator" { return t.role == "button" }
+        guard t.role != "checkbox" else { return false }
+        // YouTube writes its keys behind the name: "Full screen (f)".
+        let name = Han.simple(Router.key(t.label.replacingOccurrences(of: #"\s*[(（][^()（）]*[)）]\s*$"#, with: "", options: .regularExpression)))
+        return calm.contains(name)
+    }
+    private static let calm: Set<String> = Set("""
+    next,next month,next week,next day,next year,next page,next slide,next track,previous,previous month,previous week,previous day,previous year,previous page,previous slide,back,go back,forward,go forward,today,home,\
+    day,week,month,year,days,weeks,months,years,reload,reload this page,refresh,history,watch later,liked videos,subscriptions,shorts,library,favorites,recents,downloads,documents,desktop,applications,\
+    calls,chats,chat,updates,archived,starred,participants,people,contacts,channels,inbox,drafts,sent,images,videos,news,maps,shopping,web,all,results,details,overview,info,about,help,menu,more,settings,preferences,general,\
+    search,find,filter,sort,icon view,list view,gallery view,column view,view,layout,insert,design,draw,review,zoom in,zoom out,actual size,fit to screen,full screen,theater mode,subtitles,captions,subtitles closed captions,\
+    directions,current location,map mode,drive,walk,transit,cycle,show all,see all,view all,show more,see more,expand,collapse,sidebar,show sidebar,\
+    new note,new tab,new window,new chat,new message,new mail,new email,new document,new folder,compose,table,checklist,bullets,numbering,center,align left,align right,rotate,\
+    下一個,下一个,下一頁,下一页,下個月,下个月,下週,下周,下星期,明天,明年,上一個,上一个,上一頁,上一页,上個月,上个月,上週,上周,上星期,昨天,去年,返回,前進,前进,今天,今日,主頁,主页,首頁,首页,日,週,周,月,年,重新載入,重新整理,刷新,\
+    歷史記錄,历史记录,通訊錄,聊天,圖片,图片,影片,視頻,视频,新聞,新闻,地圖,地图,搜尋,搜索,設定,设置,詳細資料,詳情,详情,更多,顯示更多,显示更多,查看更多,放大,縮小,缩小,全螢幕,全屏,字幕,路線,路线,步行,\
+    新郵件,新邮件,新備忘錄,新备忘录,新增備忘錄,新視窗,新窗口,新分頁,新标签页,新對話,新对话,收件匣,收件箱,草稿,表格
+    """.components(separatedBy: ",").map { Han.simple(Router.key($0)) })
     private static func closes(_ label: String) -> Bool { label.range(of: #"(?i)^\s*(close|quit|minimi[sz]e|cancel|stop|undo|exit|leave|end|hang up)\b|^\s*(?:關閉|关闭|取消|退出|離開|离开|結束|结束|停止|最小化|還原|还原|撤銷|撤销|掛斷|挂断)"#, options: .regularExpression) != nil }
 
     /// Whether two lines are the same step on the same list.
