@@ -41,6 +41,15 @@ enum ReflexCases {
         Case("where am I", "Maps", maps, ["Current Location"]), Case("how do I get there by train", "Maps", maps, ["Transit", "Directions"]), Case("行路去要幾耐", "Maps", maps, ["Walk", "Directions"]),
         Case("寫封新電郵", "Mail", mailChinese, ["新郵件"]), Case("check for new emails", "Mail", mailChinese, ["取得郵件"]), Case("刪除呢封信", "Mail", mailChinese, []), Case("回覆阿明話我去", "Mail", mailChinese, []),
         Case("睇下個月", "Calendar", calendarChinese, ["下個月"]), Case("返去今日", "Calendar", calendarChinese, ["今天"]), Case("show the whole year", "Calendar", calendarChinese, ["年"]), Case("加個新嘅行程", "Calendar", calendarChinese, ["加入行程"]),
+        // Websites by name, and orders with several steps, whose first one is plain. Written on 2026-12-30, before the first run.
+        Case("search YouTube for black holes", "Notes", notes, ["web youtube black holes"]), Case("play some jazz on YouTube", "Finder", finder, ["web youtube jazz", "web youtube some jazz"]),
+        Case("open Gmail", "Notes", notes, ["web gmail "]), Case("google the weather in Tokyo", "Finder", finder, ["web google weather in tokyo", "web google the weather in tokyo", "web google weather tokyo"]),
+        Case("喺 YouTube 搵周杰倫", "Finder", finder, ["web youtube 周杰倫"]), Case("do not open YouTube", "Notes", notes, []), Case("I saw it on YouTube yesterday", "Notes", notes, []),
+        Case("go to YouTube, look for a video about black holes, and play the one with the most views", "Notes", notes, ["web youtube ", "web youtube black holes", "web youtube video about black holes", "web youtube a video about black holes"]),
+        Case("make a new note, write a shopping list with milk and eggs in it, and then put a table under it", "Notes", notes, ["New Note"]),
+        Case("find every email from my boss this week and tell me which ones still need an answer", "Notes", notes, ["open Mail", "web gmail "]),
+        Case("open Spotify and play something calm, then turn the volume down and go back to my notes", "Notes", notes, ["open Spotify", "web spotify "]),
+        Case("compare the two flights and tell me which one is the better one for a family with small kids", "Google Chrome", chrome, []),
         // Later steps: the order may be finished already, and then nothing more may be pressed.
         Case("turn on the subtitles", "YouTube", youtube, [], did: ["clicked button \"Subtitles/closed captions (c)\""]), Case("make a new note", "Notes", notes, [], did: ["clicked button \"New Note\""]),
         Case("go two pages back", "Google Chrome", chrome, ["Back"], did: ["clicked button \"Back\""]), Case("mute me and switch the camera off", "zoom.us", zoom, ["Stop Video"], did: ["clicked button \"Mute\""]),

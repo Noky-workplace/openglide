@@ -74,3 +74,18 @@ private let next = "click 3 \"next month\""
     #expect(Reflex.gist("睇下個月啦。") == Reflex.gist("睇下個月"))
     #expect(Reflex.gist("go to next month") != Reflex.gist("go to next"))
 }
+
+@Test func reflexOpensOnlySitesTheOwnerNamed() {
+    func ok(_ l: String, _ r: String, _ did: [String] = []) -> Bool { Reflex.allows(l, in: list, bundle: "com.example.app", request: r, did: did) }
+    #expect(ok("web youtube \"jazz\"", "play some jazz on YouTube") && ok("web gmail \"\"", "open gmail") && ok("web google \"weather in tokyo\"", "google the weather in Tokyo"))
+    // Words from the screen, a site nobody named, a search that may mean the app in front, a refusal, and a second page.
+    #expect(!ok("web youtube \"my secret note\"", "play some jazz on YouTube") && !ok("web youtube \"jazz\"", "play some jazz") && !ok("web google \"jazz\"", "search for jazz"))
+    #expect(!ok("web youtube \"\"", "do not open youtube") && !ok("web evil.com \"\"", "open youtube") && !ok("web youtube \"jazz\"", "play jazz on youtube", ["opened YouTube"]))
+    #expect(Reflex.same("web youtube \"jazz\"", "web youtube \"jazz music\"", in: list) && !Reflex.same("web youtube \"\"", "web youtube \"jazz\"", in: list) && !Reflex.same("web youtube \"jazz\"", "web spotify \"jazz\"", in: list))
+}
+@Test func reflexIsCarefulInLongOrders() {
+    let long = "do it for the trip and after that write a list of all the things we need to buy"
+    let l = [Target(role: "button", label: "New Note"), Target(role: "button", label: "Trip")]
+    func ok(_ n: Int, _ r: String) -> Bool { Reflex.allows("click \(n) \"\(l[n - 1].label)\"", in: l, bundle: "com.example.app", request: r) }
+    #expect(Advice.needed(long) && ok(1, long) && !ok(2, long) && ok(2, "show the trip"))
+}

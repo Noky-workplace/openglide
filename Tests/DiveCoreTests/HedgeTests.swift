@@ -23,11 +23,15 @@ private func all(_ s: AsyncThrowingStream<String, Error>) async throws -> [Strin
     #expect(got == ["x", "y"] && seen.asked == 1 && seen.second == true)
 }
 @MainActor @Test func hedgeSurvivesOneFailure() async throws {
-    let one = try await all(Hedge.race(answer([], wait: 0.15, fails: true), after: 0.02, second: { answer(["x"], wait: 0.4) }, won: { _ in }))
+    let one = try await all(Hedge.race(answer([], wait: 1.5, fails: true), after: 0.02, second: { answer(["x"], wait: 3) }, won: { _ in }))
     #expect(one == ["x"])
     let two = try await all(Hedge.race(answer(["a"], wait: 0.2), after: 0.02, second: { answer([], wait: 0.02, fails: true) }, won: { _ in }))
     #expect(two == ["a"])
     let none = try await all(Hedge.race(answer(["a"], wait: 0.1), after: 0.02, second: { nil }, won: { _ in }))
     #expect(none == ["a"])
     await #expect(throws: BrainError.self) { _ = try await all(Hedge.race(answer([], wait: 0.02, fails: true), after: 1, second: { nil }, won: { _ in })) }
+}
+
+@Test func hedgeCountsFromWhenItWasAsked() {
+    #expect(Hedge.rest(since: 0) == Hedge.after && abs(Hedge.rest(since: 1) - (Hedge.after - 1)) < 0.001 && Hedge.rest(since: 9) == 0.3)
 }
