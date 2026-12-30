@@ -24,6 +24,7 @@ enum KeyStore {
         let status = SecItemCopyMatching(q as CFDictionary, &out)
         return ((out as? Data).flatMap { String(data: $0, encoding: .utf8) }, status == errSecSuccess || status == errSecItemNotFound)
     }
+    static func remove(_ server: String) { SecItemDelete(query(server) as CFDictionary) }
     static func save(_ key: String, for server: String) throws {
         let data = [kSecValueData as String: Data(key.utf8)]
         var status = SecItemUpdate(query(server) as CFDictionary, data as CFDictionary)

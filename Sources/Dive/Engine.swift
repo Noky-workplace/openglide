@@ -60,6 +60,8 @@ private final class NoBrain: Brain {
         var ended = false, failed = false
         /// A connected voice model wrote the request. These are the owner's own words, as its provider wrote them down: only they count as said.
         var owner: String?
+        /// The owner wrote it on their phone, so they need longer to answer a question.
+        var phone = false
         /// What a voice request typed, shown in its questions such as "Send?".
         var typed: [String] = []
         /// Instant mode: the spoken request this is one part of, while the owner still says the rest.
@@ -92,6 +94,8 @@ private final class NoBrain: Brain {
     let talkKey = TalkKey()
     @Published var status = ""
     @Published var question: String?
+    /// The request the open question belongs to.
+    private(set) var askedBy: Int?
     @Published var listening = false
     @Published var visible = false
     /// True: risky steps ask first. False: nothing asks. Password fields and dangerous shell text stay refused in both.
@@ -1320,6 +1324,35 @@ private final class NoBrain: Brain {
         handle(OpenTalk.direct(text) == nil ? "Glide, " + text : text, from: .now)
     }
 
+    // MARK: orders from the owner's phone (PhoneLink)
+
+    var onPhoneEnded: ((Int, String, Bool) -> Void)?
+
+    /// Starts an order the owner wrote on their phone, the same way as a typed one. Returns the numbers of the requests it became.
+    /// Empty when none started, with the reason in `status`.
+    func phoneOrder(_ text: String) -> [Int] {
+        let before = count, queued = waiting.count
+        // Whoever is at the Mac sees where this comes from.
+        tell("From your phone: \(text)")
+        stepAside()
+        handle(OpenTalk.direct(text) == nil ? "Glide, " + text : text, from: .now)
+        // One that waits would start later, when the owner may no longer expect it.
+        if waiting.count > queued { waiting.removeLast(); status = "Three orders are running. Send /stop, or try again when one is done."; return [] }
+        let started = jobs.filter { $0.id > before }
+        for j in started {
+            j.phone = true
+            j.trail.append("note: the owner wrote this on their phone and does not see the screen. When it is done, tell them the result in one short sentence")
+        }
+        return started.map(\.id)
+    }
+    /// Ends everything, also what was started at the Mac.
+    func phoneStop() -> Bool {
+        let any = running
+        if question != nil { reply(false) }
+        if any { halt() }
+        return any
+    }
+
     func reply(_ yes: Bool) {
         question = nil
         grace = .now + .milliseconds(700)
@@ -1424,6 +1457,7 @@ private final class NoBrain: Brain {
         if failure != nil { waiting.removeAll { OpenTalk.follows($0) } }
         let last = j.mark.said && failure == nil
         onEnded?(j.id, failure ?? j.line, failure != nil)
+        if j.phone { onPhoneEnded?(j.id, failure ?? j.line, failure != nil || j.mark.ignored) }
         finish(failure ?? j.line, long: last, quiet: failure == nil)
         next()
     }
@@ -2229,7 +2263,7 @@ private final class NoBrain: Brain {
         // Silence looked like a fault. Say that the words were heard and left alone.
         if mark.steps == 0, !mark.said {
             mark.ignored = true
-            show("Heard, not done: “\(request.prefix(60))”" + (handsFree ? ". Say “OpenGlide” first to make sure." : ""))
+            show("Heard, not done: “\(request.prefix(60))”" + (handsFree && !job.phone ? ". Say “OpenGlide” first to make sure." : ""))
         }
         log()
     }
@@ -2278,9 +2312,11 @@ private final class NoBrain: Brain {
             mark.asked = true
             let before = job.line
             show("Waiting for your yes")
+            askedBy = job.id
             question = ask; hide?.cancel(); visible = true
             status = jobs.count > 1 ? "\(request.prefix(40)): \(ask)" : ask
-            let timer = Task { [weak self] in try? await sleepMS(30_000); if !Task.isCancelled { self?.reply(false) } }
+            let slow = job.phone
+            let timer = Task { [weak self] in try? await sleepMS(slow ? 180_000 : 30_000); if !Task.isCancelled { self?.reply(false) } }
             let yes = await withCheckedContinuation { answer = $0 }
             timer.cancel()
             try Task.checkCancellation()

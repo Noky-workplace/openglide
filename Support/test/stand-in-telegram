@@ -1,0 +1,81 @@
+#!/usr/bin/env python3
+"""Stands in for Telegram in .github/workflows/orders.yml. It sends orders as the owner and as strangers, one after the other, presses the buttons,
+and judges what the app answers. Nothing here talks to the internet."""
+import json, os, re, threading, time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+home = os.path.expanduser("~/"); lock = threading.Lock(); start = time.time()
+OWNER, STRANGER = 7, 666
+sent, rows, number = [], [], 0      # what the app sent, the verdicts, the last update
+def code():
+    for _ in range(100):
+        if os.path.exists(home + "phone-code.txt"): return open(home + "phone-code.txt").read().strip()
+        time.sleep(0.1)
+def text(words, who=OWNER, age=0, chat=None, **more):
+    return {"message": {"message_id": 1, "date": int(time.time() - age), "from": {"id": who, "is_bot": False, "first_name": "Kim"}, "chat": {"id": chat or who, "type": "group" if chat else "private"}, "text": words, **more}}
+def press(find, who=OWNER):
+    """The newest button whose data starts with `find`."""
+    data = next((b["callback_data"] for m in reversed(sent) for r in m.get("reply_markup", {}).get("inline_keyboard", []) for b in r if b["callback_data"].startswith(find)), find + ":0")
+    return {"callback_query": {"id": str(time.time()), "from": {"id": who}, "data": data}}
+# A name, what arrives, and what the app must answer. None: it must stay silent.
+steps = [
+    ("stranger before pairing", lambda: text("open Safari", STRANGER), None),
+    ("stranger with a wrong code", lambda: text("/start " + "A" * 43, STRANGER), None),
+    ("owner scans the code", lambda: text("/start " + code()), "linked to this Mac"),
+    ("stranger uses the same code", lambda: text("/start " + code(), STRANGER), None),
+    ("stranger gives an order", lambda: text("open Safari", STRANGER), None),
+    ("a group gives an order", lambda: text("open Safari", OWNER, chat=-100), None),
+    ("an order", lambda: text("open Calculator"), "^✅"),
+    ("an order in that app", lambda: text("open Calculator, press 5 and press 6"), "^✅ (?!Heard)"),
+    ("an order the AI leaves alone", lambda: text("tidy up my thoughts"), "^⚠️ Heard, not done"),
+    ("Chinese", lambda: text("打開計算機"), "^✅"),
+    ("a forwarded order", lambda: text("open Notes", forward_origin={"type": "user"}), "forwarded"),
+    ("an old order", lambda: text("open Finder", age=4000), "not reachable"),
+    ("do the old one now", lambda: press("late"), "^✅"),
+    ("a risky order", lambda: text("open Terminal"), "^❓"),
+    ("stranger says yes", lambda: press("yes", STRANGER), None),
+    ("owner says no", lambda: press("no"), "^⚠️.*did not confirm"),
+    ("the same risky order", lambda: text("open Terminal"), "^❓"),
+    ("owner says yes", lambda: press("yes"), "^✅"),
+    ("status", lambda: text("/status"), "ready"),
+    ("a picture", lambda: text("/screen"), "PHOTO|picture"),
+    ("stranger wants a picture", lambda: text("/screen", STRANGER), None),
+    ("stop with nothing to stop", lambda: text("stop"), "Nothing was running"),
+]
+at, since, mark = -1, 0, 0
+def advance():
+    """The next update when the last one was answered, or was left alone long enough."""
+    global at, since, mark, number
+    if at >= 0 and at < len(steps):
+        name, _, want = steps[at]; new = sent[mark:]
+        hit = next((m for m in new if want and re.search(want, m["text"], re.S)), None)
+        if want and not hit and time.time() - since < 25: return None
+        if not want and not new and time.time() - since < 2.5: return None
+        rows.append({"step": name, "right": bool(hit) if want else not new, "ms": int(((hit or {"at": time.time()})["at"] - since) * 1000), "answers": [m["text"][:160] for m in new]})
+    if at >= len(steps): return None
+    at += 1; mark = len(sent); since = time.time()
+    if at == len(steps):
+        json.dump(rows, open(home + "phone-result.json", "w"), ensure_ascii=False, indent=1); return None
+    number += 1
+    return {"update_id": number, **steps[at][1]()}
+class Handler(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+    def log_message(self, *a): pass
+    def do_POST(self):
+        raw = self.rfile.read(int(self.headers.get("Content-Length", 0))); method = self.path.split("/")[-1]; result = True
+        if method == "getMe": result = {"id": 1, "is_bot": True, "username": "test_mac_bot"}
+        elif method == "getUpdates":
+            offset, until, result = json.loads(raw).get("offset", 0), time.time() + 20, []
+            assert offset in (0, number + 1), offset
+            while time.time() < until and not result:
+                with lock: u = advance()
+                if u: result = [u]
+                else: time.sleep(0.05)
+        elif method == "sendPhoto":
+            with lock: sent.append({"text": "PHOTO %d" % len(raw), "at": time.time(), "to": OWNER})
+        elif method == "sendMessage":
+            m = json.loads(raw)
+            with lock: sent.append({**m, "at": time.time()}); assert m["chat_id"] == OWNER, "someone else got an answer"
+        body = json.dumps({"ok": True, "result": result}).encode()
+        try: self.send_response(200); self.send_header("Content-Type", "application/json"); self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body)
+        except OSError: pass
+ThreadingHTTPServer(("127.0.0.1", 8767), Handler).serve_forever()

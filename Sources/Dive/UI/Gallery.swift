@@ -26,6 +26,9 @@ import SwiftUI
             fill(f)
             return AnyView(HomeWindow(engine: m, page: .ai, permissions: ready, connections: c, form: f).frame(width: 780, height: height))
         }
+        func phone(_ s: PhoneLink.State, _ problem: String = "", asks: Bool = true) -> AnyView {
+            AnyView(HomeWindow(engine: model { $0.asks = asks }, page: .phone, permissions: ready, connections: found, phone: PhoneLink(preview: s, problem: problem)).frame(width: 780, height: 660))
+        }
         let codex = ModelList(main: ["gpt-6-luna", "gpt-5.6-luna"], other: ["gpt-reserve", "gpt-5.6-terra"])
         let chatReady = Connections(claude: .ready, chatgpt: .ready, local: nil)
         let router = ModelChoice(.api, address: "https://openrouter.ai/api/v1", model: "anthropic/claude-sonnet-5.5")
@@ -74,6 +77,11 @@ import SwiftUI
             ("window-ai-chatgpt-signed-out", window(model { $0.ai = ModelChoice(.chatgpt) }, .ai, height: 760)),
             ("window-ai-api-key", window(model { $0.ai = ModelChoice(.api, address: "https://openrouter.ai/api/v1", model: "anthropic/claude-sonnet-5.5") }, .ai, height: 840)),
             ("window-ai-local-none", window(model { $0.ai = ModelChoice(.local, address: "http://localhost:11434/v1") }, .ai, height: 840, connections: Connections(claude: .ready, chatgpt: .missing, local: nil))),
+            ("window-phone-1-setup", phone(.off)),
+            ("window-phone-2-wrong-token", phone(.off, "Telegram did not accept this token. Copy it again from BotFather.")),
+            ("window-phone-3-code", phone(.pairing(bot: "my_mac_bot", link: URL(string: "https://t.me/my_mac_bot?start=0000000000000000000000000000000000000000000")!))),
+            ("window-phone-4-linked", phone(.linked(bot: "my_mac_bot", name: "Kim"))),
+            ("window-phone-5-offline", phone(.linked(bot: "my_mac_bot", name: "Kim"), "No connection to Telegram. Trying again.", asks: false)),
             ("window-actions", window(model(), .actions, height: 720)),
             ("window-actions-simultaneous-off", window(model { $0.simultaneous = false }, .actions, height: 720)),
             ("window-actions-never-ask-no-screen", window(model { $0.asks = false; $0.pictures = true }, .actions, Permissions(trusted: true, sees: false, hears: nil))),

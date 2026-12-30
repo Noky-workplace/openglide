@@ -94,3 +94,19 @@ jobs:
           for i in $(seq 420); do sleep 1; kill -0 $p 2>/dev/null || break; done; kill $p 2>/dev/null || true
           echo "--- result"; cat ~/Library/Logs/OpenGlide/bench.json
           echo "--- asked"; cat ~/stand-in.jsonl
+
+  # Orders from a phone, with a stand-in for Telegram that also plays strangers.
+  phone:
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: swift build
+      - name: Give orders from the phone
+        run: |
+          mkdir -p ~/.local/bin; cp Support/test/stand-in-claude ~/.local/bin/claude
+          python3 Support/test/stand-in-telegram & t=$!
+          .build/debug/Dive --bench-phone & p=$!
+          for i in $(seq 300); do sleep 1; kill -0 $p 2>/dev/null || break; done; kill $p $t 2>/dev/null || true
+          echo "--- result"; cat ~/Library/Logs/OpenGlide/bench.json; echo; echo "--- phone"; cat ~/phone-result.json; echo
+          python3 -c "import json,os;r=json.load(open(os.path.expanduser('~/phone-result.json')));bad=[x['step'] for x in r if not x['right']];print(len(r),'steps, wrong:',bad);exit(len(bad)>0)"
