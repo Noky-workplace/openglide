@@ -32,6 +32,19 @@ private func all(_ s: AsyncThrowingStream<String, Error>) async throws -> [Strin
     await #expect(throws: BrainError.self) { _ = try await all(Hedge.race(answer([], wait: 0.02, fails: true), after: 1, second: { nil }, won: { _ in })) }
 }
 
+@MainActor @Test func hedgeAsksAnotherAIWhenAllRefuse() async throws {
+    let seen = Seen()
+    let one = try await all(Hedge.race(answer([], wait: 0.02, fails: true), after: 20, second: { nil }, refused: { seen.asked += 1; return answer(["b"], wait: 0.02) }, won: { seen.second = $0 }))
+    #expect(one == ["b"] && seen.asked == 1 && seen.second == true)
+    let two = try await all(Hedge.race(answer([], wait: 0.3, fails: true), after: 0.02, second: { answer([], wait: 0.02, fails: true) }, refused: { answer(["b"], wait: 0.02) }, won: { _ in }))
+    #expect(two == ["b"])
+    await #expect(throws: BrainError.self) { _ = try await all(Hedge.race(answer([], wait: 0.02, fails: true), after: 20, second: { nil }, refused: { answer([], wait: 0.02, fails: true) }, won: { _ in })) }
+    // An answer that broke off after its first line is not asked again: that step may have run.
+    let count = Seen()
+    await #expect(throws: BrainError.self) { _ = try await all(Hedge.race(answer(["a"], wait: 0.02, fails: true), after: 20, second: { nil }, refused: { count.asked += 1; return nil }, won: { _ in })) }
+    #expect(count.asked == 0)
+}
+
 @Test func hedgeCountsFromWhenItWasAsked() {
     #expect(Hedge.rest(since: 0) == Hedge.after && abs(Hedge.rest(since: 1) - (Hedge.after - 1)) < 0.001 && Hedge.rest(since: 9) == 0.3)
 }

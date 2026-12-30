@@ -73,6 +73,25 @@ public enum Sites {
         return .web("google", query)
     }
 
+    /// What to search for, when the order is only a search and names no place: "search for any GTA 6 video about chapter two".
+    public static func query(_ raw: String) -> String? {
+        let said = Router.clean(raw)
+        let q = said.replacingOccurrences(of: #"(?i)^(?:search|look up|look|find)(?: me)?(?: for)? (?:(?:any|some) (?=\S))?"#, with: "", options: .regularExpression)
+        // "Find" alone also means a button or a file, so it needs a video.
+        guard q != said, !q.isEmpty, q.count <= 80, said.range(of: #"(?i)^(?:search|look up)\b|\b(?:videos?|clips?)\b"#, options: .regularExpression) != nil,
+              q.range(of: #"(?i)^(for|on|in|my|this|that|these|those|it|here|the same|something|another|the page|the web|the internet)\b|\b(in|on|from) (my|this|that|the|here|it)\b|\b(then|and (click|open|play|send|type|scroll|go|find|select|press|show|tell|read|like|follow|message|add|save))\b|[;:!?]"#,
+                      options: .regularExpression) == nil else { return nil }
+        return q
+    }
+    /// The site a browser shows, from the title of its window: "(3) jazz - YouTube".
+    public static func shown(_ title: String) -> String? {
+        let known = ["youtube": "youtube", "google search": "google", "google": "google", "wikipedia": "wikipedia", "github": "github"]
+        for p in title.replacingOccurrences(of: #"^\(\d+\) "#, with: "", options: .regularExpression).components(separatedBy: " - ").reversed().prefix(4) {
+            if let s = known[p.trimmingCharacters(in: .whitespaces).lowercased()] { return s }
+        }
+        return nil
+    }
+
     /// "Search for Coldplay" with Spotify in front, as in "open Spotify, and search for Coldplay".
     public static func inApp(_ raw: String, bundle: String) -> Step? {
         if let key = page(raw, bundle: bundle) { return key }

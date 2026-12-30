@@ -217,7 +217,7 @@ public enum Words {
     static let fillers: ByLanguage = [
         "zh": ["嗯", "唔", "哦", "喔", "啊", "呀", "呃", "額", "哈", "係", "唔係", "好", "好的", "是", "是的", "不是", "對", "对", "得", "多謝", "唔該", "唔該晒", "謝謝", "谢谢", "你好", "喂", "拜拜", "咁", "即係", "嗱", "誒", "欸", "咩", "吓", "早晨", "早安"],
         "en": ["yeah", "yes", "yep", "no", "nope", "ok", "okay", "um", "uh", "hmm", "mm", "mhm", "mm hmm", "uh huh", "oh", "ah",
-               "so", "and", "well", "right", "alright", "all right", "cool", "nice", "wow", "hello", "hi", "hey", "bye", "thanks", "thank you", "i", "you", "the"],
+               "so", "and", "well", "right", "alright", "all right", "cool", "nice", "wow", "hello", "hi", "hey", "bye", "thanks", "thank you", "i", "you", "the", "now", "right now", "quickly", "come on", "hurry up"],
         "cs": ["jo", "jo jo", "no jo", "hm", "aha", "ehm", "ano", "ne", "dobře", "jasně", "díky", "děkuju", "děkuji", "ahoj", "čau", "takže"],
         "sk": ["hej", "áno", "nie", "dobre", "jasné", "ďakujem", "ahoj", "čau"],
         "de": ["ja", "nein", "äh", "ähm", "also", "gut", "danke", "hallo", "tschüss"],

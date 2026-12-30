@@ -10,6 +10,7 @@ public enum Hedge {
     public static func rest(since: Double) -> Double { max(0.3, after - since) }
 
     public static func race(_ first: AsyncThrowingStream<String, Error>, after: Double = after, second: @escaping @MainActor @Sendable () -> AsyncThrowingStream<String, Error>?,
+                            refused: @escaping @MainActor @Sendable () -> AsyncThrowingStream<String, Error>? = { nil },
                             won: @escaping @MainActor @Sendable (_ second: Bool) -> Void) -> AsyncThrowingStream<String, Error> {
         enum Said: Sendable { case line(Int, String), over(Int, Error?), late }
         return AsyncThrowingStream { out in
@@ -18,7 +19,8 @@ public enum Hedge {
                 func pump(_ n: Int, _ s: AsyncThrowingStream<String, Error>) -> Task<Void, Never> {
                     Task { do { for try await l in s { tell.yield(.line(n, l)) }; tell.yield(.over(n, nil)) } catch { tell.yield(.over(n, error)) } }
                 }
-                var tasks = [pump(0, first)], leader: Int?, open: Set<Int> = [0]
+                var names = [0]
+                var tasks = [pump(0, first)], leader: Int?, open: Set<Int> = [0], last = false
                 let timer = Task { try? await Task.sleep(nanoseconds: UInt64(after * 1_000_000_000)); if !Task.isCancelled { tell.yield(.late) } }
                 defer { timer.cancel(); tasks.forEach { $0.cancel() } }
                 await withTaskCancellationHandler {
@@ -26,16 +28,18 @@ public enum Hedge {
                         switch next {
                         case .late:
                             guard leader == nil, open == [0], let s = second() else { continue }
-                            open.insert(1); tasks.append(pump(1, s))
+                            open.insert(1); tasks.append(pump(1, s)); names.append(1)
                         case .line(let n, let line):
                             // An empty line is not an answer yet.
                             if leader == nil, !line.trimmingCharacters(in: .whitespaces).isEmpty {
-                                leader = n; timer.cancel(); won(n == 1)
-                                if tasks.count > 1 { tasks[1 - n].cancel() }
+                                leader = n; timer.cancel(); won(n > 0)
+                                for (i, t) in tasks.enumerated() where names[i] != n { t.cancel() }
                             }
                             if leader == n { out.yield(line) }
                         case .over(let n, let error):
                             open.remove(n)
+                            // Everyone asked so far has failed, such as when the plan is used up: one last other AI may answer.
+                            if leader == nil, open.isEmpty, error != nil, !last, let s = refused() { last = true; timer.cancel(); open.insert(2); tasks.append(pump(2, s)); names.append(2); continue }
                             if leader == n || (leader == nil && open.isEmpty) { if let error { out.finish(throwing: error) } else { out.finish() }; return }
                         }
                     }

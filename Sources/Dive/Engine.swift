@@ -89,6 +89,21 @@ private final class NoBrain: Brain {
     private var hands: Int?, lastHands: Int?, wanting = 0
     /// A quick AI session for the third request. The first two use `fast` and `spare`.
     private var extra: Brain?
+    /// A quicker Claude model that takes over when the chosen one hangs. On 2026-12-30 Opus began to answer after 12 and 13 seconds, twice in a row and in two sessions at once.
+    private var relief: Brain?
+    /// The chosen model hung a moment ago, so until then the quicker one is asked almost at once.
+    private var slowUntil = ContinuousClock.now
+    private var slow: Bool { relief != nil && slowUntil > .now }
+    /// Gemini answers when the Claude plan is used up, with the key saved for listening. Off until the owner wants it, because Gemini then gets what is on the screen, not only the voice.
+    @Published var usesBackup = !testing && UserDefaults.standard.bool(forKey: "usesBackup") { didSet { if !testing { UserDefaults.standard.set(usesBackup, forKey: "usesBackup") }; backupMade = nil } }
+    private var backupMade: Brain?
+    private var backup: Brain? {
+        guard usesBackup, ai.kind == .claude, let key = cloud.key, !key.isEmpty else { return nil }
+        if backupMade == nil { backupMade = try? ModelChoice.gemini().brains(folder: Self.folder, apps: apps.names, key: key).fast }
+        return backupMade
+    }
+    /// The site OpenGlide opened last. A new page has no title yet.
+    private var visited: (site: String, at: ContinuousClock.Instant)?
 
     /// The shortcut the owner holds to talk.
     let talkKey = TalkKey()
@@ -118,6 +133,8 @@ private final class NoBrain: Brain {
 
     /// The last orders and what came of them, for the list on Home.
     @Published private(set) var heardLately: [Heard] = []
+    /// The Claude plan is nearly used up.
+    @Published private(set) var planWarning: String?
     /// The owner keeps those in a file on this Mac, to find out why orders go wrong. Off at first. Switching it off deletes the file.
     @Published var keepsWords = !testing && UserDefaults.standard.bool(forKey: "keepsWords") { didSet {
         guard !testing, keepsWords != oldValue else { return }
@@ -364,9 +381,10 @@ private final class NoBrain: Brain {
     private func readyNerve() {
         nerve?.stop(); nerve2?.stop(); nerve = nil; nerve2 = nil
         // Sonnet 5.5 without thinking starts to answer as soon as Haiku does (0.8 seconds each on the owner's Mac, 2026-12-28), so there it would gain nothing.
-        guard reflex, ai.kind == .claude, ai.thinksFirst || testing else { return }
-        func one() -> Brain { ClaudeSession(model: Reflex.model, quick: true, folder: Self.folder, rules: Reflex.instructions(apps: apps.names), oneLine: true, effort: Reflex.effort) }
-        nerve = one(); nerve2 = one()
+        guard reflex, ai.hasSmall, ai.kind == .chatgpt || ai.thinksFirst || testing else { return }
+        func one() -> Brain { ai.small(Reflex.model, folder: Self.folder, rules: Reflex.instructions(apps: apps.names), effort: Reflex.effort) }
+        // Codex answers several questions at once.
+        nerve = one(); nerve2 = ai.kind == .chatgpt ? nil : one()
         nerve?.warm(); nerve2?.warm()
     }
     /// Test mode only: ask the small AI only when the chosen one is asked, as before 0.3.0, to compare.
@@ -814,6 +832,7 @@ private final class NoBrain: Brain {
         scout?.stop(); scout = nil; scoutMisses = 0; scouting = false
         thinker?.stop(); thinker = nil
         readyExtra()
+        relief?.stop(); relief = nil; readyRelief()
         seeker?.stop(); seeker = nil
         guard ai.kind == .claude, !testing else { return }
         newScout()
@@ -827,6 +846,11 @@ private final class NoBrain: Brain {
     private func readyExtra() {
         guard extra == nil, ai.kind == .claude, ai.thinksFirst || testing, fast !== spare else { return }
         extra = try? ai.brains(folder: Self.folder, apps: apps.names, key: nil).fast; extra?.warm()
+    }
+
+    private func readyRelief() {
+        guard relief == nil, ai.kind == .claude, ai.thinksFirst else { return }
+        relief = ClaudeSession(model: ClaudeSession.quickModel, quick: true, folder: Self.folder, apps: apps.names); relief?.warm()
     }
 
     /// Early thoughts, on words that may still grow. A second try only when many words came after the first.
@@ -854,13 +878,17 @@ private final class NoBrain: Brain {
         return await screen.scan(front)
     }
 
+    /// One when the Claude plan is nearly used up.
+    private var mostPlans: Int { ai.kind == .claude && PlanUse.claude.low() ? min(1, ai.earlyPlans) : ai.earlyPlans }
+
     /// Up to six early plans for one request with Claude, fewer with other AIs, since each one uses the owner's plan or money. With three, pauses for thought used them up before the last words.
     private func guess(_ text: String, _ key: String, direct: Bool, paused: Bool) {
         var r = router
-        guard !key.isEmpty, ahead.guesses < ai.earlyPlans, ahead.guess?.key != key else { return }
+        guard !key.isEmpty, ahead.guesses < mostPlans, ahead.guess?.key != key else { return }
         // Gemini writes words in bursts, up to 0.6 seconds behind the voice, so with it words that stand still for a moment say little. Its pause comes by itself.
         // Before a pause the words mostly go on. Plans for half sentences kept both sessions busy when the real order came (9 of 11 orders with three plans, 2026-12-28).
-        if !paused, ai.kind == .claude, !guessAlways, ahead.guesses >= 1 || ahead.lastAt.duration(to: .now) < .milliseconds(handsFree && ear === cloud ? 700 : 350) { return }
+        if !paused, ai.kind == .claude, PlanUse.claude.low() { return }
+        if !paused, ai.hasSmall, !guessAlways, ahead.guesses >= 1 || ahead.lastAt.duration(to: .now) < .milliseconds(handsFree && ear === cloud ? 700 : 350) { return }
         guard OpenTalk.kind(text) == .request, paused || OpenTalk.pause(after: text) < 1 else { ahead.miss = "unfinished"; return }
         // "Open the second video" looks like an app name until no such app is found, see work().
         switch r.match(text, now: ProcessInfo.processInfo.systemUptime) {
@@ -869,12 +897,14 @@ private final class NoBrain: Brain {
         default: ahead.miss = "router"; return
         }
         if seeks(text) { ahead.miss = "seek"; return }
+        // Many questions to a big model at once may make all of them late (seen 2026-12-30, cause not proven). One old plan may still run, at a pause.
+        if ai.kind == .claude, !guessAlways, !running, [fast, spare, extra].compactMap({ $0 }).filter({ !$0.idle }).count > (paused ? 1 : 0) { ahead.miss = "busy"; return }
         let id = ahead.id, opening = ahead.shot, first = early
         Task { [weak self] in
             var base: Shot? = if let opening { await opening.value } else { await first?.value }
             // The talk began while something else ran, or another part took the first look.
             if base == nil { base = await self?.freshShot() }
-            guard let self, self.ahead.id == id, self.ahead.last == key, self.ahead.guess?.key != key, self.ahead.guesses < self.ai.earlyPlans,
+            guard let self, self.ahead.id == id, self.ahead.last == key, self.ahead.guess?.key != key, self.ahead.guesses < self.mostPlans,
                   let shot = base, shot.hasPage || self.awake.contains(shot.pid) else {
                 if let self, self.ahead.id == id, self.ahead.last == key { self.ahead.miss = base == nil ? "no scan" : "not ready" }
                 return
@@ -889,6 +919,7 @@ private final class NoBrain: Brain {
             if !self.running, !self.guessAlways, !self.fast.idle, self.spare.idle { swap(&self.fast, &self.spare) }
             var brain = self.running ? self.lease(not: self.ahead.guess?.brain) : self.fast
             if !self.running, !self.guessAlways, !brain.idle, let third = self.extra, third.idle { brain = third }
+            if !self.running, !self.guessAlways, self.slow, let r = self.relief, r.idle { brain = r }
             let places = self.places(text)
             self.takeCounsel(text, seen)
             let turn = Prompt.turn(app: seen.app, targets: seen.targets, request: text, history: self.ahead.did, openMic: self.handsFree && !direct, text: words, pointing: note, talk: self.recent, others: self.lines(self.jobs),
@@ -1217,9 +1248,12 @@ private final class NoBrain: Brain {
     func stop() {
         // A stopped request must not leave a reply running that the next request waits behind.
         if !jobs.isEmpty {
-            fast.stop(); spare.stop(); strong.stop(); extra?.stop(); extra = nil
-            fast.warm(); if spare !== fast { spare.warm() }
-            readyExtra()
+            // The idle ones stay: a new start costs seconds and one more question each.
+            if !strong.idle { strong.stop() }
+            var quick = [fast]; if spare !== fast { quick.append(spare) }
+            if let extra { quick.append(extra) }; if let relief { quick.append(relief) }
+            for b in quick where !b.idle { b.stop(); b.warm() }
+            readyExtra(); readyRelief()
         }
         jobs.forEach { $0.task?.cancel(); $0.ended = true }
         jobs = []; refresh()
@@ -1283,7 +1317,7 @@ private final class NoBrain: Brain {
         readyScout()
     }
 
-    func shutdown() { gaze.stop(); mic.stop(); stop(); fast.stop(); spare.stop(); strong.stop(); extra?.stop(); scout?.stop(); nerve?.stop(); nerve2?.stop(); seeker?.stop(); thinker?.stop(); parakeet.stop(); cloud.stop(); eye.stop() }
+    func shutdown() { gaze.stop(); mic.stop(); stop(); fast.stop(); spare.stop(); strong.stop(); extra?.stop(); relief?.stop(); scout?.stop(); nerve?.stop(); nerve2?.stop(); seeker?.stop(); thinker?.stop(); parakeet.stop(); cloud.stop(); eye.stop() }
 
     // MARK: connected voice model (VoiceLink)
 
@@ -1648,8 +1682,10 @@ private final class NoBrain: Brain {
         let first = await here()
         if job.start == nil { job.start = first?.bundle }
         let known: Local? = job.earlier.isEmpty ? router.match(text, now: ProcessInfo.processInfo.systemUptime) ?? Sites.inApp(text, bundle: first?.bundle ?? "").map({ .steps([$0]) }) : nil
-        if known != nil { job.deciding = nil; supersede() }
-        switch known {
+        let onSite = known == nil && job.earlier.isEmpty ? await siteSearch(text, first) : nil
+        let sure = known ?? onSite.map { .steps([$0]) }
+        if sure != nil { job.deciding = nil; supersede() }
+        switch sure {
         case .stop: show("Stopped"); return
         case .steps(let steps):
             if case .open(let name)? = steps.first, apps.find(name) == nil { break }
@@ -1711,6 +1747,14 @@ private final class NoBrain: Brain {
         let (shot, note, past) = await pointed(try await look(early), OpenTalk.points(text) ? ahead.spot ?? spot() : nil)
         mark.pointed = past != nil
         try await plan(text, shot, did: changed + ahead.did + (past.map { [$0] } ?? []), pointing: note)
+    }
+
+    /// "Search for jazz" while the browser shows YouTube: the words go straight to that site's search.
+    private func siteSearch(_ text: String, _ front: Front?) async -> Step? {
+        guard let front, Sites.browser(front.bundle), !OpenTalk.corrects(text), let q = Sites.query(text) else { return nil }
+        let title = await screen.title(front)
+        guard let site = Sites.shown(title) ?? visited.flatMap({ $0.at.duration(to: .now) < .seconds(20) ? $0.site : nil }), Sites.url(site, q) != nil else { return nil }
+        return .web(site, q)
     }
 
     /// The plan was made for these words. "Please" at the end changes nothing.
@@ -1777,7 +1821,9 @@ private final class NoBrain: Brain {
             let ok: Bool
             do {
                 // "Open Safari and open a new tab": the later parts may be plain commands too.
-                if parts.count > 1, let steps = Router.plain(part, bundle: Front.current()?.bundle ?? "", opened: justOpened) {
+                var steps = parts.count > 1 ? Router.plain(part, bundle: Front.current()?.bundle ?? "", opened: justOpened) : nil
+                if steps == nil, parts.count > 1, !did.isEmpty, let s = await siteSearch(part, Front.current()) { steps = [s] }
+                if let steps {
                     job.deciding = nil; supersede()
                     for s in steps { if let what = try await perform(s, in: nil) { did.append(what) } }
                     shot = nil; expect = { _ in false }; justOpened = false
@@ -1808,18 +1854,18 @@ private final class NoBrain: Brain {
 
     /// Watches the page go by for "scroll until you find ...". Made when such an order is first heard.
     private func readySeeker() {
-        guard seeker == nil, ai.kind == .claude else { return }
-        seeker = ClaudeSession(model: Seek.model, quick: true, folder: Self.folder, rules: Seek.rules, oneLine: true, effort: "low"); seeker?.warm()
+        guard seeker == nil, ai.hasSmall else { return }
+        seeker = ai.small(Seek.model, folder: Self.folder, rules: Seek.rules, effort: "low"); seeker?.warm()
     }
     /// The owner is saying such an order, so no plan of the big model is needed for it.
     private func seeks(_ text: String) -> Bool {
-        guard ai.kind == .claude, Quick.parts(text).contains(where: { Seek.goal($0) != nil }) else { return false }
+        guard ai.hasSmall, Quick.parts(text).contains(where: { Seek.goal($0) != nil }) else { return false }
         readySeeker()
         return true
     }
     /// Other AIs find it by its words only, so with one word it stays with their own plan.
     private func canSeek(_ part: String) -> Bool {
-        if ai.kind == .claude { return true }
+        if ai.hasSmall { return true }
         guard let g = Seek.goal(part) else { return false }
         return Seek.literal(g, in: [Target(role: "link", label: g.what)]) != nil
     }
@@ -2096,7 +2142,7 @@ private final class NoBrain: Brain {
         let began = ContinuousClock.now, awakeFor = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .idleDisplaySleepDisabled], reason: "Working on a request")
         defer {
             ProcessInfo.processInfo.endActivity(awakeFor)
-            [fast, spare, strong, extra, nerve, nerve2].forEach { $0?.forget() }
+            [fast, spare, strong, extra, relief, nerve, nerve2].forEach { $0?.forget() }
         }
         rounds: for _ in 0..<60 {
             // The same plan on the same screen again means it is stuck.
@@ -2150,10 +2196,23 @@ private final class NoBrain: Brain {
             let sentence = Prompt.add(picture, to: turn), asked = brain
             var answer = ready?.lines ?? begun ?? brain.lines(for: sentence, picture: picture)
             // Only on the owner's Claude plan, which has more warm sessions of the same model. An early plan can hang as well, and its time counts from when it was asked.
-            if begun == nil, ai.kind == .claude, brain !== strong, ready == nil || (ready?.route == nil && !guessAlways) {
-                answer = Hedge.race(answer, after: Hedge.rest(since: ready.map { $0.sent.duration(to: sent).ms / 1000 } ?? 0), second: { [weak self] in
-                    guard let self, let b = Optional(self.lease(not: asked)), b !== asked else { return nil }
+            if begun == nil, ai.hasSmall, brain !== strong, ready == nil || (ready?.route == nil && !guessAlways) {
+                answer = Hedge.race(answer, after: slow ? 0.3 : Hedge.rest(since: ready.map { $0.sent.duration(to: sent).ms / 1000 } ?? 0), second: { [weak self] in
+                    guard let self else { return nil }
+                // Codex answers several at once, each in a conversation of its own.
+                if self.ai.kind == .chatgpt { other = asked; self.mark.hedges += 1; return asked.lines(for: sentence, picture: picture) }
+                if (PlanUse.claude.fullest()?.percent ?? 0) >= 100, let b = self.backup {
                     other = b; self.mark.hedges += 1
+                    return b.lines(for: sentence, picture: picture)
+                }
+                // When a model hangs, its other sessions mostly hang too, so a different model is asked.
+                let b = self.relief.flatMap { $0 !== asked && $0.idle ? $0 : nil } ?? self.lease(not: asked)
+                guard b !== asked else { return nil }
+                    other = b; self.mark.hedges += 1
+                    return b.lines(for: sentence, picture: picture)
+                }, refused: { [weak self] in
+                    guard let self, let b = self.backup else { return nil }
+                    other = b; self.mark.hedges += 1; self.show("Claude refused, asking Gemini")
                     return b.lines(for: sentence, picture: picture)
                 }, won: { otherLeads = $0 })
             }
@@ -2180,7 +2239,7 @@ private final class NoBrain: Brain {
                 written.append(line)
                 if mark.brain == nil { mark.brain = sent.duration(to: .now).ms }
                 // The session that hung may still be writing, so the rest of the request goes on in the other one.
-                if otherLeads, let b = other { otherLeads = false; brain = b; job.brain = b; mark.hedgeWins += 1 }
+                if otherLeads, let b = other { otherLeads = false; brain = b; job.brain = b; mark.hedgeWins += 1; mark.hung = asked; if b === backup { mark.backed = true }; if b === relief { mark.relieved += 1; slowUntil = .now + .seconds(90) } }
                 // Words before the first step are never run. After it, an unreadable line stops everything.
                 if Step.parse(line) == nil { unread = testing ? String(line.prefix(60)) : ""; if !started { continue } }
                 started = true
@@ -2678,6 +2737,7 @@ private final class NoBrain: Brain {
                 if !VoiceGate.traces(query, owner: owner) { throw DiveError("I did not search for that, because you did not say it.") }
             }
             guard let page else { throw Miss("I can't open that site.") }
+            visited = (site, .now)
             // A search that stays inside the app in front needs no app name. Its words must still be the owner's.
             try await settle(Safety.checkWeb(site, query, request: Sites.own(front.bundle) == site ? words + " " + site : words))
             try Task.checkCancellation()
@@ -2729,6 +2789,10 @@ private final class NoBrain: Brain {
         var settle = 0.0, settles = 0, lead = 0.0, nextUsed = 0, nextDropped = 0
         /// Instant mode: ms from the start of this part to the end of talk. Simultaneous: how many parts the request had.
         var instant: Double?, split = 0
+        /// The session that hung, and how often the quicker model led instead.
+        var hung: Brain?, relieved = 0
+        /// Gemini led, outside the Claude plan.
+        var backed = false
         /// The error's type name, never its message.
         var kind = ""
         /// Why the request had no early plan.
@@ -2783,10 +2847,10 @@ private final class NoBrain: Brain {
         if !mark.miss.isEmpty { row["early_plan_miss"] = mark.miss }
         if !mark.cut.isEmpty { row["cut"] = mark.cut }
         row["at"] = Int(Date().timeIntervalSince1970); row["version"] = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
-        if ai.kind == .claude { row["model"] = ai.model.isEmpty ? "default" : ai.model }
+        if ai.hasSmall { row["model"] = ai.model.isEmpty ? "default" : ai.model }
         // Below zero: before the owner finished talking.
         if let a = mark.ahead { row["live_open_ms"] = Int(a) }
-        if mark.hedges > 0 { row["asked_twice"] = mark.hedges; row["second_led"] = mark.hedgeWins }
+        if mark.hedges > 0 { row["asked_twice"] = mark.hedges; row["second_led"] = mark.hedgeWins; if mark.backed { row["backup_led"] = true }; if mark.relieved > 0 { row["relief_led"] = mark.relieved }; if let c = mark.hung as? ClaudeSession { row["hung_turn"] = c.lastFacts } }
         if let c = job.brain as? ClaudeSession, mark.brain != nil { row["last_turn"] = c.lastFacts }
         if mark.held >= 20 { row["held_ms"] = Int(mark.held) }
         if mark.moved > 0 { row["session_busy"] = mark.moved }
@@ -2801,6 +2865,10 @@ private final class NoBrain: Brain {
         if let f = mark.first { row["first_action_ms"] = Int(f) }
         if job.live != nil { row["instant"] = true; if let i = mark.instant { row["instant_lead_ms"] = Int(i) } }
         if mark.split > 0 { row["split"] = mark.split }
+        if ai.kind == .claude, let f = PlanUse.claude.fullest() { row["plan_used"] = f.percent }
+        let warning = ai.kind == .claude ? PlanUse.claude.warning() : nil
+        if warning != nil, planWarning == nil { tell(warning!) }
+        if warning != planWarning { planWarning = warning }
         lastTiming = row
         remember(Heard(id: job.id, words: request, steps: trail.contains { !$0.hasPrefix("note:") } ? trail : mark.did, line: job.line, answered: mark.said, ignored: mark.ignored, failed: mark.failed, stopped: mark.stopped, cut: mark.cut, listening: mark.speech, thinking: mark.brain, first: mark.first, total: job.released.duration(to: .now).ms, times: mark.times), row)
         // Words that were left alone were not part of this conversation.

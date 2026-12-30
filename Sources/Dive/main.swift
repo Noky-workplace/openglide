@@ -691,7 +691,7 @@ extension HUDState {
             for _ in 0..<600 where engine.running { try? await sleepMS(25) }
             try? await sleepMS(700)
             var row: [String: Any] = ["mode": name, "status": engine.status, "clicked": engine.clicked, "plan": engine.planned, "pictures_allowed": Look.allowed, "keys": engine.seenKeys]
-            for k in ["steps", "cut", "pictures", "picture_ms", "brain_first_ms", "first_action_ms", "total_ms", "early_plan_used", "early_plan_miss", "early_plans", "session_busy", "held_ms", "reflex", "reflex_ms", "reflex_early", "reflex_lead_ms", "asked_twice", "rounds"] { row[k] = engine.lastTiming[k] }
+            for k in ["steps", "cut", "pictures", "picture_ms", "brain_first_ms", "first_action_ms", "total_ms", "early_plan_used", "early_plan_miss", "early_plans", "session_busy", "held_ms", "reflex", "reflex_ms", "reflex_early", "reflex_lead_ms", "asked_twice", "second_led", "relief_led", "rounds"] { row[k] = engine.lastTiming[k] }
             if let front = Front.current() { row["app"] = front.name; row["shows"] = await Screen().words(front).filter { $0.count > 60 || $0.contains("2027") || $0.contains("Today") }.prefix(5).map { String($0.prefix(90)) } }
             engine.seenKeys = []; rows.append(row)
         }
@@ -748,6 +748,13 @@ extension HUDState {
         await part("new order during work") { await say("go to next month"); try? await sleepMS(100); await say("go to today please") }
         await part("sentence in two halves") { await say("go to the"); try? await sleepMS(300); await say("next month") }
         await part("stop during work") { await say("go to next month"); try? await sleepMS(100); await say("stop") }
+        // The big model begins after 12 seconds, as on the owner's Mac on 2026-12-30. The quicker one has to take over.
+        FileManager.default.createFile(atPath: "/tmp/frozen", contents: nil)
+        defer { try? FileManager.default.removeItem(atPath: "/tmp/frozen") }
+        try? engine.use(ModelChoice(.claude, model: ClaudeSession.strongModel)); engine.reflexOff = true; try? await sleepMS(3000)
+        await part("big model hangs, first order") { await slowly("I would like to see the following month") }
+        await part("big model hangs, next order") { await slowly("I would like to see the following month") }
+        await part("big model hangs, typed at once") { await say("open christmas eve") }
         return rows
     }
 
@@ -851,6 +858,7 @@ extension HUDState {
         var rows: [[String: Any]] = []
         engine.fence = ["com.apple.iCal", "com.apple.calculator"]; engine.asks = false
         if Look.allowed { engine.setPictures(true) }
+        if CommandLine.arguments.contains("--gpt") { try? engine.use(ModelChoice(.chatgpt, model: "gpt-6-luna")); try? await sleepMS(2000) }
         engine.reflex = true
         let screen = Screen(), format = DateFormatter(); format.locale = Locale(identifier: "en_US"); format.dateFormat = "MMMM yyyy"
         func month(_ n: Int) -> String { format.string(from: Calendar.current.date(byAdding: .month, value: n, to: .now)!) }
@@ -963,6 +971,35 @@ extension HUDState {
                 brain.forget(); keep(rows)
             } } }
             low.stop(); was.stop()
+            return rows
+        }
+        // Who begins soonest with the right step? The same orders and rules as a real request, written screens, no pictures. Gemini alone, or with "--claude" also Sonnet, Haiku and Opus.
+        if CommandLine.arguments.contains("--race") {
+            var all: [(String, Brain)] = []
+            let kept = KeyStore.quietly(LiveWords.host)
+            if let key = kept.key, !key.isEmpty { all.append((GeminiSession.quickModel, GeminiSession(model: GeminiSession.quickModel, key: key, apps: names))) }
+            else { rows.append(["mode": "no Gemini key", "allowed": kept.allowed]) }
+            if CommandLine.arguments.contains("--claude") {
+                for m in [ClaudeSession.quickModel, Reflex.model, ClaudeSession.strongModel] { let s = ClaudeSession(model: m, quick: true, folder: folder, apps: names); s.warm(); all.append((m, s)) }
+                try? await sleepMS(9000)
+            }
+            // "--gpt": the ChatGPT plan through Codex, at the effort OpenGlide used before and now.
+            if CommandLine.arguments.contains("--gpt") {
+                for (m, effort, fast) in [("gpt-6-luna", "medium", false), ("gpt-6-luna", "low", true), ("gpt-6.1-terra", "low", true)] { let s = CodexSession(model: m, effort: effort, folder: folder, apps: names, fast: fast); s.warm(); all.append(("\(m) \(effort)\(fast ? " fast" : "")", s)) }
+                try? await sleepMS(9000)
+            }
+            for c in ReflexCases.wide where c.did.isEmpty {
+                let list = screen(c.screen), turn = Prompt.turn(app: c.app, targets: list, request: c.say, history: [])
+                for (way, brain) in all {
+                    let a = await ask(brain, turn, nil)
+                    var name = ""; if case .click(let n)? = Step.parse(a.line), list.indices.contains(n - 1) { name = list[n - 1].label } else if case .open(let app)? = Step.parse(a.line) { name = "open " + app } else if case .web(let site, let words)? = Step.parse(a.line) { name = "web \(site) \(words.lowercased())" }
+                    rows.append(["mode": c.say, "app": c.app, "way": way, "line": a.line, "ms": a.ms, "wanted": c.right, "result": a.ms < 0 ? "no answer" : c.right.contains(name) ? "right" : "other step"])
+                    brain.forget(); keep(rows)
+                }
+                // The free key allows about 15 questions a minute.
+                try? await sleepMS(4300)
+            }
+            all.forEach { $0.1.stop() }
             return rows
         }
         // Everyday orders in more apps, in English and Chinese, first steps and later ones. Only the small AI, as it is used now.

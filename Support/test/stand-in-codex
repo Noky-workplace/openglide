@@ -1,0 +1,38 @@
+#!/usr/bin/env python3
+"""Stands in for the codex program in .github/workflows/orders.yml. It speaks the app-server way and takes its steps from stand-in-claude."""
+import json, os, subprocess, sys, threading
+args = sys.argv[1:]
+features = ["shell_tool", "plugins", "unified_exec"]
+if args == ["--version"]: print("codex-cli 0.180.0"); sys.exit()
+if args[-2:] == ["features", "list"]:
+    for f in features: print(f, "stable", "true" if f not in args or f == "unified_exec" else "false")
+    sys.exit()
+if args[:2] == ["debug", "models"]: print(json.dumps({"models": [{"slug": "gpt-6-luna"}]})); sys.exit()
+if "mcp" in args: print("[]"); sys.exit()
+here, lock = os.path.dirname(os.path.realpath(__file__)), threading.Lock()
+threads, stopped, count = {}, set(), 0
+def send(**m):
+    with lock: print(json.dumps(m), flush=True)
+def answer(thread, turn, text, picture, quick):
+    content = [{"type": "image"}, {"type": "text", "text": text}] if picture else text
+    p = subprocess.run([sys.executable, here + "/claude"] + (["claude-haiku-5-5"] if quick else []), input=json.dumps({"message": {"content": content}}) + "\n", capture_output=True, text=True)
+    if turn in stopped: return
+    said = [json.loads(l) for l in p.stdout.splitlines()]
+    words = "".join(m["event"]["delta"].get("text", "") for m in said if m.get("type") == "stream_event" and m["event"]["type"] == "content_block_delta")
+    send(method="item/started", params={"threadId": thread, "item": {"type": "agentMessage"}})
+    send(method="item/agentMessage/delta", params={"threadId": thread, "delta": words})
+    send(method="turn/completed", params={"threadId": thread, "turn": {"id": turn, "status": "completed"}})
+for line in sys.stdin:
+    m = json.loads(line); i, name, p = m.get("id"), m.get("method"), m.get("params", {})
+    if name == "initialize": send(id=i, result={})
+    elif name == "account/read": send(id=i, result={"account": {"type": "chatgpt"}})
+    elif name == "thread/start":
+        count += 1; t = f"t{count}"
+        threads[t] = "More rules:" not in p.get("baseInstructions", "")   # only the main AI gets those
+        send(id=i, result={"thread": {"id": t}, "approvalPolicy": "never", "sandbox": {"type": "readOnly"}, "model": p.get("model")})
+    elif name == "turn/start":
+        count += 1; turn = f"u{count}"; parts = p["input"]
+        send(id=i, result={"turn": {"id": turn}})
+        with open(os.path.expanduser("~/stand-in-codex.jsonl"), "a") as f: f.write(json.dumps({"effort": p.get("effort"), "tier": p.get("serviceTier"), "quick": threads[p["threadId"]]}) + "\n")
+        threading.Thread(target=answer, args=(p["threadId"], turn, parts[-1]["text"], len(parts) > 1, threads[p["threadId"]]), daemon=True).start()
+    elif name == "turn/interrupt": stopped.add(p.get("turnId")); send(id=i, result={})

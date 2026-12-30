@@ -44,6 +44,7 @@ import SwiftUI
             ("window-home-no-ai", window(model { $0.needsAI = true }, .home, fresh, height: 720)),
             ("window-home-blind", window(model { $0.pictures = true }, .home, Permissions(trusted: true, sees: false, hears: nil), height: 720)),
             ("window-home-disk-image", window(model { $0.pictures = true }, .home, Permissions(trusted: false, sees: false, hears: nil, misplaced: true), height: 720)),
+            ("window-home-plan", window(model { $0.planWarning = "Claude plan: 91% of its 5-hour limit is used. It resets at 01:40." }, .home, height: 720)),
             ("window-home-ready", window(model(), .home)),
             ("window-home-listening", window(model { $0.handsFree = true; $0.aiHears = true; $0.hasEarKey = true }, .home)),
             ("window-home-ai-listening-off", window(model { $0.hasEarKey = true }, .home)),

@@ -17,9 +17,18 @@ public struct ModelChoice: Codable, Equatable, Sendable {
     /// Gemini's free plan counts requests per minute and per day, so there it depends on what is left, see `Allowance`.
     public var earlyTurns: Int { if isGemini { return Allowance.gemini.spare() ? 1 : 0 }; return switch kind { case .claude: 2; case .chatgpt: 2; case .api: 1; case .local: 0 } }
     /// Plans started while the owner is still talking. Each one costs usage, or slows a local model down.
-    public var earlyPlans: Int { if isGemini { return Allowance.gemini.spare() ? 2 : 0 }; return switch kind { case .claude: 6; case .chatgpt: 3; case .api: 1; case .local: 0 } }
+    public var earlyPlans: Int { if isGemini { return Allowance.gemini.spare() ? 2 : 0 }; return switch kind { case .claude, .chatgpt: 6; case .api: 1; case .local: 0 } }
 
     /// A Claude plan model that thinks before each answer needs no second AI to think about hard orders.
+    /// A plan the owner already pays for, with a small quick model for the first step.
+    public var hasSmall: Bool { kind == .claude || kind == .chatgpt }
+    /// The quickest GPT model of a ChatGPT plan (December 2026).
+    public static let smallGPT = "gpt-6-luna"
+    /// A small quick session with rules of its own.
+    public func small(_ claude: String, folder: URL, rules: String, effort: String?) -> Brain {
+        kind == .chatgpt ? CodexSession(model: Self.smallGPT, effort: "low", folder: folder, rules: rules, fast: true)
+            : ClaudeSession(model: claude, quick: true, folder: folder, rules: rules, oneLine: true, effort: effort)
+    }
     public var thinksFirst: Bool { let m = model.trimmingCharacters(in: .whitespaces); return !m.isEmpty && ClaudeSession.thinksFirst(m) }
 
     public static let presets: [(name: String, kind: Kind, address: String, model: String)] = [
@@ -68,8 +77,8 @@ public struct ModelChoice: Codable, Equatable, Sendable {
                     ClaudeSession(model: quick, quick: true, folder: folder, apps: apps),
                     ClaudeSession(model: hard.isEmpty ? ClaudeSession.strongModel : hard, quick: false, folder: folder, apps: apps, deeper: ClaudeSession.thinksFirst(quick)))
         case .chatgpt:
-            // At low effort GPT models skipped asked-for steps in live tests. Medium matched Claude at 2 to 6 s a round.
-            let quick = CodexSession(model: model, effort: "medium", folder: folder, apps: apps)
+            // Low effort in Codex's Fast mode, and medium for tangled orders only, see `CodexSession.effort`.
+            let quick = CodexSession(model: model, effort: "low", folder: folder, apps: apps, fast: true)
             return (quick, quick, CodexSession(model: strong.isEmpty ? model : strong, effort: "high", folder: folder, apps: apps))
         case .api where isClaudeKey:
             guard let key, !key.isEmpty else { throw BrainError("Paste your Anthropic API key first.") }
