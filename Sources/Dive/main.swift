@@ -858,6 +858,7 @@ extension HUDState {
         var rows: [[String: Any]] = []
         engine.fence = ["com.apple.iCal", "com.apple.calculator"]; engine.asks = false
         if Look.allowed { engine.setPictures(true) }
+        if CommandLine.arguments.contains("--gpt") { try? engine.use(ModelChoice(.chatgpt, model: "gpt-6-luna")); try? await sleepMS(2000) }
         engine.reflex = true
         let screen = Screen(), format = DateFormatter(); format.locale = Locale(identifier: "en_US"); format.dateFormat = "MMMM yyyy"
         func month(_ n: Int) -> String { format.string(from: Calendar.current.date(byAdding: .month, value: n, to: .now)!) }
