@@ -43,7 +43,6 @@ struct HomeWindow<M: DiveModel>: View {
     @ObservedObject var engine: M
     @State private var page: Page
     @State private var permissions: Permissions
-    @State private var copied = false
     /// Pictures made by --render-ui keep the given permissions and connections.
     private let frozen: Bool
     private let phone: PhoneLink
@@ -178,6 +177,7 @@ private struct HomePage<M: DiveModel>: View {
     let open: (Page) -> Void
     /// The AI Model page with the free choice filled in.
     let openFreeAI: () -> Void
+    @State var copied = false
     private let tips: [(symbol: String, label: String, say: String)] = [
         ("app.badge", "Open", "“open Notes”"), ("magnifyingglass", "Search", "“search Wikipedia for Saturn”"),
         ("cursorarrow.click.2", "Click", "“click Save”"), ("arrow.up.and.down", "Move", "“scroll down”, “next tab”"),

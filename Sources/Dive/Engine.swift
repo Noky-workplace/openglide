@@ -1832,8 +1832,8 @@ private final class NoBrain: Brain {
         var seen = Set<String>(), stuck = 0
         func read() async throws -> (shot: Shot, items: [Target]) {
             let s = try await look()
-            let labels = Set(s.targets.map { Router.key($0.label) })
-            let texts = await words(s).filter { !labels.contains(Router.key($0)) }.map { Target(role: "text", label: $0) }
+            let labels = Set(s.targets.map { $0.label.searchKey })
+            let texts = await words(s).filter { !labels.contains($0.searchKey) }.map { Target(role: "text", label: $0) }
             return (s, Seek.items(s.targets + texts, new: &seen))
         }
         var (shot, items) = try await read()
