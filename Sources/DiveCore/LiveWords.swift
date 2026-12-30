@@ -72,13 +72,16 @@ public struct LiveWords: Sendable {
 
     /// The words are good enough to act on. Google does not always say that a turn is over, and waiting for it cost two seconds a request.
     /// `sinceEnd`: seconds since the server was told that the owner is done. `still`: seconds since the words last changed.
-    public static func settled(sinceEnd: Double, still: Double, final: Bool, words: Bool) -> Bool {
-        guard words else { return sinceEnd >= longest }
+    public static func settled(sinceEnd: Double, still: Double, final: Bool, words: Bool, patience: Double = longest) -> Bool {
+        guard words else { return sinceEnd >= patience }
         if final { return sinceEnd >= 0.1 && still >= 0.1 }
         return sinceEnd >= 0.4 && still >= 0.4 || sinceEnd >= 1.2
     }
     /// Seconds to wait when no word came at all, such as on a slow connection.
     public static let longest = 2.0
+    /// The same for the first read of a hands-free talk. On the owner's Mac (2026-12-30) five short orders got no word in two seconds, and then all came
+    /// 0.5 to 0.9 seconds after the next turn began. Words that come at all begin sooner than this after the end of talk, so the next turn starts now.
+    public static let nudge = 0.8
 
     public mutating func read(_ message: String) -> [Event] {
         guard let row = try? JSONSerialization.jsonObject(with: Data(message.utf8)) as? [String: Any] else { return [] }

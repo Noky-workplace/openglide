@@ -11,16 +11,19 @@ async def listen(ws, setup):
     """AI listening: it writes one more word for every half second of sound, a little late, as Google does."""
     note(setup=setup["model"], hears=setup["inputAudioTranscription"])
     await ws.send(json.dumps({"setupComplete": {}}))
-    sound = 0
+    sound = turns = 0
+    # With /tmp/stuck, the first turn of a talk brings nothing, and the next one brings all its words, as seen on the owner's Mac.
+    stuck = lambda: os.path.exists("/tmp/stuck") and turns % 2 == 1
     def words(name): return json.dumps({"serverContent": {name: {"text": " ".join(["word"] * (sound // 8000 + 1))}}}).encode()
     async for message in ws:
         part = json.loads(message)["realtimeInput"]
-        if "activityStart" in part: sound = 0
+        if "activityStart" in part: sound = 0; turns += 1
         elif "audio" in part:
             before = sound; sound += len(base64.b64decode(part["audio"]["data"])) // 2
-            if before // 8000 != sound // 8000: await ws.send(words("interimInputTranscription"))
+            if before // 8000 != sound // 8000 and not stuck(): await ws.send(words("interimInputTranscription"))
         elif "activityEnd" in part:
-            await asyncio.sleep(0.15); await ws.send(words("inputTranscription"))
+            if stuck(): continue
+            await asyncio.sleep(0.6 if os.path.exists("/tmp/stuck") else 0.15); await ws.send(words("inputTranscription"))
             await ws.send(json.dumps({"serverContent": {"turnComplete": True}}))
 
 async def serve(ws):

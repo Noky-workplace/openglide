@@ -518,7 +518,7 @@ private final class NoBrain: Brain {
         cloud.onLate = { [weak self] text in if let self, self.handsFree, !text.isEmpty, self.parts.isEmpty { self.foresee(self.whole(text)) } }
         cloud.onSettling = { [weak self] text in if self?.handsFree == true { self?.mic.settling(text) } }
         mic.onDropped = { [weak self] why, seconds, top, floor in
-            self?.write(["lane": "dropped", "why": why, "seconds": (seconds * 10).rounded() / 10, "loudest": Double((top * 10000).rounded() / 10000), "room": Double((floor * 10000).rounded() / 10000), "at": Int(Date().timeIntervalSince1970)])
+            self?.write(["lane": "dropped", "why": why, "seconds": (seconds * 10).rounded() / 10, "loudest": Double((top * 10000).rounded() / 10000), "room": Double((floor * 10000).rounded() / 10000), "ear": self?.cloud.trouble ?? "", "connections": self?.cloud.opened ?? 0, "version": Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "", "at": Int(Date().timeIntervalSince1970)])
         }
         cloud.onProblem = { [weak self] m in self?.tell(m) }
         cloud.onSound = { [weak self] s, last in self?.sightHears(s, last) }
@@ -1630,6 +1630,14 @@ private final class NoBrain: Brain {
             early = nil; show(text)
             // "Then click the first link" is about the window of the request before it.
             if let h = job.after.last?.home { settle(in: h) }
+        }
+        // "Open Notes" alone is done when Notes is open. Reading its window can take long while it starts: 37 seconds once on the owner's Mac (2026-12-30).
+        if job.earlier.isEmpty, job.after.isEmpty, ahead.names.count == 1, case .steps(let steps)? = router.match(text, now: ProcessInfo.processInfo.systemUptime), steps.count == 1,
+           case .open(let name)? = steps.first, ahead.names == [name.searchKey] {
+            job.deciding = nil; supersede(); mark.lane = "live"
+            for _ in 0..<400 where ahead.box.app == nil { try await sleepMS(20) }
+            opened = ahead.box.app
+            return log()
         }
         if !ahead.did.isEmpty { _ = await ahead.shot?.value; opened = ahead.box.app }
         // Remember the window now. Another request can bring its own to the front a moment later.

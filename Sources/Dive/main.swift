@@ -509,8 +509,35 @@ extension HUDState {
             keep(rows)
             if !problem.isEmpty { break }
         }
+        if fake { rows += await stuck(ear) }
         ear.stop()
         return rows + [["mode": "end", "orders_sent": asked, "connections": ear.opened, "problem": problem]]
+    }
+
+    /// A short order whose first turn brings no words, through the real hands-free microphone code: how long after the voice the words are taken.
+    private static func stuck(_ ear: LiveEar) async -> [[String: Any]] {
+        var rows: [[String: Any]] = []
+        FileManager.default.createFile(atPath: "/tmp/stuck", contents: nil)
+        defer { try? FileManager.default.removeItem(atPath: "/tmp/stuck") }
+        let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 16000, channels: 1, interleaved: false)!
+        for patient in [true, false, true, false] {
+            let mic = OpenMic { ear }
+            var took: Double?, text = "", missed = false
+            mic.patient = patient
+            mic.onWords = { t, q in text = t; took = q }; mic.onMissed = { missed = true }
+            ear.clear(); ear.wake(); try? await sleepMS(700)
+            // Half a second of a quiet room, 0.8 seconds of voice, then quiet. 20 ms at a time, by the clock.
+            let from = ContinuousClock.now
+            for n in 0..<350 where took == nil && !missed {
+                guard let b = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 320), let to = b.floatChannelData?[0] else { break }
+                b.frameLength = 320
+                for i in 0..<320 { to[i] = n >= 25 && n < 65 ? 0.2 * sin(Float(n * 320 + i) * 0.08) : 0.0003 }
+                if let block = SpeechBlock(b, time: ProcessInfo.processInfo.systemUptime) { mic.feed(block) }
+                while from.duration(to: .now) < .milliseconds((n + 1) * 20) { try? await sleepMS(4) }
+            }
+            rows.append(["mode": "short order without words at first", "way": patient ? "before" : "now", "quiet_ms": took.map { Int($0 * 1000) } ?? -1, "heard": text, "missed": missed, "reads": mic.reads])
+        }
+        return rows
     }
 
     private static func voices() async -> String {

@@ -62,6 +62,8 @@ final class Mono16 {
     private var samples: [Float] = []
     private var open = false, asked = false, tries = 0, turn = 0
     private var voicedFrom = 0.0, woken = 0.0, peeked = 0.0, peeking = false, talk = 0
+    /// Test mode only: wait the full time in the first read too, as before 0.4.2, to compare.
+    var patient = false
     /// Test mode only: how long each read took, in ms, and whether it gave words.
     private(set) var reads: [String] = []
     private var words: String?
@@ -212,10 +214,11 @@ final class Mono16 {
     /// Reads during the pause, so the words are ready when the pause is long enough.
     private func read() {
         asked = true; tries += 1
-        let id = turn
+        let id = turn, first = tries == 1
         Task { [weak self] in
             guard let self else { return }
             let from = ContinuousClock.now
+            (self.ear as? LiveEar)?.patience = first && !self.patient ? LiveWords.nudge : LiveWords.longest
             let text = await self.ear.hear(self.samples, last: true)
             if testing { self.reads.append("\(Int(from.duration(to: .now) / .milliseconds(1))) \(text == nil ? "nothing" : "words")") }
             guard id == self.turn, self.open else { return }
