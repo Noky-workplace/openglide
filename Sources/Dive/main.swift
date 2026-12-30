@@ -664,7 +664,7 @@ extension HUDState {
             for _ in 0..<600 where engine.running { try? await sleepMS(25) }
             try? await sleepMS(700)
             var row: [String: Any] = ["mode": name, "status": engine.status, "clicked": engine.clicked, "plan": engine.planned, "pictures_allowed": Look.allowed, "keys": engine.seenKeys]
-            for k in ["steps", "cut", "pictures", "picture_ms", "brain_first_ms", "first_action_ms", "total_ms", "early_plan_used", "early_plan_miss", "early_plans", "session_busy", "reflex", "reflex_ms", "reflex_early", "reflex_lead_ms", "asked_twice", "rounds"] { row[k] = engine.lastTiming[k] }
+            for k in ["steps", "cut", "pictures", "picture_ms", "brain_first_ms", "first_action_ms", "total_ms", "early_plan_used", "early_plan_miss", "early_plans", "session_busy", "held_ms", "reflex", "reflex_ms", "reflex_early", "reflex_lead_ms", "asked_twice", "rounds"] { row[k] = engine.lastTiming[k] }
             if let front = Front.current() { row["app"] = front.name; row["shows"] = await Screen().words(front).filter { $0.count > 60 || $0.contains("2027") || $0.contains("Today") }.prefix(5).map { String($0.prefix(90)) } }
             engine.seenKeys = []; rows.append(row)
         }
@@ -681,6 +681,15 @@ extension HUDState {
             for _ in 1...4 { await part("slow talk, \(name)") { await slowly("I would like to see the following month") } }
         }
         engine.foreseeOff = false
+        // The owner stops to think three times, as in the log of 2026-12-30. Each pause starts a plan for half a sentence, and the whole order must not wait for them.
+        engine.reflex = false; engine.guessAlways = false; try? await sleepMS(1500)
+        for _ in 1...4 { await part("talk with pauses") {
+            engine.mic.onSpeech()
+            for w in ["I would", "I would like to see", "I would like to see the", "I would like to see the following"] { engine.mic.onPartial(w, false); try? await sleepMS(260); engine.mic.onPartial(w, true); try? await sleepMS(240) }
+            let text = "I would like to see the following month"
+            engine.mic.onPartial(text, false); try? await sleepMS(400); engine.mic.onPartial(text, true)
+            try? await sleepMS(250); engine.mic.onWords(text, 0.65)
+        } }
         // Two orders in one breath. With instant mode the first one starts while the second is still being said.
         for (name, all) in [("English", ["go", "go to", "go to next", "go to next month", "go to next month and", "go to next month and then", "go to next month and then go", "go to next month and then go to", "go to next month and then go to today", "go to next month and then go to today please"]),
                             ("Chinese", ["我想", "我想睇", "我想睇下個月", "我想睇下個月，", "我想睇下個月，然後", "我想睇下個月，然後撳", "我想睇下個月，然後撳今", "我想睇下個月，然後撳今日", "我想睇下個月，然後撳今日啦"])] {
@@ -897,7 +906,7 @@ extension HUDState {
             low.warm(); try? await sleepMS(9000)
             for c in ReflexCases.wide where !CommandLine.arguments.contains("--later") || !c.did.isEmpty {
                 let list = screen(c.screen), a = await ask(low, Reflex.turn(app: c.app, targets: list, request: c.say, history: c.did), nil)
-                var name = ""; if case .click(let n)? = Step.parse(a.line), list.indices.contains(n - 1) { name = list[n - 1].label } else if case .open(let app)? = Step.parse(a.line) { name = "open " + app }
+                var name = ""; if case .click(let n)? = Step.parse(a.line), list.indices.contains(n - 1) { name = list[n - 1].label } else if case .open(let app)? = Step.parse(a.line) { name = "open " + app } else if case .web(let site, let words)? = Step.parse(a.line) { name = "web \(site) \(words.lowercased())" }
                 let runs = Reflex.allows(a.line, in: list, bundle: "com.example.app", request: c.say, did: c.did)
                 rows.append(["mode": c.say, "app": c.app, "way": c.did.isEmpty ? "first step" : "later step", "line": a.line, "ms": a.ms, "wanted": c.right, "result": !runs ? (c.right.isEmpty ? "right" : "waited") : c.right.contains(name) ? "right" : "wrong"])
                 try? await sleepMS(400); low.forget(); keep(rows)
