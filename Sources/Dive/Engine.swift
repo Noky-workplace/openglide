@@ -1457,7 +1457,7 @@ private final class NoBrain: Brain {
         if failure != nil { waiting.removeAll { OpenTalk.follows($0) } }
         let last = j.mark.said && failure == nil
         onEnded?(j.id, failure ?? j.line, failure != nil)
-        if j.phone { onPhoneEnded?(j.id, failure ?? j.line, failure != nil) }
+        if j.phone { onPhoneEnded?(j.id, failure ?? j.line, failure != nil || j.mark.ignored) }
         finish(failure ?? j.line, long: last, quiet: failure == nil)
         next()
     }
@@ -2263,7 +2263,7 @@ private final class NoBrain: Brain {
         // Silence looked like a fault. Say that the words were heard and left alone.
         if mark.steps == 0, !mark.said {
             mark.ignored = true
-            show("Heard, not done: “\(request.prefix(60))”" + (handsFree ? ". Say “OpenGlide” first to make sure." : ""))
+            show("Heard, not done: “\(request.prefix(60))”" + (handsFree && !job.phone ? ". Say “OpenGlide” first to make sure." : ""))
         }
         log()
     }
