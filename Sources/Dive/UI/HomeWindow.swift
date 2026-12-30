@@ -470,7 +470,7 @@ private struct ListeningPage<M: DiveModel>: View {
                       badge: "Beta", isOn: $engine.instant)
             RowDivider()
             ToggleRow(title: "Quick first step", symbol: "hare.fill", tint: .orange,
-                      detail: "While Opus thinks, small and quick Haiku makes the first click. Opus checks it. Only with a Claude plan.",
+                      detail: "While the main AI thinks, a small and quick one makes the first click: Haiku with a Claude plan, GPT-6 Luna with a ChatGPT plan. The main AI checks it.",
                       badge: "Beta", isOn: $engine.reflex)
         }
         SettingsSection("Live screen", footer: "While you talk, your voice and pictures of your whole screen go to Google. On Google's free plan, Google may use them to improve its products, and people may see them. Turn it off for private work. Password apps are left out, and nothing is saved on this Mac.") {

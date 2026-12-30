@@ -972,6 +972,35 @@ extension HUDState {
             low.stop(); was.stop()
             return rows
         }
+        // Who begins soonest with the right step? The same orders and rules as a real request, written screens, no pictures. Gemini alone, or with "--claude" also Sonnet, Haiku and Opus.
+        if CommandLine.arguments.contains("--race") {
+            var all: [(String, Brain)] = []
+            let kept = KeyStore.quietly(LiveWords.host)
+            if let key = kept.key, !key.isEmpty { all.append((GeminiSession.quickModel, GeminiSession(model: GeminiSession.quickModel, key: key, apps: names))) }
+            else { rows.append(["mode": "no Gemini key", "allowed": kept.allowed]) }
+            if CommandLine.arguments.contains("--claude") {
+                for m in [ClaudeSession.quickModel, Reflex.model, ClaudeSession.strongModel] { let s = ClaudeSession(model: m, quick: true, folder: folder, apps: names); s.warm(); all.append((m, s)) }
+                try? await sleepMS(9000)
+            }
+            // "--gpt": the ChatGPT plan through Codex, at the effort OpenGlide used before and now.
+            if CommandLine.arguments.contains("--gpt") {
+                for (m, effort, fast) in [("gpt-6-luna", "medium", false), ("gpt-6-luna", "low", true), ("gpt-6.1-terra", "low", true)] { let s = CodexSession(model: m, effort: effort, folder: folder, apps: names, fast: fast); s.warm(); all.append(("\(m) \(effort)\(fast ? " fast" : "")", s)) }
+                try? await sleepMS(9000)
+            }
+            for c in ReflexCases.wide where c.did.isEmpty {
+                let list = screen(c.screen), turn = Prompt.turn(app: c.app, targets: list, request: c.say, history: [])
+                for (way, brain) in all {
+                    let a = await ask(brain, turn, nil)
+                    var name = ""; if case .click(let n)? = Step.parse(a.line), list.indices.contains(n - 1) { name = list[n - 1].label } else if case .open(let app)? = Step.parse(a.line) { name = "open " + app } else if case .web(let site, let words)? = Step.parse(a.line) { name = "web \(site) \(words.lowercased())" }
+                    rows.append(["mode": c.say, "app": c.app, "way": way, "line": a.line, "ms": a.ms, "wanted": c.right, "result": a.ms < 0 ? "no answer" : c.right.contains(name) ? "right" : "other step"])
+                    brain.forget(); keep(rows)
+                }
+                // The free key allows about 15 questions a minute.
+                try? await sleepMS(4300)
+            }
+            all.forEach { $0.1.stop() }
+            return rows
+        }
         // Everyday orders in more apps, in English and Chinese, first steps and later ones. Only the small AI, as it is used now.
         if CommandLine.arguments.contains("--wide") {
             low.warm(); try? await sleepMS(9000)

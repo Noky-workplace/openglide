@@ -17,17 +17,29 @@ public final class CodexSession: Brain, @unchecked Sendable {
                               "web_search_request", "web_search_cached", "standalone_web_search"]
     private let model: String, effort: String, system: String, folder: URL, chosen: String?
     private let queue = DispatchQueue(label: "dive.codex")
+    private var known: Set<String> = []
     private var process: Process?, input: FileHandle?
     private var buffer = Data()
     private var number = 0, ready = false
     private var asked: [Int: ([String: Any]?, String?) -> Void] = [:]
     private var turns: [String: Turn] = [:]
     private var waiting: [(String, Glimpse?, Turn)] = []
+    /// Conversations that are started and still empty, so a question does not wait for one. They use none of the plan.
+    private var pool: [String] = [], starting = 0
+    private static let spares = 2
+    /// Codex's Fast mode. Off after Codex refused it once.
+    private var fast: Bool
 
     /// Without a given executable, Codex is looked for at each start, so installing it while OpenGlide runs works.
-    public init(model: String, effort: String, folder: URL, apps: [String] = [], executable: String? = nil) {
-        self.model = model.trimmingCharacters(in: .whitespacesAndNewlines); self.effort = effort; self.folder = folder; chosen = executable
-        system = Prompt.instructions(apps: apps) + Self.note
+    public init(model: String, effort: String, folder: URL, apps: [String] = [], rules: String? = nil, fast: Bool = false, executable: String? = nil) {
+        self.model = model.trimmingCharacters(in: .whitespacesAndNewlines); self.effort = effort; self.folder = folder; chosen = executable; self.fast = fast
+        system = rules ?? Prompt.instructions(apps: apps) + Self.note
+    }
+
+    /// Long and tangled orders get more thought: at low effort GPT models once skipped steps in those. "Low" for the rest, because medium took 2 to 6 seconds a round.
+    static func effort(_ base: String, for turn: String) -> String {
+        guard base == "low", let r = turn.range(of: "\nRequest: ", options: .backwards) else { return base }
+        return Advice.needed(String(turn[r.upperBound...].prefix { $0 != "\n" })) ? "medium" : base
     }
 
     /// Newer GPT models read the rules more literally than Claude. These lines keep them on the same steps.
@@ -43,10 +55,33 @@ public final class CodexSession: Brain, @unchecked Sendable {
 
     public static func executable() -> String? {
         let home = FileManager.default.homeDirectoryForCurrentUser.path
-        return ["\(home)/.local/bin", "\(home)/.codex/packages/standalone/current/bin", "/opt/homebrew/bin", "/usr/local/bin",
-                "\(home)/.npm-global/bin", "\(home)/.bun/bin", "\(home)/.volta/bin", "/Applications/Codex.app/Contents/Resources"]
-            .map { $0 + "/codex" }.first { FileManager.default.isExecutableFile(atPath: $0) }
+        let nvm = "\(home)/.nvm/versions/node"
+        let node = ((try? FileManager.default.contentsOfDirectory(atPath: nvm)) ?? []).sorted { $0.compare($1, options: .numeric) == .orderedDescending }.map { "\(nvm)/\($0)/bin" }
+        let all = (["\(home)/.local/bin", "\(home)/.codex/packages/standalone/current/bin", "/opt/homebrew/bin", "/usr/local/bin",
+                "\(home)/.npm-global/bin", "\(home)/.bun/bin", "\(home)/.volta/bin", "/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin", "/Applications/Codex.app/Contents/Resources"] + node)
+            .map { $0 + "/codex" }.filter { FileManager.default.isExecutableFile(atPath: $0) }
+        // With several copies, one of a version that was checked goes first.
+        return all.count < 2 ? all.first : all.first { checked(version($0)) } ?? all.first
     }
+    /// These versions list unified_exec as on whatever they are told. Each was run on 2026-12-30 against a stand-in for OpenAI's server with the model list from `bare`:
+    /// it offered no tool but a question to the owner, and refused exec_command, shell, shell_command, exec, apply_patch and spawn_agent when the stand-in called them.
+    /// Any other version must report every tool off.
+    static func checked(_ version: String) -> Bool { ["0.172.", "0.179.", "0.180."].contains { version.hasPrefix("codex-cli " + $0) } }
+    private static func version(_ path: String) -> String { (run(path, ["--version"]) ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    /// Codex gives each model tools of its own, such as a script runner and helpers, and no switch turns those off. This is Codex's own model list without them.
+    /// It also makes each question about 20 KB shorter. Nil when the list cannot be read.
+    static func bare(_ list: Data) -> (data: Data, names: Set<String>)? {
+        guard var all = try? JSONSerialization.jsonObject(with: list) as? [String: Any], let models = all["models"] as? [[String: Any]] else { return nil }
+        all["models"] = models.map { m in
+            m.merging(["tool_mode": "direct", "multi_agent_version": NSNull(), "apply_patch_tool_type": NSNull(), "shell_type": "disabled", "experimental_supported_tools": [String](), "supports_search_tool": false,
+                       "model_messages": NSNull(), "base_instructions": "You plan steps.", "availability_nux": NSNull()] as [String: Any]) { _, new in new }
+        }
+        return (try? JSONSerialization.data(withJSONObject: all)).map { ($0, Set(models.compactMap { $0["slug"] as? String })) }
+    }
+    /// Notes about skills, folders and permissions, which mean nothing here and cost time.
+    private static let quiet = ["skills.include_instructions=false", "skills.bundled.enabled=false", "include_environment_context=false", "include_permissions_instructions=false",
+                                "include_apps_instructions=false", "include_collaboration_mode_instructions=false"]
 
     /// Starts Codex. Uses none of the plan.
     public func warm() { queue.async { try? self.start() } }
@@ -70,20 +105,53 @@ public final class CodexSession: Brain, @unchecked Sendable {
 
     // MARK: one request
 
-    private func begin(_ text: String, _ picture: Glimpse?, _ t: Turn) {
-        let image: [[String: Any]] = picture.map { [["type": "image", "url": $0.link]] } ?? []
+    /// Starts an empty conversation. The settings are checked before anything is asked in it.
+    private func open(_ then: @escaping (Result<String, BrainError>) -> Void) {
         var thread: [String: Any] = ["modelProvider": "openai", "ephemeral": true, "cwd": folder.path, "sandbox": "read-only",
                                      "approvalPolicy": "never", "environments": [], "baseInstructions": system, "config": ["web_search": "disabled"]]
         if !model.isEmpty { thread["model"] = model }
         ask("thread/start", thread) { [weak self] result, error in
             guard let self else { return }
-            guard let id = (result?["thread"] as? [String: Any])?["id"] as? String else { return self.drop(t, BrainError(error ?? "ChatGPT did not start.")) }
+            guard let id = (result?["thread"] as? [String: Any])?["id"] as? String else { return then(.failure(BrainError(error ?? "ChatGPT did not start."))) }
             let policy = result?["approvalPolicy"] as? String ?? "never", box = (result?["sandbox"] as? [String: Any])?["type"] as? String ?? "readOnly"
-            guard policy == "never", box == "readOnly" else { return self.drop(t, BrainError("Codex did not accept the safe settings, so I stopped.")) }
+            guard policy == "never", box == "readOnly" else { return then(.failure(BrainError("Codex did not accept the safe settings, so I stopped."))) }
+            if let used = result?["model"] as? String, !self.known.contains(used) { return then(.failure(BrainError(ModelRejected(model: used).localizedDescription))) }
+            then(.success(id))
+        }
+    }
+    private func fill() {
+        guard ready, pool.count + starting < Self.spares else { return }
+        starting += 1
+        let mine = process
+        open { [weak self] r in
+            guard let self, self.process === mine else { return }
+            self.starting -= 1
+            if case .success(let id) = r { self.pool.append(id); self.fill() }
+        }
+    }
+
+    private func begin(_ text: String, _ picture: Glimpse?, _ t: Turn) {
+        if t.ended { return }
+        if !pool.isEmpty { put(text, picture, t, in: pool.removeFirst()); return fill() }
+        open { [weak self] r in
+            switch r {
+            case .success(let id): self?.put(text, picture, t, in: id); self?.fill()
+            case .failure(let e): self?.drop(t, e)
+            }
+        }
+    }
+    private func put(_ text: String, _ picture: Glimpse?, _ t: Turn, in id: String) {
+        let image: [[String: Any]] = picture.map { [["type": "image", "url": $0.link]] } ?? []
+        do {
             // Cancelled while the thread started: ask nothing, so none of the plan is used.
             if t.ended { return }
-            self.turns[id] = t
-            self.ask("turn/start", ["threadId": id, "input": image + [["type": "text", "text": text, "text_elements": []] as [String: Any]], "effort": self.effort]) { result, error in
+            turns[id] = t
+            var turn: [String: Any] = ["threadId": id, "input": image + [["type": "text", "text": text, "text_elements": []] as [String: Any]], "effort": Self.effort(effort, for: text)]
+            if fast { turn["serviceTier"] = "priority" }
+            ask("turn/start", turn) { [weak self] result, error in
+                guard let self else { return }
+                // A Codex or a plan without Fast mode gets the same question once more without it.
+                if result == nil, self.fast, !t.ended { self.fast = false; self.turns[id] = nil; return self.put(text, picture, t, in: id) }
                 guard let turn = (result?["turn"] as? [String: Any])?["id"] as? String else { return self.drop(t, BrainError(error ?? "ChatGPT did not start.")) }
                 t.id = turn
                 // It was cancelled while it started.
@@ -125,14 +193,17 @@ public final class CodexSession: Brain, @unchecked Sendable {
         guard listed["shell_tool"] != nil else { throw BrainError("This version of Codex is not supported. Update Codex and try again.") }
         let disable = listed.keys.sorted().flatMap { ["--disable", $0] }
         let after = Self.features(path, disable)
-        // Codex 0.179 lists unified_exec as on even after --disable, yet with shell_tool off a live check found no shell.
-        // Only that checked version gets the exception. Any other version must report every tool off.
-        let checked = (Self.run(path, ["--version"]) ?? "").hasPrefix("codex-cli 0.179.")
+        let version = Self.version(path), checked = Self.checked(version)
         let on = after.filter { $0.value && Self.tools.contains($0.key) && !(checked && $0.key == "unified_exec") }
         guard after["shell_tool"] == false, on.isEmpty else {
-            let version = (Self.run(path, ["--version"]) ?? "this Codex").trimmingCharacters(in: .whitespacesAndNewlines)
-            throw BrainError("I could not switch off the tools in \(version) (\((on.keys.sorted() + (after["shell_tool"] == false ? [] : ["shell_tool"])).joined(separator: ", "))), so I did not start it. OpenGlide is checked with Codex 0.179.")
+            throw BrainError("I could not switch off the tools in \(version.isEmpty ? "this Codex" : version) (\((on.keys.sorted() + (after["shell_tool"] == false ? [] : ["shell_tool"])).joined(separator: ", "))), so I did not start it. OpenGlide is checked with Codex 0.172, 0.179 and 0.180.")
         }
+        guard let list = Self.run(path, ["debug", "models", "--bundled"]), let models = Self.bare(Data(list.utf8)) else { throw BrainError("I could not read the models in Codex, so I did not start it. Update Codex and try again.") }
+        // A model Codex does not know would come with its usual tools.
+        guard model.isEmpty || models.names.contains(model) else { throw ModelRejected(model: model) }
+        let catalog = folder.appendingPathComponent("codex-models.json")
+        try models.data.write(to: catalog, options: .atomic)
+        known = models.names
         guard let list = Self.run(path, disable + ["mcp", "list", "--json"]),
               let servers = try? JSONSerialization.jsonObject(with: Data(list.utf8)) as? [[String: Any]] else { throw BrainError("I could not read the MCP servers in Codex, so I did not start it.") }
         let plain = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-")
@@ -141,7 +212,12 @@ public final class CodexSession: Brain, @unchecked Sendable {
 
         let p = Process(), stdin = Pipe(), stdout = Pipe()
         p.executableURL = URL(fileURLWithPath: path)
-        p.arguments = ["app-server"] + disable + ["-c", "web_search=\"disabled\"", "-c", "model_provider=\"openai\""] + names.flatMap { ["-c", "mcp_servers.\($0).enabled=false"] }
+        var settings: [String] = ["web_search=\"disabled\"", "model_provider=\"openai\"", "model_catalog_json=\"\(catalog.path)\""]
+        settings += Self.quiet
+        settings += names.map { "mcp_servers.\($0).enabled=false" }
+        var arguments: [String] = ["app-server"] + disable
+        for s in settings { arguments += ["-c", s] }
+        p.arguments = arguments
         p.environment = Self.environment(path)
         p.currentDirectoryURL = folder
         p.standardInput = stdin; p.standardOutput = stdout; p.standardError = FileHandle.nullDevice
@@ -154,14 +230,16 @@ public final class CodexSession: Brain, @unchecked Sendable {
                 if data.isEmpty { self.teardown(BrainError("Codex stopped. Update Codex and try again.")) } else { self.read(data) }
             }
         }
-        buffer = Data(); ready = false
+        buffer = Data(); ready = false; pool = []; starting = 0
         try p.run()
         process = p; input = stdin.fileHandleForWriting
         ask("initialize", ["clientInfo": ["name": "openglide", "title": "OpenGlide", "version": "0.4.0"], "capabilities": ["experimentalApi": true]]) { [weak self] result, error in
             guard let self else { return }
             guard result != nil else { return self.teardown(BrainError(error ?? "Codex did not start.")) }
             self.send(["method": "initialized", "params": [String: Any]()])
-            self.ask("account/read", ["refreshToken": false]) { result, _ in
+            self.ask("account/read", ["refreshToken": false]) { result, error in
+                // Not reaching ChatGPT is not the same as being signed out.
+                if let error { return self.teardown(BrainError("Codex could not check your ChatGPT sign-in: \(error)")) }
                 // An API key sign-in would cost money per request, which is not what was chosen.
                 guard (result?["account"] as? [String: Any])?["type"] as? String == "chatgpt" else {
                     return self.teardown(BrainError("Codex is not signed in with ChatGPT. Run codex login in Terminal."))
@@ -169,13 +247,14 @@ public final class CodexSession: Brain, @unchecked Sendable {
                 self.ready = true
                 let next = self.waiting; self.waiting = []
                 next.forEach { self.begin($0.0, $0.1, $0.2) }
+                self.fill()
             }
         }
     }
 
     private func teardown(_ error: Error) {
         let old = process, open = Array(turns.values) + waiting.map(\.2)
-        process = nil; input = nil; ready = false; asked = [:]; turns = [:]; waiting = []
+        process = nil; input = nil; ready = false; asked = [:]; turns = [:]; waiting = []; pool = []; starting = 0
         if old?.isRunning == true { old?.terminate() }
         open.forEach { $0.reply.finish(throwing: error) }
     }

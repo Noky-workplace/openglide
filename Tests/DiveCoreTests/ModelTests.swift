@@ -210,13 +210,14 @@ private func fakeCodex(_ mode: String) throws -> (path: String, folder: URL) {
     #!/usr/bin/python3
     import sys, json, os
     mode, args = "\(mode)", sys.argv[1:]
-    if args == ["--version"]: print("codex-cli 0.180.0" if mode == "newer" else "codex-cli 0.179.0"); sys.exit()
+    if args == ["--version"]: print("codex-cli 0.999.0" if mode == "newer" else "codex-cli 0.179.0"); sys.exit()
     if args[-2:] == ["features", "list"]:
         for f in (["shell_tool", "plugins", "brand_new_tool", "unified_exec"] if mode != "old" else ["other"]):
             # Codex 0.179 reports unified_exec as on even when it is switched off.
             stuck = (mode == "stuck" and f == "plugins") or (mode in ("unified", "shell", "newer") and f == "unified_exec") or (mode == "shell" and f == "shell_tool")
             print(f, "stable", "true" if f not in args or stuck else "false")
         sys.exit()
+    if args[:2] == ["debug", "models"]: print("odd" if mode == "nolist" else json.dumps({"models": [{"slug": "gpt-6-luna", "tool_mode": "code_mode_only", "shell_type": "unified_exec"}]})); sys.exit()
     if "mcp" in args: print(json.dumps([{"name": "notes"}] if mode != "odd" else [{"name": "a.b"}])); sys.exit()
     open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "args"), "w").write(json.dumps([args, sorted(os.environ)]))
     def send(**m): print(json.dumps(m), flush=True)
@@ -263,7 +264,7 @@ private func ask(_ mode: String) async throws -> (lines: [String], error: String
 @Test func chatGPTRepliesBecomeSteps() async throws {
     let r = try await ask("good")
     #expect(r.lines == ["click 8", "look"]); #expect(r.error == nil)
-    for part in ["\"--disable\", \"shell_tool\"", "\"--disable\", \"brand_new_tool\"", "mcp_servers.notes.enabled=false", "web_search="] { #expect(r.args.contains(part), "\(part)") }
+    for part in ["\"--disable\", \"shell_tool\"", "\"--disable\", \"brand_new_tool\"", "mcp_servers.notes.enabled=false", "web_search=", "model_catalog_json=", "skills.include_instructions=false"] { #expect(r.args.contains(part), "\(part)") }
     #expect(!r.args.contains("_API_KEY"))
     // unified_exec only runs commands for the shell tool, so with the shell tool off Codex still starts.
     // Two messages are two lines.
@@ -272,12 +273,21 @@ private func ask(_ mode: String) async throws -> (lines: [String], error: String
     #expect(u.lines == ["click 8", "look"]); #expect(u.error == nil)
 }
 
+@Test func chatGPTModelsLoseTheirTools() throws {
+    let bare = try #require(CodexSession.bare(Data(#"{"models":[{"slug":"gpt-6-luna","tool_mode":"code_mode_only","multi_agent_version":"v2","shell_type":"unified_exec","apply_patch_tool_type":"freeform","experimental_supported_tools":["clock"],"context_window":5}]}"#.utf8)))
+    let m = try #require(((try JSONSerialization.jsonObject(with: bare.data) as? [String: Any])?["models"] as? [[String: Any]])?.first)
+    #expect(bare.names == ["gpt-6-luna"] && m["shell_type"] as? String == "disabled" && m["tool_mode"] as? String == "direct" && m["multi_agent_version"] is NSNull && m["apply_patch_tool_type"] is NSNull && (m["experimental_supported_tools"] as? [String]) == [] && m["context_window"] as? Int == 5)
+    #expect(CodexSession.bare(Data("odd".utf8)) == nil)
+    #expect(CodexSession.checked("codex-cli 0.180.0-alpha.5.1") && !CodexSession.checked("codex-cli 0.181.0") && !CodexSession.checked("") && !CodexSession.checked("codex-cli 0.1801.0"))
+    #expect(CodexSession.effort("low", for: "App: x\nRequest: go to YouTube\n") == "low" && CodexSession.effort("low", for: "App: x\nRequest: compare the prices of these two phones") == "medium" && CodexSession.effort("high", for: "\nRequest: go") == "high")
+}
+
 @Test func chatGPTStopsWhenItShouldNotGoOn() async throws {
     for (mode, word) in [("tool", "tool"), ("fail", "limit")] {
         let r = try await ask(mode)
         #expect(r.lines == ["click 8"]); #expect(r.error?.contains(word) == true, "\(mode)")
     }
-    for mode in ["old", "odd", "key", "stuck", "open", "shell", "newer"] {
+    for mode in ["nolist", "old", "odd", "key", "stuck", "open", "shell", "newer"] {
         let r = try await ask(mode)
         #expect(r.lines.isEmpty); #expect(r.error != nil, "\(mode)")
     }
