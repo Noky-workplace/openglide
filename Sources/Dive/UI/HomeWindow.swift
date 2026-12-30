@@ -4,12 +4,13 @@ import SwiftUI
 
 /// The pages of the OpenGlide window, in sidebar order.
 enum Page: String, CaseIterable, Identifiable {
-    case home, listening, ai, actions, general
+    case home, listening, phone, ai, actions, general
     var id: String { rawValue }
     var title: String {
         switch self {
         case .home: "Home"
         case .listening: "Listening"
+        case .phone: "Phone"
         case .ai: "AI Model"
         case .actions: "Actions & Safety"
         case .general: "General"
@@ -19,6 +20,7 @@ enum Page: String, CaseIterable, Identifiable {
         switch self {
         case .home: "house.fill"
         case .listening: "waveform"
+        case .phone: "iphone"
         case .ai: "sparkles"
         case .actions: "hand.raised.fill"
         case .general: "gearshape.fill"
@@ -28,6 +30,7 @@ enum Page: String, CaseIterable, Identifiable {
         switch self {
         case .home: .dive
         case .listening: .red
+        case .phone: .green
         case .ai: .purple
         case .actions: .orange
         case .general: .gray
@@ -42,11 +45,13 @@ struct HomeWindow<M: DiveModel>: View {
     @State private var permissions: Permissions
     /// Pictures made by --render-ui keep the given permissions and connections.
     private let frozen: Bool
+    private let phone: PhoneLink
     @StateObject private var form: PickerForm
 
     /// `form` is only given by --render-ui pictures, to show a filled-in AI Model page.
-    init(engine: M, page: Page = .home, permissions: Permissions? = nil, connections: Connections? = nil, form: PickerForm? = nil) {
+    init(engine: M, page: Page = .home, permissions: Permissions? = nil, connections: Connections? = nil, form: PickerForm? = nil, phone: PhoneLink? = nil) {
         self.engine = engine
+        self.phone = phone ?? .shared
         _page = State(initialValue: page)
         _permissions = State(initialValue: permissions ?? .now())
         frozen = permissions != nil
@@ -94,6 +99,7 @@ struct HomeWindow<M: DiveModel>: View {
         switch page {
         case .home: HomePage(engine: engine, permissions: permissions, blind: blind, open: { page = $0 }, openFreeAI: { form.draft = .gemini(); page = .ai })
         case .listening: ListeningPage(engine: engine)
+        case .phone: PhonePage(phone: phone, asks: engine.asks)
         case .ai: AIPage(engine: engine, form: form)
         case .actions: ActionsPage(engine: engine, permissions: permissions)
         case .general: GeneralPage(trusted: permissions.trusted)

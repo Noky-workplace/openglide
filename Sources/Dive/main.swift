@@ -50,6 +50,7 @@ extension HUDState {
     func applicationDidFinishLaunching(_: Notification) {
         engine = Engine()
         PrivacyMode.shared.engine = engine
+        PhoneLink.shared.start(engine)
         let host = NSHostingController(rootView: Pill(engine: engine))
         host.sizingOptions = .preferredContentSize
         panel = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
@@ -324,6 +325,7 @@ extension HUDState {
         var rows: [[String: Any]] = []
         if CommandLine.arguments.contains("--bench-hands") { rows = await hands(engine); return save(rows) }
         if CommandLine.arguments.contains("--bench-orders") { rows = await orders(engine); return save(rows) }
+        if CommandLine.arguments.contains("--bench-phone") { rows = await phone(engine); return save(rows) }
         if CommandLine.arguments.contains("--bench-apps") { rows = await others(engine); return save(rows) }
         if CommandLine.arguments.contains("--bench-dial") { return save(await dial()) }
         if CommandLine.arguments.contains("--bench-typed") { rows = await typed(engine); return save(rows) }
@@ -743,6 +745,18 @@ extension HUDState {
             rows.append(row)
         }
         return rows
+    }
+
+    /// Orders from a phone, with Support/test/stand-in-telegram on this Mac in place of Telegram. It plays the owner and strangers, and judges the answers.
+    private static func phone(_ engine: Engine) async -> [[String: Any]] {
+        let home = FileManager.default.homeDirectoryForCurrentUser
+        engine.fence = ["com.apple.calculator", "com.apple.Terminal", "com.apple.finder"]
+        engine.reflexOff = true
+        PhoneLink.shared.test("http://127.0.0.1:8767")
+        for _ in 0..<1200 where !FileManager.default.fileExists(atPath: home.appendingPathComponent("phone-result.json").path) { try? await sleepMS(200) }
+        let open = NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier).filter { ["com.apple.Safari", "com.apple.Terminal", "com.apple.calculator", "com.apple.Notes"].contains($0) }
+        PhoneLink.shared.unlink()
+        return [["mode": "phone", "open_apps": open, "ended": PhoneLink.shared.state == .off]]
     }
 
     /// Sets the volume a few ways, reads it back, and puts it as it was.
