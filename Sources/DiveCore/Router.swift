@@ -19,7 +19,10 @@ public struct Router {
 
     public static func clean(_ raw: String) -> String {
         var s = raw.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "’", with: "'")
-        while let c = s.last, ".!?,。！？，".contains(c) { s.removeLast() }
+        func trim() { while let c = s.last, ".!?,。！？，".contains(c) { s.removeLast() } }
+        trim()
+        // "Open Notes. Now!" is only impatience. "Type see you. Now" could be dictation.
+        if s.range(of: #"(?i)^\s*(?:type|write|say)\b"#, options: .regularExpression) == nil { s = strip(s, #"(?i)(?<=[.,!。，！])\s*(?:right )?now$"#); trim() }
         return strip(strip(s, #"(?i)^(?:(?:please|hey|okay|ok|can you|could you|now)[, ]+)+"#), #"(?i),? please$"#)
     }
 

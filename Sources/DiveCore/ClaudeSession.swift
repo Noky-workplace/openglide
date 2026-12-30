@@ -75,6 +75,7 @@ public final class ClaudeSession: Brain, @unchecked Sendable {
     /// Why an answer was slow, in numbers only: ms to Claude's first sign of life and to the first words, tokens read, read from the cache, and written.
     private var facts: [String: Int] = [:], askedAt = ContinuousClock.now
     public var lastFacts: [String: Int] { queue.sync { facts } }
+    private var limit: Int?
     private var waiting: [(String, Glimpse?, Reply, UUID)] = []
 
     public init(model: String, quick: Bool, folder: URL, apps: [String] = [], deeper: Bool = false, rules: String? = nil, oneLine: Bool = false, effort own: String? = nil) {
@@ -148,7 +149,7 @@ public final class ClaudeSession: Brain, @unchecked Sendable {
         let (turn, picture, out, _) = waiting.removeFirst()
         do { try start() } catch { out.finish(throwing: error); return next() }
         busy = true; text = ""; first = nil; turns += 1; reply = out
-        turnID += 1; answers = 0; lastWord = .now; askedAt = .now; facts = ["turn": turns]
+        turnID += 1; answers = 0; lastWord = .now; askedAt = .now; facts = ["turn": turns]; if let limit { facts["plan_limit"] = limit }
         watch(turnID, slow: picture != nil)
         let content: Any = picture.map { [["type": "image", "source": ["type": "base64", "media_type": "image/jpeg", "data": $0.base64]], ["type": "text", "text": turn]] as [[String: Any]] } ?? turn
         let message: [String: Any] = ["type": "user", "message": ["role": "user", "content": content]]
@@ -247,6 +248,15 @@ public final class ClaudeSession: Brain, @unchecked Sendable {
                     say(String(text[..<cut]))
                     text = String(text[text.index(after: cut)...])
                 }
+            case "system" where event["subtype"] as? String == "api_retry":
+                // Claude Code waits and asks again by itself, for example while Claude is overloaded. Numbers only, no text.
+                facts["retries", default: 0] += 1
+                if let n = event["error_status"] as? Int { facts["retry_status"] = n }
+                if let n = event["retry_delay_ms"] as? NSNumber { facts["retry_wait_ms", default: 0] += n.intValue }
+            case "rate_limit_event":
+                // How near the plan is to its limit: 0 allowed, 1 nearly used up, 2 used up.
+                PlanUse.claude.read(event)
+                if let info = event["rate_limit_info"] as? [String: Any], let s = info["status"] as? String { limit = s == "allowed" ? 0 : s == "allowed_warning" ? 1 : 2; facts["plan_limit"] = limit }
             case "result":
                 if event["is_error"] as? Bool == true {
                     reply?.finish(throwing: BrainError("Claude: \((event["result"] as? String ?? "request failed").prefix(160))"))

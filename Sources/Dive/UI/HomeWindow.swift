@@ -267,6 +267,11 @@ private struct HomePage<M: DiveModel>: View {
                 }
             }
         }
+        if let warning = engine.planWarning {
+            SettingsSection("Claude") {
+                SettingRow("Your plan is nearly used up", symbol: "gauge.with.needle.fill", tint: .orange, detail: warning + " Orders that need no AI keep working. OpenGlide asks Claude fewer questions ahead of time until then.") { EmptyView() }
+            }
+        }
         if !engine.heardLately.isEmpty {
             SettingsSection("What it heard", footer: "Wrong words here mean that it misheard you: add the difficult ones under Listening. This list is gone when you quit OpenGlide, unless you record it.") {
                 ForEach(engine.heardLately.prefix(Heard.shown)) { h in
@@ -513,6 +518,14 @@ private struct AIPage<M: DiveModel>: View {
     let form: PickerForm
     var body: some View {
         PageHeader(title: "AI Model", line: "The AI that plans what to click and type. Names and text on screen go to it.")
+        if engine.ai.kind == .claude {
+            SettingsSection("When Claude is used up") {
+                ToggleRow(title: "Let Gemini take over", symbol: "arrow.triangle.branch", tint: .blue,
+                          detail: engine.hasEarKey ? "When your Claude plan has reached its limit, Google Gemini plans the order with the key you saved for listening. It then gets the names and pictures of the window in front, and Google may use what free keys send." : "Save a free Gemini key under Listening first.",
+                          isOn: Binding(get: { engine.usesBackup }, set: { engine.usesBackup = $0 }))
+                    .disabled(!engine.hasEarKey && !engine.usesBackup)
+            }
+        }
         ModelPicker(engine: engine, form: form)
     }
 }

@@ -691,7 +691,7 @@ extension HUDState {
             for _ in 0..<600 where engine.running { try? await sleepMS(25) }
             try? await sleepMS(700)
             var row: [String: Any] = ["mode": name, "status": engine.status, "clicked": engine.clicked, "plan": engine.planned, "pictures_allowed": Look.allowed, "keys": engine.seenKeys]
-            for k in ["steps", "cut", "pictures", "picture_ms", "brain_first_ms", "first_action_ms", "total_ms", "early_plan_used", "early_plan_miss", "early_plans", "session_busy", "held_ms", "reflex", "reflex_ms", "reflex_early", "reflex_lead_ms", "asked_twice", "rounds"] { row[k] = engine.lastTiming[k] }
+            for k in ["steps", "cut", "pictures", "picture_ms", "brain_first_ms", "first_action_ms", "total_ms", "early_plan_used", "early_plan_miss", "early_plans", "session_busy", "held_ms", "reflex", "reflex_ms", "reflex_early", "reflex_lead_ms", "asked_twice", "second_led", "relief_led", "rounds"] { row[k] = engine.lastTiming[k] }
             if let front = Front.current() { row["app"] = front.name; row["shows"] = await Screen().words(front).filter { $0.count > 60 || $0.contains("2027") || $0.contains("Today") }.prefix(5).map { String($0.prefix(90)) } }
             engine.seenKeys = []; rows.append(row)
         }
@@ -748,6 +748,13 @@ extension HUDState {
         await part("new order during work") { await say("go to next month"); try? await sleepMS(100); await say("go to today please") }
         await part("sentence in two halves") { await say("go to the"); try? await sleepMS(300); await say("next month") }
         await part("stop during work") { await say("go to next month"); try? await sleepMS(100); await say("stop") }
+        // The big model begins after 12 seconds, as on the owner's Mac on 2026-12-30. The quicker one has to take over.
+        FileManager.default.createFile(atPath: "/tmp/frozen", contents: nil)
+        defer { try? FileManager.default.removeItem(atPath: "/tmp/frozen") }
+        try? engine.use(ModelChoice(.claude, model: ClaudeSession.strongModel)); engine.reflexOff = true; try? await sleepMS(3000)
+        await part("big model hangs, first order") { await slowly("I would like to see the following month") }
+        await part("big model hangs, next order") { await slowly("I would like to see the following month") }
+        await part("big model hangs, typed at once") { await say("open christmas eve") }
         return rows
     }
 
