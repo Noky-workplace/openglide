@@ -23,7 +23,7 @@ private func all(_ s: AsyncThrowingStream<String, Error>) async throws -> [Strin
     #expect(got == ["x", "y"] && seen.asked == 1 && seen.second == true)
 }
 @MainActor @Test func hedgeSurvivesOneFailure() async throws {
-    let one = try await all(Hedge.race(answer([], wait: 0.15, fails: true), after: 0.02, second: { answer(["x"], wait: 0.4) }, won: { _ in }))
+    let one = try await all(Hedge.race(answer([], wait: 1.5, fails: true), after: 0.02, second: { answer(["x"], wait: 3) }, won: { _ in }))
     #expect(one == ["x"])
     let two = try await all(Hedge.race(answer(["a"], wait: 0.2), after: 0.02, second: { answer([], wait: 0.02, fails: true) }, won: { _ in }))
     #expect(two == ["a"])
