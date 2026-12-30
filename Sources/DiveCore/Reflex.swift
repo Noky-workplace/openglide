@@ -53,9 +53,9 @@ public enum Reflex {
     }
 
     /// Questions about the words so far, for one order at most, since each uses a little of the owner's plan.
-    public static let mostEarly = 5
+    public static let mostEarly = 7
     /// So many of them before the owner pauses. A long sentence used them all up, and its last words, the ones that count, got none.
-    public static let mostTalking = 3
+    public static let mostTalking = 5
     /// The words that decide what an order asks for. "Go to next month, please" and "go to next month" are the same one.
     public static func gist(_ text: String) -> String { Han.bare(OpenTalk.plain(Router.clean(text))) }
 
