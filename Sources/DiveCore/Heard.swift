@@ -17,7 +17,7 @@ public struct Heard: Identifiable, Equatable, Sendable {
         func s(_ ms: Double) -> String { String(format: "%.1f s", max(0, ms) / 1000) }
         var parts: [String] = []
         if let first { parts.append("started after \(s(first))") }
-        if listening > 0 { parts.append("hearing the end \(s(listening))") }
+        if listening >= 100 { parts.append("hearing the end \(s(listening))") }
         if let thinking { parts.append("AI \(s(thinking))") }
         if times.count > 1 { parts.append("steps at " + times.prefix(12).map { s(Double($0)) }.joined(separator: ", ")) }
         if total > 0 { parts.append("all done after \(s(total))") }

@@ -799,7 +799,7 @@ extension HUDState {
             _ = try? await NSWorkspace.shared.open([page], withApplicationAt: safari, configuration: .init()); try? await sleepMS(2500)
             engine.order("scroll to the top"); await wait()
             guard let f = Front.current(), let frame = await screen.frame(f) else { continue }
-            let at = place.x < 0 ? CGPoint(x: 2, y: 400) : CGPoint(x: frame.minX + frame.width * place.x, y: frame.minY + frame.height * place.y)
+            let at = place.x < 0 ? CGPoint(x: 400, y: 3) : CGPoint(x: frame.minX + frame.width * place.x, y: frame.minY + frame.height * place.y)
             CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: at, mouseButton: .left)?.post(tap: .cghidEventTap)
             try? await sleepMS(400)
             func shown() async -> [String] { (await screen.scan(f)?.targets ?? []).filter { $0.role == "link" }.map(\.label) }

@@ -1853,6 +1853,7 @@ private final class NoBrain: Brain {
             if let hit {
                 let name = Prompt.quote(items[hit].label, 80)
                 show("Found \(name)"); mark.said = true
+                mark.did.append("found \(name)")
                 return "scrolled until \(items[hit].role) \(name) showed, which is what the owner looks for (\(Prompt.quote(goal.what, 80)))"
             }
             // Most of a window at a time, so nothing is jumped over.
@@ -2427,7 +2428,13 @@ private final class NoBrain: Brain {
     }
 
     /// Returns a short record of the step, or nil when the screen moved and it needs a new plan.
+    /// Does one step, and keeps what came of it for the list on Home and the report.
     private func perform(_ step: Step, in shot: Shot?) async throws -> String? {
+        let did = try await carryOut(step, in: shot)
+        if let did, mark.did.count < 60 { mark.did.append(did) }
+        return did
+    }
+    private func carryOut(_ step: Step, in shot: Shot?) async throws -> String? {
         try Task.checkCancellation()
         var opens = false, page: (url: URL, app: URL, fresh: Bool, window: Front?)?
         switch step {
@@ -2744,6 +2751,8 @@ private final class NoBrain: Brain {
         var scouts = 0, scouted = false, scoutEnd = "", scoutMS = 0.0
         /// Rounds that had the strong AI's thoughts.
         var advised = 0
+        /// What each step did, in words.
+        var did: [String] = []
         /// When each step ran, in ms after the last word.
         var times: [Int] = []
         mutating func acted(since t: ContinuousClock.Instant) { steps += 1; let ms = t.duration(to: .now).ms; times.append(Int(ms)); if first == nil { first = ms } }
@@ -2793,7 +2802,7 @@ private final class NoBrain: Brain {
         if job.live != nil { row["instant"] = true; if let i = mark.instant { row["instant_lead_ms"] = Int(i) } }
         if mark.split > 0 { row["split"] = mark.split }
         lastTiming = row
-        remember(Heard(id: job.id, words: request, steps: trail, line: job.line, answered: mark.said, ignored: mark.ignored, failed: mark.failed, stopped: mark.stopped, cut: mark.cut, listening: mark.speech, thinking: mark.brain, first: mark.first, total: job.released.duration(to: .now).ms, times: mark.times), row)
+        remember(Heard(id: job.id, words: request, steps: trail.contains { !$0.hasPrefix("note:") } ? trail : mark.did, line: job.line, answered: mark.said, ignored: mark.ignored, failed: mark.failed, stopped: mark.stopped, cut: mark.cut, listening: mark.speech, thinking: mark.brain, first: mark.first, total: job.released.duration(to: .now).ms, times: mark.times), row)
         // Words that were left alone were not part of this conversation.
         if !mark.ignored {
             let end = mark.failed ? "failed" : mark.stopped ? "the owner stopped it" : "done"
