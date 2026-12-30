@@ -851,7 +851,7 @@ private final class NoBrain: Brain {
         return await screen.scan(front)
     }
 
-    /// At most three early plans for one request, and fewer with other AIs, since each one uses the owner's plan or money.
+    /// Up to six early plans for one request with Claude, fewer with other AIs, since each one uses the owner's plan or money. With three, pauses for thought used them up before the last words.
     private func guess(_ text: String, _ key: String, direct: Bool, paused: Bool) {
         var r = router
         guard !key.isEmpty, ahead.guesses < ai.earlyPlans, ahead.guess?.key != key else { return }

@@ -17,7 +17,7 @@ public struct ModelChoice: Codable, Equatable, Sendable {
     /// Gemini's free plan counts requests per minute and per day, so there it depends on what is left, see `Allowance`.
     public var earlyTurns: Int { if isGemini { return Allowance.gemini.spare() ? 1 : 0 }; return switch kind { case .claude: 2; case .chatgpt: 2; case .api: 1; case .local: 0 } }
     /// Plans started while the owner is still talking. Each one costs usage, or slows a local model down.
-    public var earlyPlans: Int { if isGemini { return Allowance.gemini.spare() ? 2 : 0 }; return switch kind { case .claude: 4; case .chatgpt: 3; case .api: 1; case .local: 0 } }
+    public var earlyPlans: Int { if isGemini { return Allowance.gemini.spare() ? 2 : 0 }; return switch kind { case .claude: 6; case .chatgpt: 3; case .api: 1; case .local: 0 } }
 
     /// A Claude plan model that thinks before each answer needs no second AI to think about hard orders.
     public var thinksFirst: Bool { let m = model.trimmingCharacters(in: .whitespaces); return !m.isEmpty && ClaudeSession.thinksFirst(m) }
