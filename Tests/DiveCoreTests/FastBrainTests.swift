@@ -230,5 +230,5 @@ let pipedPlans = [
     #expect(ClaudeSession.effort("claude-opus-5-5", quick: false, deeper: false) == "low" && ClaudeSession.effort("claude-opus-5-5", quick: false, deeper: true) == "medium")
     let body = AnthropicSession.body(model: "claude-opus-5-5", system: "rules", turn: "t", picture: nil, strong: false, stream: true)
     #expect(body["thinking"] == nil && (body["output_config"] as? [String: String]) == ["effort": "low"])
-    #expect(ModelChoice(.claude).earlyPlans == 3 && ModelChoice(.claude, model: "claude-opus-5-6").earlyPlans == 3 && ClaudeSession.effort("claude-opus-5-6", quick: true, deeper: false) == "low")
+    #expect(ModelChoice(.claude).earlyPlans == 4 && ModelChoice(.claude, model: "claude-opus-5-6").earlyPlans == 4 && ClaudeSession.effort("claude-opus-5-6", quick: true, deeper: false) == "low")
 }

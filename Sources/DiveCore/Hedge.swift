@@ -3,8 +3,11 @@ import Foundation
 /// The same question sometimes takes an AI 0.7 seconds and sometimes 4.7. When the first answer hangs, a second session is asked too,
 /// and the first one that writes a line leads to the end. Two answers are never mixed.
 public enum Hedge {
-    /// Seconds without a line before the second one is asked. Most answers have begun by then, so it costs little extra usage.
-    public static let after = 2.3
+    /// Seconds without a line before the second one is asked. On the owner's Mac (2026-12-30, 28 spoken orders) most answers had begun by then,
+    /// and the hung ones took 3 to 5 seconds.
+    public static let after = 1.8
+    /// For an answer that was asked for `since` seconds ago, while the owner still talked. Never at once: it may be about to begin.
+    public static func rest(since: Double) -> Double { max(0.3, after - since) }
 
     public static func race(_ first: AsyncThrowingStream<String, Error>, after: Double = after, second: @escaping @MainActor @Sendable () -> AsyncThrowingStream<String, Error>?,
                             won: @escaping @MainActor @Sendable (_ second: Bool) -> Void) -> AsyncThrowingStream<String, Error> {

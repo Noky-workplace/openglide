@@ -31,3 +31,7 @@ private func all(_ s: AsyncThrowingStream<String, Error>) async throws -> [Strin
     #expect(none == ["a"])
     await #expect(throws: BrainError.self) { _ = try await all(Hedge.race(answer([], wait: 0.02, fails: true), after: 1, second: { nil }, won: { _ in })) }
 }
+
+@Test func hedgeCountsFromWhenItWasAsked() {
+    #expect(Hedge.rest(since: 0) == Hedge.after && abs(Hedge.rest(since: 1) - (Hedge.after - 1)) < 0.001 && Hedge.rest(since: 9) == 0.3)
+}
