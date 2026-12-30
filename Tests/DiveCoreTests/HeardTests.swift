@@ -13,3 +13,10 @@ import Testing
     #expect(make([], "Sunny", answered: true).line == "“Sunny”")
     #expect(make(["a", "b", "c", "d"]).line == "4 steps, last: b, c, d")
 }
+@Test func heardReportShowsWhereTheTimeWent() {
+    let h = Heard(id: 1, words: "go to youtube", steps: ["opened youtube"], line: "", answered: false, ignored: false, failed: false, stopped: false, cut: "", listening: 3400, thinking: nil, first: 3450, total: 4400, times: [3450])
+    #expect(h.pace == "started after 3.5 s, hearing the end 3.4 s, all done after 4.4 s" || h.pace == "started after 3.4 s, hearing the end 3.4 s, all done after 4.4 s")
+    let two = Heard.report([h, Heard(id: 0, words: "first", steps: [], line: "", answered: false, ignored: false, failed: false, stopped: false, cut: "")], version: "1")
+    #expect(two.hasPrefix("OpenGlide 1, last 2 orders\n\n“first”") && two.contains("“go to youtube”\n  done: opened youtube\n  started") && two.hasSuffix("- opened youtube"))
+    #expect(h.row(timing: ["scan_ms": 3], at: 1, version: "1", by: "gemini")["steps"] as? [String] == ["opened youtube"])
+}

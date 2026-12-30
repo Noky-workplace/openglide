@@ -72,6 +72,12 @@ enum Input {
         }
     }
 
+    /// Puts the pointer in the middle, where the page itself is. A wheel only moves what lies under the pointer, such as a side bar.
+    static func center(_ window: CGRect) throws {
+        guard !window.isInfinite else { return }
+        try post(CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: CGPoint(x: window.midX, y: window.midY), mouseButton: .left))
+    }
+
     static func scroll(_ lines: Int, in window: CGRect) async throws {
         try aim(window)
         var left = lines

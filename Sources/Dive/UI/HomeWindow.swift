@@ -43,6 +43,7 @@ struct HomeWindow<M: DiveModel>: View {
     @ObservedObject var engine: M
     @State private var page: Page
     @State private var permissions: Permissions
+    @State private var copied = false
     /// Pictures made by --render-ui keep the given permissions and connections.
     private let frozen: Bool
     private let phone: PhoneLink
@@ -267,12 +268,21 @@ private struct HomePage<M: DiveModel>: View {
             }
         }
         if !engine.heardLately.isEmpty {
-            SettingsSection("What it heard", footer: "Wrong words here mean that it misheard you: add the difficult ones under Listening. This list is gone when you quit OpenGlide, unless you keep it.") {
-                ForEach(engine.heardLately) { h in
+            SettingsSection("What it heard", footer: "Wrong words here mean that it misheard you: add the difficult ones under Listening. This list is gone when you quit OpenGlide, unless you record it.") {
+                ForEach(engine.heardLately.prefix(Heard.shown)) { h in
                     HeardRow(heard: h) { engine.order(h.words) }
                     RowDivider()
                 }
-                ToggleRow(title: "Keep these in a file", symbol: "doc.text", tint: .gray, detail: "Stays on this Mac, to find out why orders go wrong. Switching it off deletes the file.",
+                SettingRow("Report", symbol: "doc.on.clipboard", tint: .gray, detail: "Your last \(engine.heardLately.count) orders: your words, each step and how long it took. Names from your screen can be in it, so read it before you share it.") {
+                    Button(copied ? "Copied" : "Copy") {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(Heard.report(engine.heardLately, version: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""), forType: .string)
+                        copied = true
+                        Task { try? await sleepMS(1800); copied = false }
+                    }
+                }
+                RowDivider()
+                ToggleRow(title: "Record my orders", symbol: "record.circle", tint: .red, detail: "Writes the same to a file on this Mac, also after you quit. No sound is kept. Switching it off deletes the file.",
                           isOn: Binding(get: { engine.keepsWords }, set: { engine.keepsWords = $0 }))
             }
         }
@@ -336,7 +346,7 @@ private struct HeardRow: View {
         }
     }
     var body: some View {
-        SettingRow("“\(heard.words)”", symbol: look.symbol, tint: look.tint, detail: heard.line) {
+        SettingRow("“\(heard.words)”", symbol: look.symbol, tint: look.tint, detail: heard.line + (heard.pace.isEmpty ? "" : "\n" + heard.pace.prefix(1).uppercased() + heard.pace.dropFirst())) {
             if heard.end == .left || heard.end == .failed { Button(heard.end == .left ? "Do It" : "Try Again", action: again) }
         }
     }
