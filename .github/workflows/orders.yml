@@ -91,7 +91,7 @@ jobs:
         run: |
           mkdir -p ~/.local/bin; cp Support/test/stand-in-claude ~/.local/bin/claude
           .build/debug/Dive --bench-apps & p=$!
-          for i in $(seq 420); do sleep 1; kill -0 $p 2>/dev/null || break; done; kill $p 2>/dev/null || true
+          for i in $(seq 660); do sleep 1; kill -0 $p 2>/dev/null || break; done; kill $p 2>/dev/null || true
           echo "--- result"; cat ~/Library/Logs/OpenGlide/bench.json
           echo "--- asked"; cat ~/stand-in.jsonl
 

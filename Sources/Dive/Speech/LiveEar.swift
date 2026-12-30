@@ -46,6 +46,9 @@ import Foundation
     /// Why the last talk was not heard here, as one word for the timing log. Empty when it was.
     private(set) var trouble = ""
 
+    /// Seconds without any word before a read gives up. The hands-free microphone then reads again, which often brings the words at once.
+    var patience = LiveWords.longest
+
     /// Test mode only: a stand-in for Google on this Mac.
     static var server: URL?
     /// How many connections were opened, for the listening test.
@@ -86,7 +89,7 @@ import Foundation
     }
 
     func finish() async -> String? {
-        onSound(sound, true)
+        onSound(sound, true); patience = LiveWords.longest
         let text = await settle()
         // Ready for the next talk, unless that one already began.
         if !active { clear() }
@@ -119,7 +122,7 @@ import Foundation
                     if self.words.text != heard { heard = self.words.text; self.onLate(heard) }
                     if self.words.text != told, self.now - self.changedAt > 0.12, !self.words.text.isEmpty { told = self.words.text; self.onSettling(told) }
                     let end = self.turning || !self.isOpen ? 0 : self.now - self.endedAt
-                    if LiveWords.settled(sinceEnd: end, still: self.now - self.changedAt, final: self.sure, words: !self.words.text.isEmpty) {
+                    if LiveWords.settled(sinceEnd: end, still: self.now - self.changedAt, final: self.sure, words: !self.words.text.isEmpty, patience: self.patience) {
                         return self.resolve(id, late: true, by: self.sure ? "final" : "still")
                     }
                     if self.now - from > LiveWords.longest { return self.resolve(id, late: true, by: "late") }

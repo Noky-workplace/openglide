@@ -110,7 +110,8 @@ public struct Router {
         guard let steps, steps.allSatisfy({ s in
             switch s {
             case .key, .mac, .scroll: Safety.check(s, target: nil, focus: nil, bundle: bundle) == .allow
-            case .web(_, let words): !words.isEmpty
+            // "Go to YouTube, then ..." names a site. "Open Maps" may mean the app, so only these words count.
+            case .web(_, let words): !words.isEmpty || part.range(of: #"(?i)^\s*(?:go to|visit) "#, options: .regularExpression) != nil
             default: false
             }
         }) else { return nil }

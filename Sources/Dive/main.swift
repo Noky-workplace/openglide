@@ -509,8 +509,35 @@ extension HUDState {
             keep(rows)
             if !problem.isEmpty { break }
         }
+        if fake { rows += await stuck(ear) }
         ear.stop()
         return rows + [["mode": "end", "orders_sent": asked, "connections": ear.opened, "problem": problem]]
+    }
+
+    /// A short order whose first turn brings no words, through the real hands-free microphone code: how long after the voice the words are taken.
+    private static func stuck(_ ear: LiveEar) async -> [[String: Any]] {
+        var rows: [[String: Any]] = []
+        FileManager.default.createFile(atPath: "/tmp/stuck", contents: nil)
+        defer { try? FileManager.default.removeItem(atPath: "/tmp/stuck") }
+        let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 16000, channels: 1, interleaved: false)!
+        for patient in [true, false, true, false] {
+            let mic = OpenMic { ear }
+            var took: Double?, text = "", missed = false
+            mic.patient = patient
+            mic.onWords = { t, q in text = t; took = q }; mic.onMissed = { missed = true }
+            ear.clear(); ear.wake(); try? await sleepMS(700)
+            // Half a second of a quiet room, 0.8 seconds of voice, then quiet. 20 ms at a time, by the clock.
+            let from = ContinuousClock.now
+            for n in 0..<350 where took == nil && !missed {
+                guard let b = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 320), let to = b.floatChannelData?[0] else { break }
+                b.frameLength = 320
+                for i in 0..<320 { to[i] = n >= 25 && n < 65 ? 0.2 * sin(Float(n * 320 + i) * 0.08) : 0.0003 }
+                if let block = SpeechBlock(b, time: ProcessInfo.processInfo.systemUptime) { mic.feed(block) }
+                while from.duration(to: .now) < .milliseconds((n + 1) * 20) { try? await sleepMS(4) }
+            }
+            rows.append(["mode": "short order without words at first", "way": patient ? "before" : "now", "quiet_ms": took.map { Int($0 * 1000) } ?? -1, "heard": text, "missed": missed, "reads": mic.reads])
+        }
+        return rows
     }
 
     private static func voices() async -> String {
@@ -751,6 +778,43 @@ extension HUDState {
             var row: [String: Any] = ["mode": o.0, "right": (o.1.isEmpty || f?.bundle == o.1) && shows, "front": (f?.name ?? "none") + " " + (f?.bundle ?? ""), "status": engine.status, "clicked": engine.clicked, "plan": engine.planned, "ai": engine.lastTiming["rounds"] ?? 0]
             for k in ["lane", "first_action_ms", "total_ms", "quick_parts"] { row[k] = engine.lastTiming[k] }
             if row["right"] as? Bool != true || (row["ai"] as? Int ?? 0) > 0 { row["targets"] = shot?.targets.prefix(40).map { "\($0.role):\($0.label.prefix(30))" }; row["shows"] = words.prefix(15).map { String($0.prefix(40)) } }
+            rows.append(row)
+        }
+        return rows + (await scrolling(engine))
+    }
+
+    /// Scrolling in a long page of its own, with the pointer in the page, outside the window and over a part that does not move.
+    private static func scrolling(_ engine: Engine) async -> [[String: Any]] {
+        var rows: [[String: Any]] = []
+        let page = FileManager.default.temporaryDirectory.appendingPathComponent("openglide-scroll.html"), screen = Screen()
+        let names = (1...90).map { $0 == 62 ? "Calculus in 10 minutes" : "Cooking lesson number \($0)" }
+        let html = "<title>Videos</title><style>nav{position:fixed;left:0;top:0;bottom:0;width:200px;background:#eee;overflow:hidden}main{margin-left:220px}a{display:block;height:90px}</style><nav>" + (1...8).map { "<button>Topic \($0)</button><br>" }.joined()
+            + "<button>Math</button></nav><main>" + names.map { "<a href='#'>\($0)</a>" }.joined() + "</main>"
+        try? html.write(to: page, atomically: true, encoding: .utf8)
+        guard let safari = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.Safari") else { return [] }
+        func wait() async { for _ in 0..<2400 where engine.running { try? await sleepMS(25) } }
+        for (name, order, place) in [("pointer in the page", "scroll down", CGPoint(x: 0.6, y: 0.5)), ("pointer outside the window", "scroll down", CGPoint(x: -1, y: -1)), ("pointer over the side bar", "scroll down", CGPoint(x: 0.03, y: 0.5)),
+                                     ("look for something", "scroll till you find a math video", CGPoint(x: -1, y: -1)), ("look for something and open it", "scroll until you see cooking lesson number 40 and then scroll up", CGPoint(x: 0.6, y: 0.5)),
+                                     ("look for something that is not there", "scroll until you find a dog video", CGPoint(x: 0.6, y: 0.5))] {
+            _ = try? await NSWorkspace.shared.open([page], withApplicationAt: safari, configuration: .init()); try? await sleepMS(2500)
+            engine.order("scroll to the top"); await wait()
+            guard let f = Front.current(), let frame = await screen.frame(f) else { continue }
+            let at = place.x < 0 ? CGPoint(x: 400, y: 3) : CGPoint(x: frame.minX + frame.width * place.x, y: frame.minY + frame.height * place.y)
+            CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: at, mouseButton: .left)?.post(tap: .cghidEventTap)
+            try? await sleepMS(400)
+            func shown() async -> [String] { (await screen.scan(f)?.targets ?? []).filter { $0.role == "link" }.map(\.label) }
+            let before = await shown()
+            engine.order(order); await wait(); try? await sleepMS(500)
+            let after = await shown()
+            let right = switch name {
+            case "look for something": after.contains("Calculus in 10 minutes")
+            case "look for something and open it": after != before && !after.contains("Cooking lesson number 1")
+            case "look for something that is not there": after.contains("Cooking lesson number 90") && engine.status.contains("did not see")
+            default: after != before && !after.isEmpty
+            }
+            var row: [String: Any] = ["mode": "scrolling, " + name, "right": right, "front": f.name, "status": engine.status, "ai": engine.lastTiming["rounds"] ?? 0, "inside": frame.contains(at),
+                                      "before": "\(before.first ?? "none") to \(before.last ?? "none")", "after": "\(after.first ?? "none") to \(after.last ?? "none")", "did": engine.heardLately.first?.steps ?? [], "pace": engine.heardLately.first?.pace ?? ""]
+            for k in ["lane", "first_action_ms", "total_ms", "rounds"] { row[k] = engine.lastTiming[k] }
             rows.append(row)
         }
         return rows

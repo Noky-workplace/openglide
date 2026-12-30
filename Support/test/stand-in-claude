@@ -8,6 +8,13 @@ for line in sys.stdin:
     content = json.loads(line)["message"]["content"]
     picture = isinstance(content, list)
     text = content[-1]["text"] if picture else content
+    if "\nLooks for: " in text:
+        # The small AI that watches a page go by.
+        m = re.search(r'^(\d+) link "(Calculus[^"]*)"$', text, re.M) if "math" in text.split("\n")[1] else None
+        steps = [f'click {m[1]} "{m[2]}"' if m else "wait"]
+        time.sleep(0.6)
+        for o in [{"type": "stream_event", "event": {"type": "message_start"}}, {"type": "stream_event", "event": {"type": "content_block_delta", "delta": {"type": "text_delta", "text": steps[0]}}}, {"type": "stream_event", "event": {"type": "message_delta", "delta": {"stop_reason": "end_turn"}, "usage": {"output_tokens": 9}}}, {"type": "result", "is_error": False}]: print(json.dumps(o), flush=True)
+        continue
     said = text.rsplit("\nRequest: ", 1)[-1].split("\n")[0].lower()
     done = "Steps already done" in text and "calculator" not in said and "calendar" not in said
     def click(name):

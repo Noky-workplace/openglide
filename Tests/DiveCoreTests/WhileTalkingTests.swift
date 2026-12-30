@@ -14,6 +14,9 @@ private func interim(_ s: String) -> String { say(["interimInputTranscription": 
     #expect(LiveWords.settled(sinceEnd: 0.1, still: 0.1, final: true, words: true))
     // No words yet: a slow connection gets longer.
     #expect(!LiveWords.settled(sinceEnd: 1.5, still: 1.5, final: false, words: false) && LiveWords.settled(sinceEnd: 2, still: 2, final: false, words: false))
+    // The first read of a hands-free talk gives up sooner, because the next one brings the words. Words that are there wait as before.
+    #expect(LiveWords.settled(sinceEnd: 0.8, still: 9, final: false, words: false, patience: LiveWords.nudge) && !LiveWords.settled(sinceEnd: 0.7, still: 9, final: false, words: false, patience: LiveWords.nudge))
+    #expect(!LiveWords.settled(sinceEnd: 0.9, still: 0.1, final: false, words: true, patience: LiveWords.nudge))
 }
 
 @Test func wordsBeforeAPauseStay() {

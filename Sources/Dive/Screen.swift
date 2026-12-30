@@ -161,6 +161,8 @@ actor Screen {
         return false
     }
 
+    func frame(_ front: Front) -> CGRect? { window(front).flatMap { rect(read($0, [kAXPositionAttribute, kAXSizeAttribute]), 0) } }
+
     /// Where things are in the window. It changes when the page moves, and says nothing about the content.
     func layout(_ pid: pid_t) -> Int? { layout(Front(pid: pid, name: "", bundle: "")) }
     func layout(_ front: Front) -> Int? {

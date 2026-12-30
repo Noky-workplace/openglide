@@ -354,6 +354,8 @@ private final class NoBrain: Brain {
     private var nerve: Brain?
     /// The same small AI once more, so a question about newer words never waits for the one before it.
     private var nerve2: Brain?
+    /// Says whether what the owner looks for is on the screen, while the page scrolls.
+    private var seeker: Brain?
     /// Quick first step: on until the owner switches it off.
     @Published var reflex = !testing && (UserDefaults.standard.object(forKey: "reflex") as? Bool ?? true) { didSet {
         if !testing { UserDefaults.standard.set(reflex, forKey: "reflex") }
@@ -377,7 +379,7 @@ private final class NoBrain: Brain {
         guard !foreseeOff, !reflexOff, nerve != nil, !running, question == nil, ahead.did.isEmpty, ahead.foreseen.count < (paused ? Reflex.mostEarly : Reflex.mostTalking), ahead.foreseen[key] == nil, ahead.touches == touches,
               Han.count(key) >= 2, OpenTalk.kind(text) == .request, OpenTalk.pause(after: text) < 1, !OpenTalk.points(text), !OpenTalk.corrects(text), let first = early else { return }
         var r = router
-        if r.match(text, now: ProcessInfo.processInfo.systemUptime) != nil { return }
+        if r.match(text, now: ProcessInfo.processInfo.systemUptime) != nil || seeks(text) { return }
         let id = ahead.id
         Task { [weak self] in
             guard let shot = await first.value, let self, self.ahead.id == id, self.ahead.did.isEmpty, self.ahead.foreseen[key] == nil, self.ahead.foreseen.count < Reflex.mostEarly,
@@ -518,7 +520,7 @@ private final class NoBrain: Brain {
         cloud.onLate = { [weak self] text in if let self, self.handsFree, !text.isEmpty, self.parts.isEmpty { self.foresee(self.whole(text)) } }
         cloud.onSettling = { [weak self] text in if self?.handsFree == true { self?.mic.settling(text) } }
         mic.onDropped = { [weak self] why, seconds, top, floor in
-            self?.write(["lane": "dropped", "why": why, "seconds": (seconds * 10).rounded() / 10, "loudest": Double((top * 10000).rounded() / 10000), "room": Double((floor * 10000).rounded() / 10000), "at": Int(Date().timeIntervalSince1970)])
+            self?.write(["lane": "dropped", "why": why, "seconds": (seconds * 10).rounded() / 10, "loudest": Double((top * 10000).rounded() / 10000), "room": Double((floor * 10000).rounded() / 10000), "ear": self?.cloud.trouble ?? "", "connections": self?.cloud.opened ?? 0, "version": Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "", "at": Int(Date().timeIntervalSince1970)])
         }
         cloud.onProblem = { [weak self] m in self?.tell(m) }
         cloud.onSound = { [weak self] s, last in self?.sightHears(s, last) }
@@ -812,6 +814,7 @@ private final class NoBrain: Brain {
         scout?.stop(); scout = nil; scoutMisses = 0; scouting = false
         thinker?.stop(); thinker = nil
         readyExtra()
+        seeker?.stop(); seeker = nil
         guard ai.kind == .claude, !testing else { return }
         newScout()
         guard !ai.thinksFirst else { return }
@@ -865,6 +868,7 @@ private final class NoBrain: Brain {
         case .steps(let steps)?: if case .open(let name)? = steps.first, apps.find(name) == nil { break }; fallthrough
         default: ahead.miss = "router"; return
         }
+        if seeks(text) { ahead.miss = "seek"; return }
         let id = ahead.id, opening = ahead.shot, first = early
         Task { [weak self] in
             var base: Shot? = if let opening { await opening.value } else { await first?.value }
@@ -1279,7 +1283,7 @@ private final class NoBrain: Brain {
         readyScout()
     }
 
-    func shutdown() { gaze.stop(); mic.stop(); stop(); fast.stop(); spare.stop(); strong.stop(); extra?.stop(); scout?.stop(); nerve?.stop(); nerve2?.stop(); thinker?.stop(); parakeet.stop(); cloud.stop(); eye.stop() }
+    func shutdown() { gaze.stop(); mic.stop(); stop(); fast.stop(); spare.stop(); strong.stop(); extra?.stop(); scout?.stop(); nerve?.stop(); nerve2?.stop(); seeker?.stop(); thinker?.stop(); parakeet.stop(); cloud.stop(); eye.stop() }
 
     // MARK: connected voice model (VoiceLink)
 
@@ -1631,6 +1635,14 @@ private final class NoBrain: Brain {
             // "Then click the first link" is about the window of the request before it.
             if let h = job.after.last?.home { settle(in: h) }
         }
+        // "Open Notes" alone is done when Notes is open. Reading its window can take long while it starts: 37 seconds once on the owner's Mac (2026-12-30).
+        if job.earlier.isEmpty, job.after.isEmpty, ahead.names.count == 1, case .steps(let steps)? = router.match(text, now: ProcessInfo.processInfo.systemUptime), steps.count == 1,
+           case .open(let name)? = steps.first, ahead.names == [name.searchKey] {
+            job.deciding = nil; supersede(); mark.lane = "live"
+            for _ in 0..<400 where ahead.box.app == nil { try await sleepMS(20) }
+            opened = ahead.box.app
+            return log()
+        }
         if !ahead.did.isEmpty { _ = await ahead.shot?.value; opened = ahead.box.app }
         // Remember the window now. Another request can bring its own to the front a moment later.
         let first = await here()
@@ -1681,7 +1693,7 @@ private final class NoBrain: Brain {
         }
         // Parts that name an app or a control exactly need no AI. It gets the rest, and is told what is done.
         let done = job.earlier.isEmpty && ahead.did.isEmpty ? try await quick(text, early) : (did: [], all: false, shot: nil)
-        if done.all { mark.lane = "instant"; return log() }
+        if done.all { if mark.lane != "seek" { mark.lane = "instant" }; return log() }
         if !done.did.isEmpty {
             mark.quick = done.did.count
             return try await plan(text, try await look(), did: job.trail + done.did)
@@ -1780,12 +1792,83 @@ private final class NoBrain: Brain {
                 case .app(let name)?: if try await open(name) { ok = true } else { ok = try await click(name, bare: false) }
                 case .control(let name)?: if try await click(name, bare: false) { ok = true } else { ok = try await open(name) }
                 case .only(let name, let bare)?: ok = try await click(name, bare: bare, rows: !bare)
+                case nil where Seek.goal(part) != nil && canSeek(part):
+                    guard let goal = Seek.goal(part) else { ok = false; break }
+                    let found = try await seek(goal)
+                    // Without it the rest, such as "play it", means nothing.
+                    guard let found else { return (did, true, shot) }
+                    did.append(found); shot = nil; expect = { _ in false }; ok = true
                 case nil: ok = false
                 }
             } catch is Miss { return (did, false, shot) }
             if !ok { return (did, false, shot) }
         }
         return (did, true, shot)
+    }
+
+    /// Watches the page go by for "scroll until you find ...". Made when such an order is first heard.
+    private func readySeeker() {
+        guard seeker == nil, ai.kind == .claude else { return }
+        seeker = ClaudeSession(model: Seek.model, quick: true, folder: Self.folder, rules: Seek.rules, oneLine: true, effort: "low"); seeker?.warm()
+    }
+    /// The owner is saying such an order, so no plan of the big model is needed for it.
+    private func seeks(_ text: String) -> Bool {
+        guard ai.kind == .claude, Quick.parts(text).contains(where: { Seek.goal($0) != nil }) else { return false }
+        readySeeker()
+        return true
+    }
+    /// Other AIs find it by its words only, so with one word it stays with their own plan.
+    private func canSeek(_ part: String) -> Bool {
+        if ai.kind == .claude { return true }
+        guard let g = Seek.goal(part) else { return false }
+        return Seek.literal(g, in: [Target(role: "link", label: g.what)]) != nil
+    }
+
+    /// Scrolls until what the owner looks for shows. Returns what was done, or nil when it never came. It only scrolls: nothing on the page is pressed.
+    private func seek(_ goal: Seek.Goal) async throws -> String? {
+        job.deciding = nil; supersede(); mark.lane = "seek"
+        readySeeker()
+        show("Looking for \(goal.what)")
+        var seen = Set<String>(), stuck = 0
+        func read() async throws -> (shot: Shot, items: [Target]) {
+            let s = try await look()
+            let labels = Set(s.targets.map { $0.label.searchKey })
+            let texts = await words(s).filter { !labels.contains($0.searchKey) }.map { Target(role: "text", label: $0) }
+            return (s, Seek.items(s.targets + texts, new: &seen))
+        }
+        var (shot, items) = try await read()
+        // A page that was just opened fills a moment later.
+        for _ in 0..<16 where items.count < 8 { try await sleepMS(250); let more = try await read(); shot = more.shot; items += more.items }
+        for _ in 0..<Seek.most {
+            try Task.checkCancellation()
+            mark.rounds += 1
+            var hit = Seek.literal(goal, in: items)
+            if hit == nil, !items.isEmpty, let seeker {
+                let from = ContinuousClock.now
+                for try await line in Step.pieces(seeker.lines(for: Seek.turn(goal, app: shot.app, items: items))) where !line.trimmed.isEmpty { hit = Seek.hit(line, in: items); break }
+                if mark.brain == nil { mark.brain = from.duration(to: .now).ms }
+                seeker.forget()
+            }
+            try Task.checkCancellation()
+            if let hit {
+                let name = Prompt.quote(items[hit].label, 80)
+                show("Found \(name)"); mark.said = true
+                mark.did.append("found \(name)")
+                return "scrolled until \(items[hit].role) \(name) showed, which is what the owner looks for (\(Prompt.quote(goal.what, 80)))"
+            }
+            // Most of a window at a time, so nothing is jumped over.
+            let height = shot.window.isInfinite ? 700 : shot.window.height
+            let lines = max(6, Int(height * 0.7 / 40))
+            guard let did = try await perform(.scroll(goal.down ? lines : -lines), in: nil) else { throw DiveError("Another app came to the front, so I stopped scrolling.") }
+            // Long pages load more when their end shows.
+            if did.contains("did not move") { stuck += 1; if stuck >= 3 { break }; try await sleepMS(700) } else { stuck = 0 }
+            let before = shot
+            (shot, items) = try await read()
+            for _ in 0..<4 where items.isEmpty || Self.same(before, shot) { try await sleepMS(150); let more = try await read(); shot = more.shot; items += more.items; if stuck > 0 { break } }
+        }
+        let text = stuck >= 3 ? "I scrolled to the \(goal.down ? "end" : "top") and did not see \(goal.what)." : "I scrolled a long way and did not see \(goal.what)."
+        show(text); tell(text); mark.said = true
+        return nil
     }
 
     private static func center() -> Front? {
@@ -2345,7 +2428,13 @@ private final class NoBrain: Brain {
     }
 
     /// Returns a short record of the step, or nil when the screen moved and it needs a new plan.
+    /// Does one step, and keeps what came of it for the list on Home and the report.
     private func perform(_ step: Step, in shot: Shot?) async throws -> String? {
+        let did = try await carryOut(step, in: shot)
+        if let did, mark.did.count < 60 { mark.did.append(did) }
+        return did
+    }
+    private func carryOut(_ step: Step, in shot: Shot?) async throws -> String? {
         try Task.checkCancellation()
         var opens = false, page: (url: URL, app: URL, fresh: Bool, window: Front?)?
         switch step {
@@ -2511,14 +2600,31 @@ private final class NoBrain: Brain {
             try Input.key(keys); mark.acted(since: job.released)
             return "pressed \(keys.joined(separator: "+"))"
         case .scroll(let lines):
-            let window = shot?.window ?? .infinite
+            // Without the window's place the wheel turned wherever the pointer happened to be, also over another app.
+            var window = shot?.window ?? .infinite
+            if window.isInfinite, let f = await screen.frame(front) { window = f }
+            try same(front)
+            // A long page can move without a change in the first few hundred places, so the controls count too.
+            let before = await screen.layout(front), listed = if let shot { shot.targets } else { await screen.scan(front)?.targets ?? [] }
             try same(front)
             mark.acted(since: job.released)
-            let before = shot == nil ? nil : await screen.layout(front)
             try await Input.scroll(lines, in: window)
             if let before {
-                try await sleepMS(180)
-                if await screen.layout(front) == before { return "scrolled \(lines), but the page did not move: that is its end" }
+                func still() async throws -> Bool {
+                    try await sleepMS(180)
+                    if await screen.layout(front) != before { return false }
+                    return listed.isEmpty ? true : await screen.scan(front)?.targets == listed
+                }
+                var stuck = try await still()
+                if stuck {
+                    // The pointer may be over a side bar or a bar in front of the page.
+                    try same(front); try Input.center(window); try await sleepMS(30)
+                    try Input.nudge(lines * 40); stuck = try await still()
+                }
+                if stuck, await screen.focus(front.pid)?.isField != true {
+                    try same(front); try Input.key([lines > 0 ? "pagedown" : "pageup"]); stuck = try await still()
+                }
+                if stuck { return "scrolled \(lines), but the page did not move: that is its end" }
             }
             return "scrolled \(lines)"
         case .glide(let down, let toEnd):
@@ -2645,7 +2751,11 @@ private final class NoBrain: Brain {
         var scouts = 0, scouted = false, scoutEnd = "", scoutMS = 0.0
         /// Rounds that had the strong AI's thoughts.
         var advised = 0
-        mutating func acted(since t: ContinuousClock.Instant) { steps += 1; if first == nil { first = t.duration(to: .now).ms } }
+        /// What each step did, in words.
+        var did: [String] = []
+        /// When each step ran, in ms after the last word.
+        var times: [Int] = []
+        mutating func acted(since t: ContinuousClock.Instant) { steps += 1; let ms = t.duration(to: .now).ms; times.append(Int(ms)); if first == nil { first = ms } }
     }
     private var mark: Mark { get { job.mark } set {
         if testing, newValue.first != nil, newValue.steps == job.mark.steps + 1 { acts.append((.now, planned.last ?? request)) }
@@ -2692,7 +2802,7 @@ private final class NoBrain: Brain {
         if job.live != nil { row["instant"] = true; if let i = mark.instant { row["instant_lead_ms"] = Int(i) } }
         if mark.split > 0 { row["split"] = mark.split }
         lastTiming = row
-        remember(Heard(id: job.id, words: request, steps: trail, line: job.line, answered: mark.said, ignored: mark.ignored, failed: mark.failed, stopped: mark.stopped, cut: mark.cut))
+        remember(Heard(id: job.id, words: request, steps: trail.contains { !$0.hasPrefix("note:") } ? trail : mark.did, line: job.line, answered: mark.said, ignored: mark.ignored, failed: mark.failed, stopped: mark.stopped, cut: mark.cut, listening: mark.speech, thinking: mark.brain, first: mark.first, total: job.released.duration(to: .now).ms, times: mark.times), row)
         // Words that were left alone were not part of this conversation.
         if !mark.ignored {
             let end = mark.failed ? "failed" : mark.stopped ? "the owner stopped it" : "done"
@@ -2706,11 +2816,11 @@ private final class NoBrain: Brain {
     }
 
     /// The newest first. Memory only, unless the owner keeps them in a file.
-    private func remember(_ h: Heard) {
+    private func remember(_ h: Heard, _ timing: [String: Any]) {
         heardLately.removeAll { $0.id == h.id }
         heardLately.insert(h, at: 0)
         if heardLately.count > Heard.most { heardLately.removeLast() }
-        if keepsWords { write(h.row(at: Int(Date().timeIntervalSince1970), version: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "", by: handsFree ? ear.name : voice.heardBy), to: "words.jsonl") }
+        if keepsWords { write(h.row(timing: timing, at: Int(Date().timeIntervalSince1970), version: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "", by: handsFree ? ear.name : voice.heardBy), to: "words.jsonl") }
     }
 
     private func write(_ row: [String: Any], to name: String = "timings.jsonl") {
