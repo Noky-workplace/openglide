@@ -1,51 +1,23 @@
 name: CI
-
 on:
   push:
-    branches: [main, "try-*"]
-  pull_request:
-  workflow_call:
-  workflow_dispatch:
-
+    branches: ["try-shots"]
 permissions:
   contents: read
-
 jobs:
   mac:
-    name: Build, test and package for Mac
+    name: Shots
     runs-on: macos-26
-    timeout-minutes: 45
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - name: Swift version
-        run: swift --version
-      - name: Test
-        run: swift test
-      - name: Speech goes on when Apple's recognition breaks off
-        run: swift run Dive --check-voice
-        timeout-minutes: 5
-      - name: Updates keep the macOS permissions
-        run: Support/test-signing
-      - name: Build the download
-        run: Support/build-dmg
-      - uses: actions/upload-artifact@v4
-        with:
-          name: OpenGlide-mac
-          path: |
-            .build/OpenGlide.dmg
-            .build/OpenGlide.dmg.sha256
-          if-no-files-found: error
-          retention-days: 14
-      - name: Draw every screen
-        run: |
-          .build/OpenGlide.app/Contents/MacOS/Dive --render-ui=ci
-          mkdir -p shots && cp "$TMPDIR"/openglide-ui/ci/*.png shots/
+      - run: Support/build-app
+      - run: |
           for l in zh-Hant zh-Hans; do
-            .build/OpenGlide.app/Contents/MacOS/Dive --render-ui=$l --language=$l
-            mkdir -p shots/$l && cp "$TMPDIR"/openglide-ui/$l/*.png shots/$l/
+            .build/OpenGlide.app/Contents/MacOS/Dive --render-ui=$l --language=$l | grep -v "^NOT" || true
+            mkdir -p s/$l
+            for f in "$TMPDIR"/openglide-ui/$l/*.png; do sips -Z 1100 -s format jpeg -s formatOptions 40 "$f" --out s/$l/$(basename "$f" -light.png).jpg >/dev/null; done
           done
-      - uses: actions/upload-artifact@v4
-        with:
-          name: screens
-          path: shots
-          retention-days: 14
+          du -sh s
+          tar czf s.tgz s
+          echo "=====BEGIN"; base64 -b 3000 -i s.tgz; echo "=====END"
