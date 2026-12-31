@@ -53,7 +53,7 @@ public final class ClaudeSession: Brain, @unchecked Sendable {
     /// The effort for Claude Code. Nil leaves it alone, because thinking is off. A quick lane that already runs a strong model
     /// hands hard requests to the same model with more thought.
     static func effort(_ model: String, quick: Bool, deeper: Bool) -> String? { quick ? (thinksFirst(model) ? "low" : nil) : (deeper ? "medium" : "low") }
-    let model: String
+    public let model: String
     private let quick: Bool, effort: String?
     private let folder: URL
     private let system: String

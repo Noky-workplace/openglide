@@ -68,7 +68,12 @@ public struct LiveWords: Sendable {
         if !open.isEmpty { held = open; open = "" }
     }
 
-    public var text: String { (parts + [held, open]).filter { !$0.isEmpty }.reduce("") { $0.isEmpty ? $1 : Han.join($0, $1) } }
+    public var text: String { Self.apart((parts + [held, open]).filter { !$0.isEmpty }.reduce("") { $0.isEmpty ? $1 : Han.join($0, $1) }) }
+
+    /// Gemini sometimes leaves out the space between two sentences: "go to Google Calendar.Then", which would read as one name. "Example.Com" stays.
+    static func apart(_ s: String) -> String {
+        s.replacingOccurrences(of: #"(?<=[a-z]{2}[.?!])(?=[A-Z][a-zA-Z]*)(?!(?:Com|Org|Net|Io|Ai|App|Co|Hk|Cn|Tv|Dev)\b)"#, with: " ", options: .regularExpression)
+    }
 
     /// The words are good enough to act on. Google does not always say that a turn is over, and waiting for it cost two seconds a request.
     /// `sinceEnd`: seconds since the server was told that the owner is done. `still`: seconds since the words last changed.

@@ -34,3 +34,10 @@ private func say(_ content: [String: Any]) -> String { String(decoding: try! JSO
     #expect(sound["realtimeInput"]?["audio"]?["data"].flatMap { Data(base64Encoded: $0) } == Data([0, 0, 0xFF, 0x7F, 0x01, 0x80, 0xFF, 0x7F, 0, 0]))
     #expect(LiveWords.request(key: "a b").url?.scheme == "wss")
 }
+
+@Test func sentencesWithoutASpaceAreTakenApart() {
+    #expect(LiveWords.apart("Go to Google Calendar.Then make a new event.") == "Go to Google Calendar. Then make a new event.")
+    #expect(LiveWords.apart("Open Example.Com and GitHub.com, version 2.5") == "Open Example.Com and GitHub.com, version 2.5" && LiveWords.apart("the U.S.A. map") == "the U.S.A. map")
+    let first = Clauses.split("Go to Google Calendar. Then make a new event and").first
+    #expect(first?.closed == true && Router.plain(first?.text ?? "", bundle: "com.apple.Safari") == [.web("google calendar", "")])
+}

@@ -619,9 +619,22 @@ private func fakeConfig(_ host: String, _ status: Int, _ body: String) -> URLSes
     let hk = "cn-hongkong.dashscope.aliyuncs.com"
     #expect(await ask(hk, path, 400, "{}").error?.contains("400") == true)
     #expect(FakeServer.body(hk + path + "/chat/completions")?["enable_thinking"] == nil)
+    // The other mainland models: thinking off, or little where it cannot be off.
+    func sent(_ host: String, _ model: String) -> [String: Any] { ServerSession.quick(URL(string: "https://\(host)/v1")!, model) }
+    #expect(sent("api.moonshot.cn", "kimi-k3.2-flash")["reasoning_effort"] as? String == "low" && sent("api.moonshot.cn", "kimi-k3.2-flash")["thinking"] == nil)
+    #expect(sent("open.bigmodel.cn", "glm-5.4")["reasoning_effort"] as? String == "low")
+    for (host, model) in [("open.bigmodel.cn", "glm-5v-turbo"), ("ark.cn-beijing.volces.com", "doubao-seed-2-2-turbo-261215"), ("api.minimax.cn", "MiniMax-M3"), ("api.moonshot.cn", "kimi-k2.6")] {
+        #expect((sent(host, model)["thinking"] as? [String: String]) == ["type": "disabled"], "\(model)")
+    }
+    // MiniMax keeps its thoughts out of the answer, also when it refused to skip them.
+    #expect(await ask("api.minimax.cn", "/v1", 400, "{}").error?.contains("400") == true)
+    let mini = FakeServer.body("api.minimax.cn/v1/chat/completions")
+    #expect(mini?["thinking"] == nil && mini?["reasoning_split"] as? Bool == true)
     #expect(await ask("plain-server.test", "/v1", 200, good).lines == ["done"])
     let plain = FakeServer.body("plain-server.test/v1/chat/completions")
     #expect(plain != nil && plain?["thinking"] == nil && plain?["enable_thinking"] == nil)
     for p in ModelChoice.presets where p.kind == .api { #expect(KeyHelp.provider(for: URL(string: p.address)) != nil, "\(p.name)") }
     #expect(KeyHelp.key(in: "sk-ant-abcdefghijklmnopqrstuvwxyz", for: URL(string: "https://api.deepseek.com")) == nil)
+    #expect(KeyHelp.key(in: "sk-ant-abcdefghijklmnopqrstuvwxyz", for: URL(string: "https://api.minimax.cn/v1")) == nil)
+    #expect(KeyHelp.key(in: "0123456789abcdef.0123456789", for: URL(string: "https://open.bigmodel.cn/api/paas/v4")) != nil)
 }

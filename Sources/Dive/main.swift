@@ -40,11 +40,11 @@ extension HUDState {
     private var panel: NSPanel!
     private var item: NSStatusItem!
     private var menu: NSMenu!
-    private let modes = [NSMenuItem(title: "Never ask", action: #selector(setMode), keyEquivalent: ""), NSMenuItem(title: "Ask before risky steps", action: #selector(setMode), keyEquivalent: "")]
+    private let modes = [NSMenuItem(title: "", action: #selector(setMode), keyEquivalent: ""), NSMenuItem(title: "", action: #selector(setMode), keyEquivalent: "")]
     private var watch: [Any] = []
     private var bag = Set<AnyCancellable>()
-    private let hands = NSMenuItem(title: "Keep listening", action: #selector(toggleHands), keyEquivalent: "")
-    private let name = NSMenuItem(title: "Only listen after \"OpenGlide\"", action: #selector(toggleName), keyEquivalent: "")
+    private let hands = NSMenuItem(title: "", action: #selector(toggleHands), keyEquivalent: "")
+    private let name = NSMenuItem(title: "", action: #selector(toggleName), keyEquivalent: "")
     private var home: NSWindow!
 
     func applicationDidFinishLaunching(_: Notification) {
@@ -69,16 +69,21 @@ extension HUDState {
         NotificationCenter.default.publisher(for: NSWindow.willCloseNotification, object: home)
             .sink { _ in MainActor.assumeIsolated { showDockIcon(windowOpen: false) } }.store(in: &bag)
         let bar = NSMenu(), appItem = NSMenuItem(), appMenu = NSMenu()
-        appMenu.addItem(withTitle: "Settings…", action: #selector(showHome), keyEquivalent: ",").target = self
+        func put(_ menu: NSMenu, _ english: String, _ action: Selector, _ key: String, target: AnyObject? = nil) {
+            let item = NSMenuItem(title: "", action: action, keyEquivalent: key)
+            item.target = target; menu.addItem(item); MenuWords.name(item, english)
+        }
+        put(appMenu, "Settings…", #selector(showHome), ",", target: self)
         appMenu.addItem(.separator())
-        appMenu.addItem(withTitle: "Close Window", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
-        appMenu.addItem(withTitle: "Quit OpenGlide", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        put(appMenu, "Close Window", #selector(NSWindow.performClose(_:)), "w")
+        put(appMenu, "Quit OpenGlide", #selector(NSApplication.terminate(_:)), "q")
         appItem.submenu = appMenu
         bar.addItem(appItem)
         // Without this menu, paste does not work in the key and address fields.
-        let editItem = NSMenuItem(), edit = NSMenu(title: "Edit")
+        let editItem = NSMenuItem(), edit = NSMenu()
+        MenuWords.add { edit.title = tr("Edit") }
         for (name, action, key) in [("Cut", #selector(NSText.cut(_:)), "x"), ("Copy", #selector(NSText.copy(_:)), "c"), ("Paste", #selector(NSText.paste(_:)), "v"), ("Select All", #selector(NSText.selectAll(_:)), "a")] {
-            edit.addItem(withTitle: name, action: action, keyEquivalent: key)
+            put(edit, name, action, key)
         }
         editItem.submenu = edit
         bar.addItem(editItem)
@@ -88,37 +93,41 @@ extension HUDState {
         refreshIcon()
         let menu = NSMenu()
         let hold = Self.header("", symbol: "option"); menu.addItem(hold)
+        MenuWords.add { [engine] in if let engine { hold.title = tr("Hold \(engine.talkKey.shortcut.name) and speak") } }
         engine.talkKey.$shortcut.sink { [weak self] s in
-            hold.title = "Hold \(s.name) and speak"
+            hold.title = tr("Hold \(s.name) and speak")
             hold.image = NSImage(systemSymbolName: s == .standard ? "option" : "keyboard", accessibilityDescription: nil)
             // The window and the overlay name the shortcut too.
             DispatchQueue.main.async { self?.engine.objectWillChange.send() }
         }.store(in: &bag)
         menu.addItem(Self.header("Any click or key press stops it", symbol: "stop.circle"))
         menu.addItem(.separator())
-        hands.target = self; hands.image = NSImage(systemSymbolName: "mic", accessibilityDescription: nil); menu.addItem(hands)
-        name.target = self; name.image = NSImage(systemSymbolName: "text.bubble", accessibilityDescription: nil); menu.addItem(name)
+        hands.target = self; hands.image = NSImage(systemSymbolName: "mic", accessibilityDescription: nil); menu.addItem(hands); MenuWords.name(hands, "Keep listening")
+        name.target = self; name.image = NSImage(systemSymbolName: "text.bubble", accessibilityDescription: nil); menu.addItem(name); MenuWords.name(name, "Only listen after \"OpenGlide\"")
         engine.$nameOnly.sink { [name] on in name.state = on ? .on : .off }.store(in: &bag)
         engine.$handsFree.sink { [weak self] on in
             self?.hands.state = on ? .on : .off
             DispatchQueue.main.async { self?.refreshIcon() }
         }.store(in: &bag)
         menu.addItem(.separator())
-        if #available(macOS 14, *) { menu.addItem(.sectionHeader(title: "Risky steps")) }
-        for (n, m) in modes.enumerated() { m.target = self; m.tag = n; menu.addItem(m) }
+        if #available(macOS 14, *) { let risky = NSMenuItem.sectionHeader(title: ""); menu.addItem(risky); MenuWords.name(risky, "Risky steps") }
+        for (n, m) in modes.enumerated() { m.target = self; m.tag = n; menu.addItem(m); MenuWords.name(m, n == 0 ? "Never ask" : "Ask before risky steps") }
         engine.$asks.sink { [modes] on in modes[0].state = on ? .off : .on; modes[1].state = on ? .on : .off }.store(in: &bag)
         menu.addItem(.separator())
-        let show = NSMenuItem(title: "Show OpenGlide", action: #selector(showHome), keyEquivalent: ",")
-        show.target = self; show.image = NSImage(systemSymbolName: "macwindow", accessibilityDescription: nil); menu.addItem(show)
-        let access = NSMenuItem(title: "Accessibility Settings…", action: #selector(settings), keyEquivalent: "")
-        access.target = self; access.image = NSImage(systemSymbolName: "accessibility", accessibilityDescription: nil); menu.addItem(access)
+        let show = NSMenuItem(title: "", action: #selector(showHome), keyEquivalent: ",")
+        show.target = self; show.image = NSImage(systemSymbolName: "macwindow", accessibilityDescription: nil); menu.addItem(show); MenuWords.name(show, "Show OpenGlide")
+        let access = NSMenuItem(title: "", action: #selector(settings), keyEquivalent: "")
+        access.target = self; access.image = NSImage(systemSymbolName: "accessibility", accessibilityDescription: nil); menu.addItem(access); MenuWords.name(access, "Accessibility Settings…")
         menu.addItem(.separator())
-        menu.addItem(withTitle: "Quit OpenGlide", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        put(menu, "Quit OpenGlide", #selector(NSApplication.terminate(_:)), "q")
         self.menu = menu
         // One click starts or stops listening. A right-click, or a click with Control, opens the menu.
         item.button?.target = self; item.button?.action = #selector(clickedIcon)
         item.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
-        item.button?.toolTip = "Click to start or stop listening. Right-click for the menu."
+        MenuWords.add { [weak self] in
+            self?.item.button?.toolTip = tr("Click to start or stop listening. Right-click for the menu.")
+            self?.refreshIcon(); self?.engine.objectWillChange.send()
+        }
         if !testing { Updater.shared.attach(menu); Updater.shared.start() }
 
         StalePermissions.clear(pictures: engine.pictures)
@@ -177,6 +186,7 @@ extension HUDState {
         let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
         item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
         item.isEnabled = false
+        if !title.isEmpty { MenuWords.name(item, title) }
         return item
     }
 
@@ -185,8 +195,8 @@ extension HUDState {
     private func refreshIcon() {
         let (lit, dot, label): (Bool, Mark.Dot, String) = engine.listening ? (true, .solid, "OpenGlide, listening") : engine.running ? (false, .three, "OpenGlide, working")
             : engine.handsFree ? (true, .ring, "OpenGlide, hands-free") : (false, .solid, "OpenGlide")
-        guard item.button?.image?.accessibilityDescription != label else { return }
-        item.button?.image = Mark.menuBar(bars: lit, dot: dot, label: label)
+        guard item.button?.image?.accessibilityDescription != tr(label) else { return }
+        item.button?.image = Mark.menuBar(bars: lit, dot: dot, label: tr(label))
     }
 
     private var asked: String?
@@ -195,7 +205,7 @@ extension HUDState {
         refreshIcon()
         // VoiceOver reads a new question out loud, since the overlay never takes focus.
         if let q = engine.question, q != asked {
-            NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested, userInfo: [.announcement: "OpenGlide asks: \(q)", .priority: NSAccessibilityPriorityLevel.high.rawValue])
+            NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested, userInfo: [.announcement: tr("OpenGlide asks: \(q)"), .priority: NSAccessibilityPriorityLevel.high.rawValue])
         }
         asked = engine.question
         panel.ignoresMouseEvents = engine.question == nil
@@ -1055,6 +1065,19 @@ extension HUDState {
                 try? await sleepMS(4300)
             }
             all.forEach { $0.1.stop() }
+            return rows
+        }
+        // Talk the open microphone hears and that is not for the Mac, between plain orders. The chosen AI, one question each, nothing on screen is touched.
+        if CommandLine.arguments.contains("--talk") {
+            let own = ClaudeSession(model: pick, quick: true, folder: folder, apps: names)
+            own.warm(); try? await sleepMS(9000)
+            for (say, order) in ReflexCases.talk {
+                let a = await ask(own, Prompt.turn(app: "Calendar", targets: cal, request: say, history: [], openMic: true), nil)
+                let quiet: Bool = if case .done? = Step.parse(a.line) { true } else { false }
+                rows.append(["mode": say, "line": a.line, "ms": a.ms, "result": a.ms < 0 ? "no answer" : quiet != order ? "right" : order ? "left alone, wrong" : "answered, wrong"])
+                try? await sleepMS(400); own.forget(); keep(rows)
+            }
+            own.stop()
             return rows
         }
         // Everyday orders in more apps, in English and Chinese, first steps and later ones. Only the small AI, as it is used now.

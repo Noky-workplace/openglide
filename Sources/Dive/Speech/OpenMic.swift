@@ -76,6 +76,8 @@ final class Mono16 {
     /// A talk that came to nothing: why, how long it was, how loud, and how loud the room is. For the timing log, never any words.
     var onDropped: (String, Double, Float, Float) -> Void = { _, _, _, _ in }
     private var top: Float = 0
+    /// What the speech model on this Mac did with a talk Gemini gave nothing for: not asked, not ready, or nothing.
+    private(set) var second = ""
 
     init(_ pick: @escaping () -> Ear) { self.pick = pick; ear = pick() }
 
@@ -234,10 +236,12 @@ final class Mono16 {
             } else if self.tries < 2 { self.asked = false } else {
                 // Gemini gave nothing twice. A real voice gets one more chance with the speech model on this Mac.
                 let loud = self.top >= Self.voice, samples = self.samples
-                if loud, let other = self.spare(), let text = await other.hear(samples, last: true), !text.isEmpty {
+                self.second = loud ? "not ready" : "too quiet"
+                if loud, let other = self.spare() {
+                    let text = await other.hear(samples, last: true) ?? ""
                     guard id == self.turn, self.open else { return }
-                    self.words = text; self.onPartial(text, true)
-                    return
+                    if !text.isEmpty { self.words = text; self.onPartial(text, true); return }
+                    self.second = "nothing"
                 }
                 guard id == self.turn, self.open else { return }
                 self.drop("not heard"); self.clear()

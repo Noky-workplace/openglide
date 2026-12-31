@@ -122,7 +122,7 @@ struct ModelPicker<M: DiveModel>: View {
         Provider(lane: .claudeKey, kind: nil, title: "Claude API key (fast)", detail: "Anthropic directly, billed per token", symbol: "bolt.fill", tint: Color(red: 0.85, green: 0.47, blue: 0.34), badge: nil),
         Provider(lane: .chatgpt, kind: .chatgpt, title: "ChatGPT plan", detail: "Uses your Codex login", symbol: "bubble.left.fill", tint: Color(red: 0.06, green: 0.64, blue: 0.5), badge: "Beta"),
         Provider(lane: .local, kind: .local, title: "Local model", detail: "Private: Ollama or LM Studio on this Mac. Less exact.", symbol: "desktopcomputer", tint: .gray, badge: "Free"),
-        Provider(lane: .api, kind: .api, title: "API key", detail: "OpenAI, OpenRouter, DeepSeek, Qwen or another server", symbol: "key.fill", tint: .purple, badge: "Beta"),
+        Provider(lane: .api, kind: .api, title: "API key", detail: "DeepSeek, Qwen, Kimi, GLM, Doubao, MiniMax, OpenAI, OpenRouter or another server", symbol: "key.fill", tint: .purple, badge: "Beta"),
     ]
 
     var body: some View {
@@ -333,6 +333,7 @@ struct ModelPicker<M: DiveModel>: View {
             Text(label).font(.rowTitle).frame(width: 104, alignment: .leading)
             content()
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, Space.m).padding(.vertical, 9)
     }
 
@@ -370,7 +371,7 @@ struct ModelPicker<M: DiveModel>: View {
     private func setUp(_ script: String) {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("OpenGlide setup \(draft.kind.rawValue).command")
         do {
-            try script.write(to: file, atomically: true, encoding: .utf8)
+            try Chinese.script(script).write(to: file, atomically: true, encoding: .utf8)
             try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: file.path)
             NSWorkspace.shared.open(file)
             message = "Finish the steps in Terminal. OpenGlide switches over when it is ready."
@@ -472,7 +473,7 @@ struct ModelPicker<M: DiveModel>: View {
 
     private func copyPrompt() {
         NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(SetupPrompt.text, forType: .string)
+        NSPasteboard.general.setString(SetupPrompt.text(in: .current), forType: .string)
         form.copied = true
         Task { try? await Task.sleep(nanoseconds: 2_000_000_000); form.copied = false }
     }

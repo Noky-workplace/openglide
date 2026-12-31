@@ -6,7 +6,7 @@ public enum KeyHelp {
         public let name: String
         /// The provider's page where the owner makes a key.
         public let page: URL
-        /// How its keys start, when that is known. Any one of them counts.
+        /// How its keys start, when that is known. Any one of them counts, and none means not known.
         let prefixes: [String]
     }
 
@@ -18,6 +18,10 @@ public enum KeyHelp {
         "dashscope-intl.aliyuncs.com": Provider(name: "Qwen", page: URL(string: "https://modelstudio.console.alibabacloud.com/ap-southeast-1/settings/api-key")!, prefixes: ["sk-"]),
         "cn-hongkong.dashscope.aliyuncs.com": Provider(name: "Qwen", page: URL(string: "https://bailian.console.aliyun.com/cn-hongkong/model/settings/api-key")!, prefixes: ["sk-"]),
         "dashscope.aliyuncs.com": Provider(name: "Qwen", page: URL(string: "https://bailian.console.aliyun.com/cn-beijing/model/settings/api-key")!, prefixes: ["sk-"]),
+        "api.moonshot.cn": Provider(name: "Kimi", page: URL(string: "https://platform.kimi.com/console/api-keys")!, prefixes: []),
+        "open.bigmodel.cn": Provider(name: "GLM", page: URL(string: "https://bigmodel.cn/usercenter/proj-mgmt/apikeys")!, prefixes: []),
+        "ark.cn-beijing.volces.com": Provider(name: "Doubao", page: URL(string: "https://ark.volcengine.com/region:cn-beijing/apiKey")!, prefixes: []),
+        "api.minimax.cn": Provider(name: "MiniMax", page: URL(string: "https://platform.minimax.cn/user-center/basic-information/interface-key")!, prefixes: []),
         "api.anthropic.com": Provider(name: "Anthropic", page: URL(string: "https://platform.claude.com/settings/keys")!, prefixes: ["sk-ant-"]),
     ]
 
@@ -30,9 +34,9 @@ public enum KeyHelp {
         let key = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard (20...512).contains(key.count), key.unicodeScalars.allSatisfy({ $0.isASCII && $0.value > 32 && $0.value < 127 }) else { return nil }
         guard let p = provider(for: server) else { return key }
-        guard p.prefixes.contains(where: key.hasPrefix) else { return nil }
+        guard p.prefixes.isEmpty || p.prefixes.contains(where: key.hasPrefix) else { return nil }
         // An OpenRouter or Anthropic key also starts with "sk-", but it is not a key for these servers.
-        if p.prefixes == ["sk-"], key.hasPrefix("sk-or-") || key.hasPrefix("sk-ant-") { return nil }
+        if p.prefixes.isEmpty || p.prefixes == ["sk-"], key.hasPrefix("sk-or-") || key.hasPrefix("sk-ant-") { return nil }
         return key
     }
 

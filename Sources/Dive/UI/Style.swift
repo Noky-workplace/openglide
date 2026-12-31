@@ -1,4 +1,5 @@
 import AppKit
+import DiveCore
 import SwiftUI
 
 /// Spacing, type and shared pieces for every OpenGlide screen. Change a value here, not in a view.
@@ -79,12 +80,14 @@ struct RowDivider: View {
 /// One line in a settings group: icon, title, a short detail, and a control on the right.
 struct SettingRow<Trailing: View>: View {
     let symbol: String, tint: Color, title: String
+    /// False when the title is the owner's words.
+    let own: Bool
     var detail: String? = nil
     var badge: String? = nil
     @ViewBuilder var trailing: Trailing
 
-    init(_ title: String, symbol: String, tint: Color, detail: String? = nil, badge: String? = nil, @ViewBuilder trailing: () -> Trailing) {
-        self.title = title; self.symbol = symbol; self.tint = tint; self.detail = detail; self.badge = badge; self.trailing = trailing()
+    init(_ title: String, own: Bool = true, symbol: String, tint: Color, detail: String? = nil, badge: String? = nil, @ViewBuilder trailing: () -> Trailing) {
+        self.title = title; self.own = own; self.symbol = symbol; self.tint = tint; self.detail = detail; self.badge = badge; self.trailing = trailing()
     }
 
     var body: some View {
@@ -92,7 +95,7 @@ struct SettingRow<Trailing: View>: View {
             IconTile(symbol: symbol, tint: tint)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: Space.s - 2) {
-                    Text(title).font(.rowTitle)
+                    (own ? Text(title) : Text(verbatim: title)).font(.rowTitle)
                     if let badge { Badge(badge) }
                 }
                 if let detail { Text(detail).font(.rowDetail).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
@@ -132,7 +135,7 @@ struct Badge: View {
     var tint: Color = .secondary
     init(_ text: String, tint: Color = .secondary) { self.text = text; self.tint = tint }
     var body: some View {
-        Text(text.uppercased()).font(.system(size: 9, weight: .bold)).kerning(0.4)
+        Text(verbatim: tr(text).uppercased()).font(.system(size: 9, weight: .bold)).kerning(0.4)
             .padding(.horizontal, 5).padding(.vertical, 2)
             .foregroundStyle(tint)
             .background(tint.opacity(0.12), in: Capsule())

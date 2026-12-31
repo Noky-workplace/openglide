@@ -143,15 +143,25 @@ public final class ServerSession: Brain, @unchecked Sendable {
         let content: Any = picture.map { [["type": "text", "text": turn], ["type": "image_url", "image_url": ["url": $0.link]]] as [[String: Any]] } ?? turn
         var body: [String: Any] = ["model": model, "stream": true, "messages": [["role": "system", "content": system], ["role": "user", "content": content]]]
         if local { body["max_tokens"] = Self.localAnswer }
-        else if !lock.withLock({ thinks }) { body.merge(Self.quick(server)) { $1 } }
+        else {
+            if !lock.withLock({ thinks }) { body.merge(Self.quick(server, model)) { $1 } }
+            // Without this MiniMax writes its thoughts into the answer, where a line such as "open Safari" would run.
+            if server.host?.lowercased() == "api.minimax.cn" { body["reasoning_split"] = true }
+        }
         return body
     }
 
-    /// DeepSeek and Qwen think first unless told not to, and that takes seconds. Each has its own word for it.
-    static func quick(_ server: URL) -> [String: Any] {
+    /// These think first unless told not to, and that takes seconds. Each has its own word for it.
+    /// Kimi K3 and GLM 5.3 and later always think, so they are asked to think little.
+    static func quick(_ server: URL, _ model: String) -> [String: Any] {
         guard let host = server.host?.lowercased() else { return [:] }
-        if host == "api.deepseek.com" { return ["thinking": ["type": "disabled"]] }
-        return host.hasSuffix(".aliyuncs.com") ? ["enable_thinking": false] : [:]
+        let off: [String: Any] = ["thinking": ["type": "disabled"]], little: [String: Any] = ["reasoning_effort": "low"], name = model.lowercased()
+        switch host {
+        case "api.moonshot.cn", "api.moonshot.ai": return name.hasPrefix("kimi-k2") ? off : little
+        case "open.bigmodel.cn": return name.hasPrefix("glm-5.3") || name.hasPrefix("glm-5.4") ? little : off
+        case "api.deepseek.com", "ark.cn-beijing.volces.com", "api.minimax.cn": return off
+        default: return host.hasSuffix(".aliyuncs.com") ? ["enable_thinking": false] : [:]
+        }
     }
 
     private func ask(_ turn: String, _ picture: Glimpse?, warm: Bool = false, _ say: (String) -> Void) async throws {
@@ -168,7 +178,7 @@ public final class ServerSession: Brain, @unchecked Sendable {
         switch (answer as? HTTPURLResponse)?.statusCode ?? 0 {
         case 200: break
         // Some models always think and refuse the order not to. From here on they are asked without it.
-        case 400 where !local && !Self.quick(server).isEmpty && lock.withLock({ defer { thinks = true }; return !thinks }):
+        case 400 where !local && !Self.quick(server, model).isEmpty && lock.withLock({ defer { thinks = true }; return !thinks }):
             return try await ask(turn, picture, warm: warm, say)
         case 400 where native: throw BrainError("The local model could not take this request. It may be too long for the model, or the model cannot chat.")
         case 401, 403: throw BrainError("The AI server did not accept the key.")
