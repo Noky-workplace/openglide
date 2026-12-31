@@ -1,4 +1,5 @@
 import AppKit
+import DiveCore
 import SwiftUI
 
 /// Spacing, type and shared pieces for every OpenGlide screen. Change a value here, not in a view.
