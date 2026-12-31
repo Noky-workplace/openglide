@@ -18,7 +18,7 @@ jobs:
           system_profiler SPDisplaysDataType | grep -i resolution || true
           osascript -e 'tell application "System Events" to set visible of every process whose name is not "Finder" to false' || true
           open -a Calculator; sleep 5; osascript -e 'quit app "Calculator"' || true
-          open -a Safari "https://github.com/Noky-workplace/openglide"; sleep 15; screencapture -x film/page.png
+          open -a Safari "https://en.wikipedia.org/wiki/Parachuting"; sleep 15; screencapture -x film/page.png
           python3 -c "import time;print(time.time())" > film/start
           screencapture -v -V 95 film/raw.mov & r=$!
           sleep 2
