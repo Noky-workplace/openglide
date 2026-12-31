@@ -1,0 +1,36 @@
+name: Demo film
+# Films typed orders that need no AI on a GitHub Mac.
+on:
+  push:
+    branches: [demo-video]
+permissions:
+  contents: read
+jobs:
+  film:
+    runs-on: macos-26
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - run: swift build
+      - name: Film
+        run: |
+          mkdir -p ~/.local/bin film; cp Support/test/stand-in-claude ~/.local/bin/claude
+          system_profiler SPDisplaysDataType | grep -i resolution || true
+          osascript -e 'tell application "System Events" to set visible of every process whose name is not "Finder" to false' || true
+          open -a Calculator; sleep 5; osascript -e 'quit app "Calculator"' || true
+          open -a Safari; sleep 8
+          python3 -c "import time;print(time.time())" > film/start
+          screencapture -v -V 95 film/raw.mov & r=$!
+          sleep 2
+          .build/debug/Dive --bench-demo & p=$!
+          wait $r || true
+          screencapture -x film/end.png || true
+          kill $p 2>/dev/null || true
+          cp ~/Library/Logs/OpenGlide/bench.json film/ || true; cat film/bench.json; ls -la film
+          cat ~/stand-in.jsonl 2>/dev/null | head -5
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: film
+          path: film
+          retention-days: 14

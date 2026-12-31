@@ -326,6 +326,7 @@ extension HUDState {
         if CommandLine.arguments.contains("--bench-hands") { rows = await hands(engine); return save(rows) }
         if CommandLine.arguments.contains("--bench-orders") { rows = await orders(engine); return save(rows) }
         if CommandLine.arguments.contains("--bench-phone") { rows = await phone(engine); return save(rows) }
+        if CommandLine.arguments.contains("--bench-demo") { rows = await demo(engine); return save(rows) }
         if CommandLine.arguments.contains("--bench-apps") { rows = await others(engine); return save(rows) }
         if CommandLine.arguments.contains("--bench-dial") { return save(await dial()) }
         if CommandLine.arguments.contains("--bench-typed") { rows = await typed(engine); return save(rows) }
@@ -759,6 +760,23 @@ extension HUDState {
     }
 
     /// Orders in other apps of a new Mac that should need no AI. For the test Macs of GitHub: it opens windows and tabs and leaves them open.
+    /// Orders for the demo film. All of them run without any AI. Each row has the clock time of the order, for the captions.
+    private static func demo(_ engine: Engine) async -> [[String: Any]] {
+        var rows: [[String: Any]] = []
+        engine.asks = false; engine.reflexOff = true
+        try? await sleepMS(3000)
+        for order in ["打开计算器，按七，再按八", "打开系统设置，点击 Displays", "打开 Safari", "打开 GitHub", "往下滚动", "滚动到底部", "滚动到顶部", "打开新标签页", "关闭这个标签页", "打开日历"] {
+            let from = Date().timeIntervalSince1970
+            engine.order(order)
+            for _ in 0..<800 where engine.running { try? await sleepMS(25) }
+            var row: [String: Any] = ["mode": order, "from": from, "to": Date().timeIntervalSince1970, "status": engine.status, "ai": engine.lastTiming["rounds"] ?? 0, "front": Front.current()?.name ?? "none"]
+            for k in ["lane", "first_action_ms", "total_ms"] { row[k] = engine.lastTiming[k] }
+            rows.append(row)
+            try? await sleepMS(3500)
+        }
+        return rows
+    }
+
     private static func others(_ engine: Engine) async -> [[String: Any]] {
         var rows: [[String: Any]] = []
         let finder = "com.apple.finder", safari = "com.apple.Safari", settings = "com.apple.systempreferences", edit = "com.apple.TextEdit", maps = "com.apple.Maps", calc = "com.apple.calculator"
