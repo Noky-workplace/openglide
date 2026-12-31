@@ -4,7 +4,7 @@ on:
   push:
     branches: [demo-video]
 permissions:
-  contents: read
+  contents: write
 jobs:
   film:
     runs-on: macos-26
@@ -28,9 +28,10 @@ jobs:
           kill $p 2>/dev/null || true
           cp ~/Library/Logs/OpenGlide/bench.json film/ || true; cat film/bench.json; ls -la film
           cat ~/stand-in.jsonl 2>/dev/null | head -5
-      - uses: actions/upload-artifact@v4
+      - name: Keep the film on its own branch
         if: always()
-        with:
-          name: film
-          path: film
-          retention-days: 14
+        run: |
+          cd film; [ -f raw.mov ] && ffmpeg -v error -y -i raw.mov -c:v libx264 -crf 20 -preset fast -an raw.mp4 || (brew install -q ffmpeg && ffmpeg -v error -y -i raw.mov -c:v libx264 -crf 20 -preset fast -an raw.mp4) || true
+          [ -f raw.mp4 ] && rm -f raw.mov; ls -la
+          git init -q -b demo-out; git config user.name github-actions; git config user.email github-actions@users.noreply.github.com
+          git add -A; git commit -qm "Film of the demo orders"; git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" demo-out
