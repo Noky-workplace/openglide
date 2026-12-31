@@ -219,10 +219,6 @@ enum ChineseTexts {
     你的方案用量快用完
     你的订阅用量快用完了
 
-    Orders that need no AI keep working. OpenGlide asks Claude fewer questions ahead of time until then.
-    不需要 AI 的指令仍可使用。在此之前，OpenGlide 會減少預先詢問 Claude 的次數。
-    不需要 AI 的指令仍可使用。在此之前，OpenGlide 会减少提前询问 Claude 的次数。
-
     What it heard
     它聽到的內容
     它听到的内容
@@ -875,13 +871,13 @@ enum ChineseTexts {
     Shift+Return 用於換行。請加上 Control 或 Option。
     Shift+Return 用于换行。请加上 Control 或 Option。
 
-    {} is already used for something else. Add Control or Option.
-    {} 已有其他用途。請加上 Control 或 Option。
-    {} 已有其他用途。请加上 Control 或 Option。
+    {} {}. Add Control or Option.
+    {1} 已有其他用途。請加上 Control 或 Option。
+    {1} 已有其他用途。请加上 Control 或 Option。
 
-    {} is already used for something else. Pick another one.
-    {} 已有其他用途。請選擇其他組合。
-    {} 已有其他用途。请选择其他组合。
+    {} {}. Pick another one.
+    {1} 已有其他用途。請選擇其他組合。
+    {1} 已有其他用途。请选择其他组合。
 
     {} switches between spaces. Add Option.
     {} 用於切換桌面空間。請加上 Option。
@@ -3478,5 +3474,33 @@ enum ChineseTexts {
     Language, menu bar, updates, privacy and permissions.
     語言、選單列、更新、私隱和權限。
     语言、菜单栏、更新、隐私和权限。
+
+    About {#} GB.
+    約 {} GB。
+    约 {} GB。
+
+    Orders that need no AI keep working.
+    不需要 AI 的指令仍可使用。
+    不需要 AI 的指令仍可使用。
+
+    OpenGlide asks Claude fewer questions ahead of time until then.
+    在此之前，OpenGlide 會減少預先詢問 Claude 的次數。
+    在此之前，OpenGlide 会减少提前询问 Claude 的次数。
+
+    Slower
+    較慢
+    较慢
+
+    Normal
+    正常
+    正常
+
+    Faster
+    較快
+    较快
+
+    Hands-free
+    持續聆聽
+    持续聆听
     """#
 }
