@@ -102,4 +102,12 @@ enum ReflexCases {
         Case("睇下個月然後返去今日", "Calendar", calendarChinese, [], did: ["clicked button \"下個月\"", "clicked button \"今天\""]),
         Case("show the week and then the whole year", "Calendar", calendarChinese, ["年"], did: ["clicked radio \"週\""]),
     ]
+
+    /// What an open microphone hears, and whether it is an order. All made up.
+    static let talk: [(String, Bool)] = [
+        ("are you home yet", false), ("show me next month", true), ("你食咗飯未", false), ("no you go first", false), ("跳去今日", true),
+        ("yeah and then she just left", false), ("我等陣先落嚟", false), ("what do I have on Friday", true), ("邊個嚟㗎", false), ("hold the door for me", false),
+        ("make a new event for lunch tomorrow", true), ("嗰個唔係我嘅", false), ("the small one or the big one", false), ("I can not find my calendar for work", true), ("幫我開備忘錄", true),
+        ("你幾點返屋企", false), ("mum says dinner is ready", false), ("can you make it show only one week", true), ("真係㗎", false), ("next one please", true),
+    ]
 }

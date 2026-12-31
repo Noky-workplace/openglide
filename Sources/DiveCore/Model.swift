@@ -373,7 +373,7 @@ public enum Prompt {
         turn.hasPrefix(ahead.range(of: "\nPictures: ", options: .backwards).map { ahead[..<$0.lowerBound] } ?? ahead[...])
     }
 
-    static let mic = "\nThe request came from an always-on microphone. Anything that can be read as an instruction, a question, a wish, or an opinion about what is on this Mac is for you, even when it is short, casual or partly misheard: do it. If you cannot tell what to do, say one short question. When you are not sure the words are for this Mac, do only what can be undone: never send, post, pay or delete. Output only done when it is plainly talk between people, thinking aloud, or a video."
+    static let mic = "\nThe request came from an always-on microphone. Anything that can be read as an instruction, a question, a wish, or an opinion about what is on this Mac is for you, even when it is short, casual or partly misheard: do it. Other people talk near it too, and it writes noise as words. Words that ask nothing of a Mac are not for you: where someone is, who goes first, half a thought, a reply to somebody (\"are you downstairs\", \"after you\", \"that one, no\", \"你到咗未\", \"我嚟先\"). For those output only done: never answer them, explain them or ask what they mean. Say one short question only when it is plainly an order for this Mac and you cannot tell which thing it is about. When you are not sure the words are for this Mac, do only what can be undone: never send, post, pay or delete. The same goes for thinking aloud and videos: only done."
 
     /// All notes and the newest steps, so a long request stays quick to read.
     public static func recent(_ history: [String]) -> [String] {

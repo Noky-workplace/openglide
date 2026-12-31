@@ -1057,6 +1057,19 @@ extension HUDState {
             all.forEach { $0.1.stop() }
             return rows
         }
+        // Talk the open microphone hears and that is not for the Mac, between plain orders. The chosen AI, one question each, nothing on screen is touched.
+        if CommandLine.arguments.contains("--talk") {
+            let own = ClaudeSession(model: pick, quick: true, folder: folder, apps: names)
+            own.warm(); try? await sleepMS(9000)
+            for (say, order) in ReflexCases.talk {
+                let a = await ask(own, Prompt.turn(app: "Calendar", targets: cal, request: say, history: [], openMic: true), nil)
+                let quiet: Bool = if case .done? = Step.parse(a.line) { true } else { false }
+                rows.append(["mode": say, "line": a.line, "ms": a.ms, "result": a.ms < 0 ? "no answer" : quiet != order ? "right" : order ? "left alone, wrong" : "answered, wrong"])
+                try? await sleepMS(400); own.forget(); keep(rows)
+            }
+            own.stop()
+            return rows
+        }
         // Everyday orders in more apps, in English and Chinese, first steps and later ones. Only the small AI, as it is used now.
         if CommandLine.arguments.contains("--wide") {
             low.warm(); try? await sleepMS(9000)

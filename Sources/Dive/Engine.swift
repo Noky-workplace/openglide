@@ -487,7 +487,7 @@ private final class NoBrain: Brain {
     private(set) var released = ContinuousClock.now
     private var heardAt = ContinuousClock.now
     /// The click that answers a question must not count as taking over.
-    private var grace = ContinuousClock.now
+    private var grace = ContinuousClock.now, touchedAt = ContinuousClock.now
     private(set) var lastTiming: [String: Any] = [:]
     /// Test mode only: the first words of a line that could not be read.
     /// Gemini gave words for the talk that is going on.
@@ -545,7 +545,7 @@ private final class NoBrain: Brain {
         cloud.onLate = { [weak self] text in if let self, self.handsFree, !text.isEmpty, self.parts.isEmpty { self.foresee(self.whole(text)) } }
         cloud.onSettling = { [weak self] text in if self?.handsFree == true { self?.mic.settling(text) } }
         mic.onDropped = { [weak self] why, seconds, top, floor in
-            self?.write(["lane": "dropped", "why": why, "seconds": (seconds * 10).rounded() / 10, "loudest": Double((top * 10000).rounded() / 10000), "room": Double((floor * 10000).rounded() / 10000), "ear": self?.cloud.trouble ?? "", "connections": self?.cloud.opened ?? 0, "version": Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "", "at": Int(Date().timeIntervalSince1970)])
+            self?.write(["lane": "dropped", "why": why, "second_ear": self?.mic.second ?? "", "seconds": (seconds * 10).rounded() / 10, "loudest": Double((top * 10000).rounded() / 10000), "room": Double((floor * 10000).rounded() / 10000), "ear": self?.cloud.trouble ?? "", "connections": self?.cloud.opened ?? 0, "version": Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "", "at": Int(Date().timeIntervalSince1970)])
         }
         cloud.onProblem = { [weak self] m in self?.tell(m) }
         cloud.onSound = { [weak self] s, last in self?.sightHears(s, last) }
@@ -748,9 +748,24 @@ private final class NoBrain: Brain {
         if heldSince.duration(to: .now) < .seconds(8) { quietUntil = max(quietUntil, .now + .milliseconds(text.isEmpty ? 700 : 1500)) }
     }
 
+    /// The model behind a session, for the timing log.
+    private func called(_ b: Brain) -> String {
+        if let c = b as? ClaudeSession { return c.model }
+        if let made = backupMade, made === b { return usesGPT ? ModelChoice.smallGPT : GeminiSession.quickModel }
+        return ai.model.isEmpty ? ai.kind.rawValue : ai.model
+    }
+
+    /// A click or key while the owner talks makes the early look at the screen old. Nothing was started from it yet, so it begins again on the screen as it is now.
+    private func lookAgain() {
+        guard handsFree, ahead.touches != touches, touchedAt.duration(to: .now) > .milliseconds(300), !running, waiting.isEmpty, question == nil, parts.isEmpty, !said.hushed else { return }
+        early?.cancel(); early = nil
+        headStart()
+    }
+
     /// The words so far. Opens the apps named first, and lets the AI think about the rest early.
     private func partial(_ text: String, paused: Bool) {
         if handsFree, nameOnly, calledUntil < .now, OpenTalk.direct(text) == nil { return }
+        lookAgain()
         // In instant mode the next words belong to the parts that already run.
         if running, handsFree, !speaker.isSpeaking, !said.open { holdStill(text) }
         defer { if instant { instantly(text, paused: paused) } }
@@ -866,7 +881,7 @@ private final class NoBrain: Brain {
 
     /// Early thoughts, on words that may still grow. A second try only when many words came after the first.
     private func takeCounsel(_ text: String, _ shot: Shot) {
-        if weak, Several.removes(text) { strong.warm() }
+        if weak, Several.removes(text), Several.meant(text) { strong.warm() }
         guard Advice.needed(text), ahead.counsels < 2 else { return }
         if let c = ahead.counsel, !c.done || Self.size(text) <= c.words + 4 { return }
         ahead.counsels += 1; ahead.counsel = counsel(on: text, shot)
@@ -1233,7 +1248,7 @@ private final class NoBrain: Brain {
 
     /// The owner used the mouse or keyboard. While a question is open that is expected, so only Escape ends it.
     func touched(escape: Bool) {
-        touches += 1
+        touches += 1; touchedAt = .now
         if question != nil { if escape { reply(false) }; return }
         // The work is done and only the reply still sounds. Other keys are the owner carrying on while they listen.
         if escape, !running, speaker.isSpeaking { speaker.stop(); if !listening { return } }
@@ -2138,9 +2153,10 @@ private final class NoBrain: Brain {
         let several = Several.meant(saidAll, question: question) && !Safety.askedToSend(saidAll)
         var windows = guess == nil ? places(job.earlier + " " + request) : nil
         job.places = guess?.places ?? []; job.picture = guess?.seen?.picture; job.seen = guess?.seen?.windows ?? []; job.looks = 0
-        // Taking something away is left to the stronger AI. The quick one answers only when that one hangs.
+        // The quick AI takes things away as it does the rest: the stronger one took 3.7 s to begin (2026-12-31). While it works, the stronger one gets ready
+        // and then looks whether anything is left, which costs the owner no waiting.
         let careful = weak && job.owner == nil && Several.removes(saidAll, question: question)
-        if careful { brain = strong; ready = nil; mark.lane = ai.kind.rawValue + "-strong"; mark.careful = true }
+        if careful { mark.careful = true; if several { strong.warm() } }
         if let route = guess?.route {
             let j = job
             func take(_ s: Seen?) { j.picture = s?.picture; j.seen = s?.windows ?? [] }
@@ -2215,7 +2231,7 @@ private final class NoBrain: Brain {
             var answer = ready?.lines ?? begun ?? brain.lines(for: sentence, picture: picture)
             // Only on the owner's Claude plan, which has more warm sessions of the same model. An early plan can hang as well, and its time counts from when it was asked.
             if begun == nil, ai.hasSmall, brain !== strong || careful, ready == nil || (ready?.route == nil && !guessAlways) {
-                answer = Hedge.race(answer, after: careful && brain === strong ? 4 : slow ? 0.3 : Hedge.rest(since: ready.map { $0.sent.duration(to: sent).ms / 1000 } ?? 0), second: { [weak self] in
+                answer = Hedge.race(answer, after: brain === strong ? 4 : slow ? 0.3 : Hedge.rest(since: ready.map { $0.sent.duration(to: sent).ms / 1000 } ?? 0), second: { [weak self] in
                     guard let self else { return nil }
                 // Codex answers several at once, each in a conversation of its own.
                 if self.ai.kind == .chatgpt { other = asked; self.mark.hedges += 1; return asked.lines(for: sentence, picture: picture) }
@@ -2241,7 +2257,7 @@ private final class NoBrain: Brain {
             if let o = ready?.reflex { mark.reflexes.append(o) }
             if ready != nil { mark.guessed = true; ready = nil }
             mark.rounds += 1
-            var reading = false, seeing: Bool?, listing = false, again = false, ended = false, started = false
+            var reading = false, seeing: Bool?, listing = false, again = false, ended = false, started = false, led = false
             // What the AI saw this turn, and whether a step may have changed the screen since the last scan.
             let given = shot.targets
             var moved = false, rescanned = false, expect: (String) -> Bool = { _ in false }
@@ -2256,6 +2272,7 @@ private final class NoBrain: Brain {
                 if testing { planned.append(line) }
                 written.append(line)
                 if mark.brain == nil { mark.brain = sent.duration(to: .now).ms }
+                if !led { led = true; mark.led.append(called(otherLeads ? other ?? brain : brain)) }
                 // The session that hung may still be writing, so the rest of the request goes on in the other one.
                 if otherLeads, let b = other { otherLeads = false; brain = b; job.brain = b; mark.hedgeWins += 1; mark.hung = asked; if b === backup { mark.backed = true }; if b === relief { mark.relieved += 1; slowUntil = .now + .seconds(90) } }
                 // Words before the first step are never run. After it, an unreadable line stops everything.
@@ -2336,6 +2353,7 @@ private final class NoBrain: Brain {
                         // Something changed since the last look, so this done is only a claim.
                         mark.checks += 1; checkedAt = mark.steps; again = true; moved = true
                         history.append(Several.note); show("Checking that nothing is left")
+                        if careful, brain !== strong { brain = strong; mark.lane = ai.kind.rawValue + "-strong" }
                     } else { ended = true }
                 case .look: again = true
                 case .take where job.owner != nil:
@@ -2351,7 +2369,7 @@ private final class NoBrain: Brain {
                 case .see(let whole): again = true; seeing = whole
                 case .hard:
                     if brain === strong {
-                        // The stronger AI had it from the start and is only being modest.
+                        // The stronger AI is only being modest.
                         guard careful, !modest else { throw DiveError("That one is too hard for now.") }
                         modest = true; again = true; history.append("note: \"you are the stronger AI already, so give the steps\"")
                         continue
@@ -2832,6 +2850,8 @@ private final class NoBrain: Brain {
         var hedges = 0, hedgeWins = 0
         /// Looks after a done, for orders about several things, and whether the strong AI had the order from the start.
         var checks = 0, careful = false
+        /// Which AI answered each turn.
+        var led: [String] = []
         /// Before the first step: ms it waited because the owner talked or other work had the hands.
         var held = 0.0
         /// Turns that went to another session because the first was busy.
@@ -2882,6 +2902,7 @@ private final class NoBrain: Brain {
         if mark.hedges > 0 { row["asked_twice"] = mark.hedges; row["second_led"] = mark.hedgeWins; if mark.backed { row["backup_led"] = true }; if mark.relieved > 0 { row["relief_led"] = mark.relieved }; if let c = mark.hung as? ClaudeSession { row["hung_turn"] = c.lastFacts } }
         if let c = job.brain as? ClaudeSession, mark.brain != nil { row["last_turn"] = c.lastFacts }
         if mark.checks > 0 { row["checks"] = mark.checks }; if mark.careful { row["careful"] = true }
+        if !mark.led.isEmpty { row["answered_by"] = mark.led }
         if mark.held >= 20 { row["held_ms"] = Int(mark.held) }
         if mark.moved > 0 { row["session_busy"] = mark.moved }
         if !mark.reflexes.isEmpty {
