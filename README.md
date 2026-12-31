@@ -13,8 +13,9 @@ Hold **right Option**, say what you want, let go. Or click **Start Listening**, 
 "Open Notes and write a shopping list." "Where are my AirPods?" "Keep scrolling." "打開備忘錄." "喺YouTube搵周杰倫."
 
 ## Why OpenGlide
-- **Use the AI you already have:** your Claude or ChatGPT plan, a free Google Gemini key, a model on your own Mac, OpenRouter, DeepSeek, Qwen, or any server with the OpenAI chat format.
+- **Use the AI you already have:** your Claude or ChatGPT plan, a free Google Gemini key, a model on your own Mac, OpenRouter, DeepSeek, Qwen, Kimi, GLM, Doubao, MiniMax, or any server with the OpenAI chat format.
 - **Cantonese and Mandarin orders (beta):** plain orders in Chinese, or mixed with English, run without an AI plan. Your Mac can hear Chinese [by itself](#languages) on Apple silicon, with no key.
+- **In English and Chinese:** the window, menu and messages come in English, Traditional Chinese and Simplified Chinese. They follow your Mac, or your choice under General > Interface language.
 - **Orders from your phone (beta):** write to your own private Telegram bot and your Mac does it. The messages go through Telegram, never through a server of ours.
 - **Simple commands use no AI call:** open, scroll, search, volume and [more](#built-in-voice-commands).
 - **It sees your screen only as far as you allow:** it reads the names of buttons, fields and rows through macOS Accessibility. With "Look at pictures" on, the AI also gets a picture of the window in front with every request.
@@ -67,7 +68,7 @@ Pick it in the OpenGlide window under "AI Model". On first start OpenGlide check
 | Claude API key (fast) | An Anthropic API key | Billed per token to your Anthropic account, not your plan | Beta, not tested with a real key. Quick requests use Sonnet 5.5, hard ones Opus 5.5. Opus 5.5 for everything and Haiku 5.5, which is less exact, are choices. Talks to Anthropic directly and keeps OpenGlide's rules in Anthropic's prompt cache |
 | ChatGPT plan | [Codex CLI](https://github.com/openai/codex), signed in with ChatGPT (`codex login`) | Counts toward your plan | Beta. Pick a recommended model, or one under "Other models" (they work but may be slower). The connection in 0.4.3 is tested only against a stand-in server, not with real GPT answers yet |
 | Local model | "Set Up" installs [Ollama](https://ollama.com) and a model. LM Studio works too | Free | Beta. See [Local models](#local-models) |
-| API key | Any server with the OpenAI chat format: OpenAI, OpenRouter, DeepSeek, Qwen and others. "Presets" fills in the address | You pay per request | Beta, not tested with a real account. DeepSeek and Qwen ran only against a stand-in server |
+| API key | Any server with the OpenAI chat format: OpenAI, OpenRouter, DeepSeek, Qwen, Kimi, GLM, Doubao, MiniMax and others. "Presets" fills in the address | You pay per request | Beta, not tested with a real account. The Chinese services follow their official documents and have not been tried with a real key yet |
 
 - OpenGlide never reads your Claude or ChatGPT sign-in. It starts the official command line program, which handles that itself. To see if you are signed in it runs `claude auth status` and `codex login status`.
 - Codex runs with its shell, apps, web search, MCP servers and every other optional feature switched off. If the shell or another known tool stays on, OpenGlide does not start it.
