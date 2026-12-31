@@ -1,76 +1,81 @@
 # OpenGlide for Windows (early)
 
-OpenGlide is a Mac app first. This folder holds the Windows version, which is newer and does less.
+Control your PC by voice or by typing, with the AI you choose. This is newer than the Mac app and does less.
 
-- `src/OpenGlide.Core`: the shared rules ported from the Mac (steps, the router, safety, prompts, the Claude session). It has its own tests.
-- `src/OpenGlide.App`: the Windows app (WPF). It reads the screen with UI Automation and acts with real mouse and keyboard input.
-- `tests/OpenGlide.WindowsCheck`: a functional check on a real Windows desktop, run in CI after the smoke test (`ci/smoke.ps1`). Through the app's own code it opens Notepad, reads it, types and presses keys (and checks a held modifier never leaks), then installs Parakeet and Whisper and turns a spoken test sentence into text. It prints PASS or FAIL per check with timings and exits non-zero on a failure. Output: the `check` folder of the smoke artifact.
+It has been tested on GitHub's Windows machines (Windows Server, no microphone, a stand-in for the AI). It has not been tested yet with a real microphone, a real AI account and a real Gemini key on somebody's PC. Please [report](https://github.com/Noky-workplace/openglide/issues) what goes wrong.
 
-## What works
+## Install
 
-- The first start opens a welcome window: the AI model, the microphone, the talk key, the typed-box hotkey and speech setup, each with its state and a fix.
-- Hold right Ctrl, speak, let go. Settings also offer right Alt, the Copilot key, Caps Lock and an Other key list with F13 to F24. Speech becomes text on this PC with Parakeet (Whisper is optional). Audio never leaves it. A quick right Ctrl shortcut (such as right Ctrl+C) never shows the pill.
-- Ctrl+Alt+Space (Ctrl+Space and others in settings), or the tray icon, opens a box to type a request. If another app holds the combo, the next free one is used and settings say which.
-- The AI is your Claude plan, a local model (Ollama, LM Studio) or an API key (OpenAI, OpenRouter, Gemini, or another https address). Keys are saved encrypted for your Windows account in `%AppData%\OpenGlide\keys`.
-- Open apps from the Start menu and the Microsoft Store, home folders, and websites in the default browser.
-- Click controls by number or name, type text, press keys and shortcuts, scroll, read the text in the front window.
-- Starts when you sign in to Windows (on by default). Turn it off in settings under Startup, or in Task Manager. A copy run from the temp folder or a developer build does not add itself.
-- Ask before risky steps (the default), or Never ask. Password fields and dangerous commands are refused in both.
-- Any click or key press by you stops it. So does saying stop, locking the PC, or sleep.
-- A pill at the bottom of the screen shows what it does. It stays on one screen for a whole request and is left out of screenshots and screen recordings.
-- Problems are written to `%LOCALAPPDATA%\OpenGlide\logs\app.log` (what failed and where, never what you said or typed). The tray menu has Open logs.
-- Timings of each request (speech, screen reads, Claude, first action), never your words, are written to `timings.jsonl` in the same folder.
-- Anonymous usage data (timings, errors, which features are used) goes to PostHog, on by default. Never your words, speech, screen, app names or files. Turn it off in settings under "Share anonymous usage data", or set `OPENGLIDE_NO_ANALYTICS=1` or `DO_NOT_TRACK=1`. The welcome window says so in one line. Every event and property is listed in the main README under [Privacy and analytics](../README.md#privacy-and-analytics). The queue and the random install ID live in `%LOCALAPPDATA%\OpenGlide\analytics`. CI runs set `OPENGLIDE_NO_ANALYTICS=1`.
-
-## What comes later
-
-- Pictures of the screen (see, point), the window list, moving between windows, slow scrolling, going back to an earlier request.
-- More than one request at a time. For now one runs and up to five wait.
-- Plans that start while you are still talking.
-- Hands-free listening, room voices, and "only after its name".
-- A ChatGPT plan.
-
-Apps that run as administrator are out of reach: Windows blocks a normal app from controlling them, and OpenGlide says so.
-
-## Install and update
-
-Download `OpenGlide-win-x64.zip` (most PCs) or `OpenGlide-win-arm64.zip` (Snapdragon and other ARM PCs) from the [releases page](https://github.com/Noky-workplace/openglide/releases), unpack it into a folder you can write to, such as `%LOCALAPPDATA%\Programs\OpenGlide`, and run `OpenGlide.exe`.
-
-OpenGlide asks GitHub for the newest release when it starts and once a day, with no sign-in and nothing about you. When a newer one is out, the tray menu and settings show "Update available" with an Update button. Update:
-
-1. Downloads the zip for this PC and checks its name, size and the SHA-256 GitHub lists for it.
-2. Unpacks it into `%LOCALAPPDATA%\OpenGlide\update\staging`.
-3. Starts `Update.cmd` and quits. The helper waits for OpenGlide to close, copies the new files over the old ones and starts OpenGlide again.
-
-If a step fails, or the folder cannot be written (such as under Program Files), the releases page opens instead. Your settings and speech models live in `%APPDATA%` and `%LOCALAPPDATA%`, so an update keeps them. To switch the checks off, untick "Check for updates once a day" in settings.
-
-Copies built before v0.6.0 have no update check: download the zip once by hand.
+1. Download `OpenGlide-<version>-setup-x64.exe` (most PCs) or `-setup-arm64.exe` (Snapdragon and other ARM PCs) from the [releases page](https://github.com/Noky-workplace/openglide/releases).
+2. Run it. It needs no administrator. The app is not signed with a paid certificate, so Windows may show "Windows protected your PC". Choose More info, then Run anyway, only if you downloaded it from this page.
+3. The welcome window opens. Choose your AI, set up a speech model, and check the microphone.
 
 ## Requirements
 
-- Windows 10 version 2004 or later, or Windows 11. x64 or ARM64.
-- .NET 10 Desktop Runtime, 10.0.16 or later: https://dotnet.microsoft.com/download/dotnet/10.0
-- An AI: Claude Code, a local model or an API key. For Claude Code, signed in: in PowerShell run `irm https://claude.ai/install.ps1 | iex`, then run `claude` once and sign in. OpenGlide also finds a WinGet install, and an npm install when its package holds the native `claude.exe`. It never runs `claude.cmd`. Claude Code may need Git for Windows; OpenGlide passes the usual Git Bash path to it.
-- A microphone that desktop apps may use (Windows Settings, Privacy, Microphone).
-- Speech: Parakeet is the default (about 482 MB). It runs on the PC and is set up from the welcome window or settings. Whisper is optional and a smaller download. The talk key never downloads anything.
+- Windows 10 version 2004 or later, or Windows 11. x64 or ARM64. Nothing else to install for the app itself.
+- An AI, one of:
+  - your Claude plan, through [Claude Code](https://claude.com/claude-code): in PowerShell run `irm https://claude.ai/install.ps1 | iex`, then `claude` once to sign in. Haiku 5.5 is the default because it answers fastest.
+  - a key for Gemini, DeepSeek, Qwen, OpenAI, OpenRouter or another https address
+  - a local model with Ollama or LM Studio
+- A microphone that desktop apps may use (Windows Settings, Privacy, Microphone). Typing works without one.
+- A speech model on the PC, set up in the app: English (Parakeet, about 482 MB), or Chinese, Cantonese and English (SenseVoice), or the smaller Whisper. The talk key never downloads anything.
+
+## What works
+
+- **Click once to keep listening.** Click the tray icon, or tap the talk key twice, and just talk. A red dot shows that the microphone is on. It turns off when the PC locks or sleeps, and pauses while another app records.
+- **Or hold a key.** Hold right Ctrl, speak, let go. Settings offer other keys. Ctrl+Alt+Space opens a box to type in.
+- **Talking takes over.** New words stop the work that runs. So do "stop", 停, a click or a key press by you.
+- **Speech stays on the PC** unless you save a Gemini key under Listening. Then Google turns your speech into text, which is more exact, and the model on the PC steps in when Google does not answer.
+- **Chinese orders**: Cantonese and Mandarin, also mixed with English. They go through the AI; only the short instant orders are English.
+- **Quiet.** It never speaks. The small bar shows only when there is something to say or ask.
+- **Instant without an AI:** open apps, folders and websites, "search Bilibili for lo-fi", scroll, press keys, click a button by its name.
+- **With the AI:** click, type, read and work through several steps in the front window. When an order was about several things, it checks again before it says done.
+- **Asks before risky steps** such as sending, deleting or paying. Words from the open microphone never count as a yes: press Yes, or hold the talk key. Password fields and dangerous commands are always refused.
+- Starts when you sign in to Windows. Turn it off in settings under Startup.
+
+## Not there yet
+
+- Pictures of the screen, the window list, moving between windows by name.
+- More than one request at a time. One runs and up to five wait.
+- Plans that start while you are still talking.
+- Orders from your phone, and the ChatGPT plan.
+- Apps that run as administrator: Windows blocks a normal app from controlling them, and OpenGlide says so.
+
+## Privacy
+
+No usage tracking and no account. The words of your request and the text of the front window go to the AI you chose. Speech goes to Google only with a Gemini key under Listening. Keys are encrypted for your Windows account in `%AppData%\OpenGlide\keys`. Logs stay in `%LOCALAPPDATA%\OpenGlide\logs` and never hold what you said or typed.
+
+## Updates
+
+OpenGlide asks GitHub for the newest release when it starts and once a day. When there is one for Windows, the tray menu and settings show an Update button. It downloads the zip, checks its name, size and SHA-256, closes, swaps the files and starts again. If that fails, the releases page opens. Settings and speech models are kept. To switch the checks off, untick "Check for updates once a day".
+
+## Where it comes from
+
+The Windows app started as the early Windows app of [OsmoDive](https://github.com/shreyvaughn/osmodive) by Shrey Vaughn (MIT). OpenGlide adds hands-free listening, listening with Gemini, Chinese speech on the PC, DeepSeek and Qwen, "talking takes over" and the installer, and leaves out its usage tracking. [NOTICES.md](../NOTICES.md) names everything it builds on.
+
+- `src/OpenGlide.Core`: the rules (steps, router, safety, prompts, the AI sessions, hands-free). It has its own tests.
+- `src/OpenGlide.App`: the app (WPF). It reads the screen with UI Automation and acts with real mouse and keyboard input.
 
 ## Build
 
-Needs the .NET 10 SDK pinned in `global.json`. It builds on a Mac too, but only runs on Windows.
+Needs the .NET 10 SDK pinned in `global.json`. It builds on a Mac or Linux too, but only runs on Windows.
 
 ```
 cd windows
 dotnet build -c Release
 dotnet test -c Release
-dotnet publish src/OpenGlide.App -c Release -r win-x64 --self-contained false -o out/win-x64
-dotnet publish src/OpenGlide.App -c Release -r win-arm64 --self-contained false -o out/win-arm64
+dotnet publish src/OpenGlide.App -c Release -r win-x64 --self-contained true -o out/win-x64
+dotnet publish src/OpenGlide.App -c Release -r win-arm64 --self-contained true -o out/win-arm64
 ```
 
 Run `OpenGlide.exe` from the output folder. It lives in the notification area.
 
-The version comes from the `VERSION` file at the top of the repository. CI zips both outputs, runs the update swap for real (`ci/update-swap.ps1`) and, on `main`, publishes a release when `VERSION` has no tag yet.
+The version comes from the `VERSION` file at the top of the repository. `.github/workflows/windows.yml` builds the zips and installers (`ci/OpenGlide.iss`), then installs, starts, updates and uninstalls the app on a Windows machine. It publishes nothing.
 
-The functional check runs on Windows only and takes over the keyboard for a minute. It downloads the speech models into `%LOCALAPPDATA%\OpenGlide\models` (skip them with `--no-speech` or `--no-whisper`):
+`tests/OpenGlide.WindowsCheck` takes over the keyboard and mouse of a real Windows desktop for some minutes:
+
+- On its own it opens Notepad, reads it, types, presses keys, installs the speech models into `%LOCALAPPDATA%\OpenGlide\models` and turns test sentences into text, also through hands-free listening. Skip parts with `--no-speech` or `--no-whisper`.
+- With `--orders <claude.exe>` it runs whole orders through the app's own engine. The plans come from a stand-in (`tests/OpenGlide.StandIn`), so it proves the rules, not how good or fast a real AI is. Put the stand-in at `%USERPROFILE%\.local\bin\claude.exe` on a test machine only.
 
 ```
 dotnet publish tests/OpenGlide.WindowsCheck -c Release -r win-x64 --self-contained false -o out/check-bin
@@ -82,7 +87,7 @@ out/check-bin/OpenGlide.WindowsCheck.exe --out out/check
 Use a Windows PC, or a Windows 11 ARM VM in Parallels or UTM. Check each one:
 
 1. Start OpenGlide for the first time. The tray icon shows and the dark welcome window opens. It says "Claude Code for Windows, signed in" and finds the microphone.
-2. In the welcome window press Set up Parakeet speech. Watch the download, check, unpack and load stages until it says "Parakeet speech is on.", then press Done. Cancel and press it again: the download resumes. Start OpenGlide again: no welcome window.
+2. In the welcome window set up a speech model. Watch the download, check, unpack and load stages until it says it is on, then press Done. Cancel and press it again: the download resumes. Start OpenGlide again: no welcome window.
 3. Hold right Ctrl, say "open notepad", let go. Notepad opens.
 4. Say "type hello from OpenGlide". The text appears in Notepad.
 5. Open Settings, then say "click Bluetooth and devices". It clicks the control with that name.
@@ -104,3 +109,8 @@ Use a Windows PC, or a Windows 11 ARM VM in Parallels or UTM. Check each one:
 21. Start OpenGlide again. The same AI is still chosen. Pick Claude plan: it checks Claude Code again.
 22. Sign out of Windows and in again. The OpenGlide tray icon is there and no window opens.
 23. Turn "Start at login" off in settings, sign out and in. OpenGlide does not start. Turn it on again, turn it off in Task Manager under Startup apps, open settings: the box is off.
+24. Click the tray icon once. It gets a red dot. Say "open notepad", then "type hello", without touching anything. Click it again: the dot goes and nothing is heard.
+25. While a longer request runs in hands-free, say something else. The work stops at once and the new words are done.
+26. With a Gemini key saved under Listening, talk. `timings.jsonl` says `"ear":"gemini"`. Take the network away and talk again: it says `"ear":"local"`.
+27. Choose the Chinese speech model and Cantonese. Say 「打開記事本」. Notepad opens.
+28. Start a recording in another app (Voice Recorder). Hands-free pauses and comes back after it.

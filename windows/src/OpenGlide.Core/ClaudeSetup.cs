@@ -5,7 +5,7 @@ using System.Text.Json.Nodes;
 namespace OpenGlide.Core;
 
 /// <summary>
-/// First-run checks for Claude Code on Windows: what a failure was called in the anonymous setup step, and the quick
+/// First-run checks for Claude Code on Windows: a short name for each failure, and the quick
 /// sign-in check. Pure where it can be, so the tests run on any system.
 /// </summary>
 public static class ClaudeSetup
