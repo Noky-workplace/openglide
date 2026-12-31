@@ -1,5 +1,5 @@
 name: Demo voice
-# Speaks lines of the demo film with the stock voices of Qwen3-TTS (Apache 2.0).
+# Speaks lines of the demo film with the invented voices of Qwen3-TTS (Apache 2.0).
 on:
   push:
     branches: [demo-voice2]
@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        voice: [Vivian, Serena, Uncle_Fu, Dylan]
+        voice: [A, B, C]
     steps:
       - uses: actions/checkout@v4
       - name: Speak
