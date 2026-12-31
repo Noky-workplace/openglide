@@ -1,5 +1,5 @@
 # OpenGlide
-**Talk to your Mac and AI clicks, types and scrolls for you.** OpenGlide is a free, open-source alternative to OpenAI's Skydive. It works with free AI models, with the Claude or ChatGPT plan you already have, or with your own API key.
+**Talk to your Mac or Windows PC and AI clicks, types and scrolls for you.** OpenGlide is a free, open-source alternative to OpenAI's Skydive. It works with free AI models, with the Claude or ChatGPT plan you already have, or with your own API key.
 
 [繁體中文](README.zh-Hant.md) · [Install](#install) · [Choose your AI](#choose-your-ai) · [What leaves your Mac](#what-leaves-your-mac) · [Contribute](CONTRIBUTING.md)
 
@@ -28,6 +28,8 @@ OpenGlide is built on [OsmoDive](https://github.com/shreyvaughn/osmodive) by Shr
 - macOS 14 or later, on Apple silicon or Intel
 - One AI from [the table below](#choose-your-ai). Two of them are free
 - For good speech recognition and hands-free, one of these: a free Gemini key for **AI listening**, or NVIDIA Parakeet on this Mac (Apple silicon, about 2.5 GB of disk space). Without either, OpenGlide uses Apple's speech recognition, which mishears much more
+
+**On a Windows PC:** Windows 10 version 2004 or later, or Windows 11. The Windows version is a beta and does less. This page is about the Mac app; [what works on Windows and how to install it](windows/README.md) has its own page.
 
 ## Install
 1. Download `OpenGlide.dmg` from the [releases page](https://github.com/Noky-workplace/openglide/releases), open it and drag OpenGlide to Applications.
@@ -60,10 +62,10 @@ Pick it in the OpenGlide window under "AI Model". On first start OpenGlide check
 
 | Choice | What you need | Cost | State |
 |---|---|---|---|
-| Google Gemini | A key from [Google AI Studio](https://aistudio.google.com/apikey), no card needed | Free within Google's daily limits, see [Free AI](#free-ai) | New in OpenGlide, not tested with a real key yet |
+| Google Gemini | A key from [Google AI Studio](https://aistudio.google.com/apikey), no card needed | Free within Google's daily limits, see [Free AI](#free-ai) | New in OpenGlide. AI listening has been used with a real key on one Mac (0.4.0 and 0.4.2). Gemini as the main AI is not tested with a real key yet |
 | Claude plan | [Claude Code](https://code.claude.com), signed in | Counts toward your plan | Tested. Quick requests use Sonnet 5.5, hard ones Opus 5.6. You can pick Opus 5.6 for everything: it understands more and uses your plan faster. Haiku 5.5 is a choice too, but it is less exact |
 | Claude API key (fast) | An Anthropic API key | Billed per token to your Anthropic account, not your plan | Beta, not tested with a real key. Quick requests use Sonnet 5.5, hard ones Opus 5.5. Opus 5.5 for everything and Haiku 5.5, which is less exact, are choices. Talks to Anthropic directly and keeps OpenGlide's rules in Anthropic's prompt cache |
-| ChatGPT plan | [Codex CLI](https://github.com/openai/codex), signed in with ChatGPT (`codex login`) | Counts toward your plan | Beta. Pick a recommended model, or one under "Other models" (they work but may be slower). Tested on a ChatGPT Go plan with Codex 0.179 |
+| ChatGPT plan | [Codex CLI](https://github.com/openai/codex), signed in with ChatGPT (`codex login`) | Counts toward your plan | Beta. Pick a recommended model, or one under "Other models" (they work but may be slower). The connection in 0.4.3 is tested only against a stand-in server, not with real GPT answers yet |
 | Local model | "Set Up" installs [Ollama](https://ollama.com) and a model. LM Studio works too | Free | Beta. See [Local models](#local-models) |
 | API key | Any server with the OpenAI chat format: OpenAI, OpenRouter and others | You pay per request | Beta, not tested with a real account |
 
@@ -230,7 +232,7 @@ With your phone linked (off at first), your orders, the answers and the pictures
 
 With Live screen on, pictures of your whole screen also go to Google while you talk, in hands-free also when the talk is not for OpenGlide.
 
-With AI listening, the sound of each talk goes to Google while you speak, and in hands-free that is anything said near the microphone. On Google's free plan, Google may use it to improve its products, and people may hear it. It is on by itself only when Gemini is the AI you picked, and you can switch it off under Listening. It has not been tested with a real account yet.
+With AI listening, the sound of each talk goes to Google while you speak, and in hands-free that is anything said near the microphone. On Google's free plan, Google may use it to improve its products, and people may hear it. It is on by itself only when Gemini is the AI you picked, and you can switch it off under Listening. It has been used with a real Gemini key on one Mac, where some short orders were slow or not heard on 0.4.0. How well it hears Cantonese and Mandarin has not been tested yet.
 
 In hands-free, talk that is not a command also goes to the AI, which is told to ignore it. With "Only listen after OpenGlide" on, talk without the name stays on your Mac. While "Look at pictures" is on, such talk also sends a picture of the front window. Audio leaves the Mac only with a connected voice model. Camera pictures never leave the Mac. With a local model and OpenGlide's own voice, this list goes only to that model on your Mac. Websites and searches you ask for open in your browser as usual.
 
@@ -284,7 +286,7 @@ Code, log and settings names still say "Dive", the first name of this project.
 **Is it safe to let it click for me?** It is an early version and it makes mistakes. Keep "Ask before risky steps" on. Any click or key press by you stops it.
 
 ## Credits
-OpenGlide started as a copy of [OsmoDive](https://github.com/shreyvaughn/osmodive) 0.8.0 by Shrey Vaughn (MIT). The voice control, screen reading, safety checks and most of the code are from there. OpenGlide adds the free Gemini and one-click local AI setup and the Mac download, and leaves out the usage tracking and the early Windows app.
+OpenGlide started as a copy of [OsmoDive](https://github.com/shreyvaughn/osmodive) 0.8.0 by Shrey Vaughn (MIT). The voice control, screen reading, safety checks and most of the code are from there. OpenGlide adds the free Gemini and one-click local AI setup and the Mac download, and leaves out the usage tracking. The Windows version grew from OsmoDive's early Windows app.
 
 OsmoDive itself builds on other open-source projects. [NOTICES.md](NOTICES.md) names them all.
 
