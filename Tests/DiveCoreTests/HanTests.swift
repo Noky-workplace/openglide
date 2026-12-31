@@ -136,3 +136,23 @@ import Testing
     let end = Clauses.ending(started: [(Clauses.key("打開計數機"), true)], said: "打開計數機，撳七。")
     #expect(end.rest == "撳七。" && end.drop.isEmpty && end.mismatch.isEmpty && !end.halt)
 }
+
+@Test func bilibiliNeedsNoAI() {
+    #expect(Sites.url("bilibili", "周杰伦")?.absoluteString == "https://search.bilibili.com/all?keyword=%E5%91%A8%E6%9D%B0%E4%BC%A6")
+    func plan(_ s: String) -> [Step]? { Router.plain(s, bundle: "com.apple.finder") }
+    #expect(plan("search Bilibili for black holes") == [.web("bilibili", "black holes")])
+    #expect(plan("search for jazz on billy billy") == [.web("bilibili", "jazz")])
+    #expect(plan("go to Bilibili") == [.web("bilibili", "")])
+    for s in ["喺B站搵周杰倫", "在哔哩哔哩搜索周杰伦", "上B站搜周杰伦"] { #expect(Han.order(s)?.hasPrefix("search bilibili for 周杰") == true, "\(s): \(Han.order(s) ?? "nil")") }
+    #expect(Safety.checkWeb("bilibili", "周杰倫", request: "喺B站搵周杰倫") == .allow)
+    #expect(Safety.checkWeb("bilibili", "jazz", request: "search for jazz on billy billy") == .allow)
+    #expect(Safety.checkWeb("bilibili", "jazz", request: "play jazz") != .allow)
+}
+
+/// SenseVoice writes Cantonese with Simplified characters and a full stop.
+@Test func simplifiedCantoneseIsUnderstood() {
+    #expect(Han.traditional("打开备忘录") == "打開備忘錄" && Han.traditional("open Notes") == "open Notes")
+    for (s, order) in [("打开备忘录。", "open Notes"), ("帮我开Safari。", "open Safari"), ("碌落去。", "scroll down"), ("上YouTube揾周杰伦。", "search youtube for 周傑倫"), ("将音量调到三十。", "set volume to 30")] {
+        #expect(Han.order(Han.traditional(s)) == order, "\(Han.traditional(s)): \(Han.order(Han.traditional(s)) ?? "nil")")
+    }
+}

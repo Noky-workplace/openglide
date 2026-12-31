@@ -86,8 +86,10 @@ public enum Han {
     /// The inside names of the apps this text names in Chinese, so that "打開備忘錄" counts as naming Notes.
     static func named(_ text: String) -> [String] { has(text) ? byLength.filter(text.contains).compactMap { apps[$0] } : [] }
 
-    private static let sites = ["谷歌": "google", "油管": "youtube", "維基百科": "wikipedia", "维基百科": "wikipedia", "維基": "wikipedia", "亞馬遜": "amazon", "亚马逊": "amazon",
+    private static let sites = ["B站": "bilibili", "B 站": "bilibili", "b 站": "bilibili", "b站": "bilibili", "嗶哩嗶哩": "bilibili", "哔哩哔哩": "bilibili", "谷歌": "google", "油管": "youtube", "維基百科": "wikipedia", "维基百科": "wikipedia", "維基": "wikipedia", "亞馬遜": "amazon", "亚马逊": "amazon",
                                 "地圖": "maps", "地图": "maps", "網上": "google", "上網": "google", "网上": "google", "上网": "google", "網絡": "google", "网络": "google"]
+    /// Simplified characters in Traditional.
+    public static func traditional(_ s: String) -> String { has(s) ? s.applyingTransform(StringTransform("Hans-Hant"), reverse: false) ?? s : s }
     /// Sites the text names in Chinese.
     static func sites(in text: String) -> [String] { has(text) ? sites.filter { text.contains($0.key) }.map(\.value) : [] }
     private static func site(_ s: String) -> String? { sites[s] ?? (has(s) ? nil : Sites.name(s)) }

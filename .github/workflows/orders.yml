@@ -128,3 +128,22 @@ jobs:
           for i in $(seq 300); do sleep 1; kill -0 $p 2>/dev/null || break; done; kill $p $t 2>/dev/null || true
           echo "--- result"; cat ~/Library/Logs/OpenGlide/bench.json; echo; echo "--- phone"; cat ~/phone-result.json; echo
           python3 -c "import json,os;r=json.load(open(os.path.expanduser('~/phone-result.json')));bad=[x['step'] for x in r if not x['right']];print(len(r),'steps, wrong:',bad);exit(len(bad)>0)"
+
+  # Cantonese and Mandarin on the Mac itself: the real setup, the real model, and the Mac's own voices.
+  chinese:
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: swift build
+      - name: Set up the speech model and listen
+        run: |
+          zsh Support/setup-speech sense
+          s="$HOME/Library/Application Support/OpenGlide/sensevoice"; du -sh "$s"
+          curl -fsSL -o /tmp/m.tar.bz2 https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2024-07-17.tar.bz2
+          mkdir /tmp/m; tar -xjf /tmp/m.tar.bz2 -C /tmp/m --strip-components 1
+          /usr/bin/time -l "$s/bin/python" Support/test/hear-orders Support/sensevoice.py "$s"/model-* /tmp/m/test_wavs/{en,zh,yue}.wav
+          say -v '?' | grep -E 'zh_|yue' || true
+          .build/debug/Dive --bench-here -speechLanguage yue-Hant-HK & p=$!
+          for i in $(seq 200); do sleep 1; ps -axo rss,command | grep '[s]ensevoice.py' | head -1 > /tmp/rss || true; [ -s /tmp/rss ] && cp /tmp/rss /tmp/rss-last; kill -0 $p 2>/dev/null || break; done; kill $p 2>/dev/null || true
+          echo "--- result"; cat ~/Library/Logs/OpenGlide/bench.json; echo "--- memory in KB"; cat /tmp/rss-last || true

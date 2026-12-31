@@ -50,6 +50,9 @@ public final class ServerSession: Brain, @unchecked Sendable {
     }
     deinit { net.invalidateAndCancel() }
 
+    /// The server refused a request with thinking off. Guarded by `lock`.
+    private var thinks = false
+
     /// Loads a local model into memory. Never spends money on a paid server.
     public func warm() {
         guard local else { return }
@@ -140,7 +143,15 @@ public final class ServerSession: Brain, @unchecked Sendable {
         let content: Any = picture.map { [["type": "text", "text": turn], ["type": "image_url", "image_url": ["url": $0.link]]] as [[String: Any]] } ?? turn
         var body: [String: Any] = ["model": model, "stream": true, "messages": [["role": "system", "content": system], ["role": "user", "content": content]]]
         if local { body["max_tokens"] = Self.localAnswer }
+        else if !lock.withLock({ thinks }) { body.merge(Self.quick(server)) { $1 } }
         return body
+    }
+
+    /// DeepSeek and Qwen think first unless told not to, and that takes seconds. Each has its own word for it.
+    static func quick(_ server: URL) -> [String: Any] {
+        guard let host = server.host?.lowercased() else { return [:] }
+        if host == "api.deepseek.com" { return ["thinking": ["type": "disabled"]] }
+        return host.hasSuffix(".aliyuncs.com") ? ["enable_thinking": false] : [:]
     }
 
     private func ask(_ turn: String, _ picture: Glimpse?, warm: Bool = false, _ say: (String) -> Void) async throws {
@@ -156,6 +167,9 @@ public final class ServerSession: Brain, @unchecked Sendable {
         // The server's own words are not shown: they can repeat part of a key.
         switch (answer as? HTTPURLResponse)?.statusCode ?? 0 {
         case 200: break
+        // Some models always think and refuse the order not to. From here on they are asked without it.
+        case 400 where !local && !Self.quick(server).isEmpty && lock.withLock({ defer { thinks = true }; return !thinks }):
+            return try await ask(turn, picture, warm: warm, say)
         case 400 where native: throw BrainError("The local model could not take this request. It may be too long for the model, or the model cannot chat.")
         case 401, 403: throw BrainError("The AI server did not accept the key.")
         case 402: throw BrainError("The AI account has no credit left.")

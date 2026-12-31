@@ -1,0 +1,11 @@
+#!/usr/bin/env python3
+"""Reads sound files through a speech helper (Support/sensevoice.py), the way the app does. Usage: hear-orders HELPER MODEL_FOLDER file.wav..."""
+import json, struct, subprocess, sys, time, wave
+import numpy as np
+helper = subprocess.Popen([sys.executable, "-I", sys.argv[1], sys.argv[2]], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+t = time.time(); assert json.loads(helper.stdout.readline())["ready"]; print(f"ready after {time.time() - t:.1f} s")
+for n, path in enumerate(sys.argv[3:]):
+    with wave.open(path) as w: assert w.getframerate() == 16000 and w.getnchannels() == 1; s = np.frombuffer(w.readframes(w.getnframes()), "<i2").astype("<f4") / 32768
+    t = time.time(); helper.stdin.write(struct.pack("<II", n, len(s)) + s.tobytes()); helper.stdin.flush()
+    row = json.loads(helper.stdout.readline())
+    print(f"{path.split('/')[-1]}\t{len(s) / 16000:.1f} s of sound\t{(time.time() - t) * 1000:.0f} ms\t{row.get('text', 'ERROR')}")

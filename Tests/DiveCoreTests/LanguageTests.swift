@@ -118,7 +118,7 @@ private let cs = Spoken.language("cs"), de = Spoken.language("de"), en = Spoken.
 }
 
 @Test func everyLanguageHasItsWords() {
-    for code in SpeechLanguage.codes where code != "en" {
+    for code in SpeechLanguage.codes where !["en", "zh"].contains(code) {   // Chinese counts in every language
         let words = Spoken.language(code), english = Spoken.language("en")
         #expect(words.stops.count > english.stops.count, "\(code) stops")
         #expect(words.approvals.count > english.approvals.count, "\(code) yes")
@@ -136,6 +136,10 @@ private let cs = Spoken.language("cs"), de = Spoken.language("de"), en = Spoken.
     #expect(SpeechLanguage.saved("uk-UA") == .english, "a language with no safety words is not offered")
     #expect(SpeechLanguage.all.allSatisfy { $0.model != nil })
     #expect(Set(SpeechLanguage.all.map(\.id)).count == SpeechLanguage.all.count)
+    #expect(Set(SpeechLanguage.second.map(\.id)).count == SpeechLanguage.second.count && SpeechLanguage.second.count == SpeechLanguage.all.count)
+    let hk = SpeechLanguage.saved("yue-Hant-HK"), cn = SpeechLanguage.saved("cmn-Hans-CN")
+    #expect(hk.model == .sense && cn.model == .sense && hk.code == "zh" && hk.dictation == "zh-HK" && cn.dictation == "zh-CN")
+    #expect(hk.wantsTraditional(["en-US"]) && !cn.wantsTraditional(["en-US", "zh-Hans-CN"]) && cn.wantsTraditional(["zh-Hant-TW"]) && !SpeechLanguage.english.wantsTraditional(["zh-Hant-HK"]))
     #expect(SpeechLanguage.Model.v3.cacheFolder == "models--mlx-community--parakeet-tdt-0.6b-v3")
 }
 

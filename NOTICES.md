@@ -9,4 +9,6 @@ OsmoDive builds on four MIT projects. Their license files are in `Support/` and 
 
 Downloaded by `Support/setup-speech`, not part of this repository: the NVIDIA Parakeet TDT 0.6B v2 speech model and the `parakeet-mlx` package. Each has its own license.
 
+For Mandarin and Cantonese it downloads **SenseVoice Small** by the FunASR team of Alibaba Group ([FunAudioLLM/SenseVoice](https://github.com/FunAudioLLM/SenseVoice)), under the [FunASR Model License](https://github.com/modelscope/FunASR/blob/main/MODEL_LICENSE), in the form converted by [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache 2.0), and the `sherpa-onnx` package that runs it.
+
 OpenGlide is an independent project. It is not made or approved by Google, OpenAI, Anthropic, NVIDIA or Apple.
