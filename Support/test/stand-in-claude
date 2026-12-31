@@ -21,7 +21,11 @@ for line in sys.stdin:
         m = re.search(r"^(\d+) button (%s)$" % name, text, re.M)
         return [f'click {m[1]} "{m[2]}"', "done"] if m else ["look"]
     if "計數機" in said: said = "calculator seven"
-    if done or "reply done" in said: steps = ["done"]
+    if "take them off" in said or "delete them" in said:
+        # Does one of several things and says done, as Haiku did on 2026-12-31. It goes on only when it is told to look again.
+        left = re.search(r'^(\d+) button (Take off [A-Z][a-z]+)$', text, re.M)
+        steps = [f'click {left[1]} "{left[2]}"', "done"] if left and ("Steps already done" not in text or "check: the owner" in text) else ["done"]
+    elif done or "reply done" in said: steps = ["done"]
     elif "calculator" in said or "7" == said:
         inside = text.startswith("App: Calculator")
         def keys(names): return [f'click {re.search(r"^([0-9]+) button %s$" % re.escape(n), text, re.M)[1]} "{n}"' if inside and re.search(r"^([0-9]+) button %s$" % re.escape(n), text, re.M) else f'click 0 "{n}"' for n in names]

@@ -520,6 +520,9 @@ private struct AIPage<M: DiveModel>: View {
         PageHeader(title: "AI Model", line: "The AI that plans what to click and type. Names and text on screen go to it.")
         if engine.ai.kind == .claude {
             SettingsSection("When Claude is used up") {
+                ToggleRow(title: "Let GPT take over", symbol: "arrow.triangle.branch", tint: .green,
+                          detail: "When your Claude plan has reached its limit, GPT-6 Luna plans the order with your ChatGPT plan, through the Codex app signed in on this Mac. OpenAI then gets the names and pictures of the window in front.",
+                          isOn: Binding(get: { engine.usesGPT }, set: { engine.usesGPT = $0 }))
                 ToggleRow(title: "Let Gemini take over", symbol: "arrow.triangle.branch", tint: .blue,
                           detail: engine.hasEarKey ? "When your Claude plan has reached its limit, Google Gemini plans the order with the key you saved for listening. It then gets the names and pictures of the window in front, and Google may use what free keys send." : "Save a free Gemini key under Listening first.",
                           isOn: Binding(get: { engine.usesBackup }, set: { engine.usesBackup = $0 }))
