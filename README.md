@@ -1,15 +1,24 @@
 # OpenGlide
 **Talk to your Mac and AI clicks, types and scrolls for you.** OpenGlide is a free, open-source alternative to OpenAI's Skydive. It works with free AI models, with the Claude or ChatGPT plan you already have, or with your own API key.
 
+[繁體中文](README.zh-Hant.md) · [Install](#install) · [Choose your AI](#choose-your-ai) · [What leaves your Mac](#what-leaves-your-mac) · [Contribute](CONTRIBUTING.md)
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/home-dark.png">
+  <img src="docs/images/home-light.png" width="600" alt="The OpenGlide window: hold right Option and speak, with a list of the last orders it heard">
+</picture>
+
 Hold **right Option**, say what you want, let go. Or click **Start Listening**, or the menu bar icon, and just talk.
 
-"Open Notes and write a shopping list." "Where are my AirPods?" "Keep scrolling." "I don't like this one, show me something else."
+"Open Notes and write a shopping list." "Where are my AirPods?" "Keep scrolling." "打開備忘錄." "喺YouTube搵周杰倫."
 
-- **Free to use:** start with a free Google Gemini key, or a model that runs on your own Mac.
-- **Your choice of AI:** Gemini, local models, Claude, ChatGPT, OpenRouter, or any server with the OpenAI chat format.
-- **Fast:** simple commands run with no AI call at all.
-- **It sees your screen, if you allow it:** it reads the names of buttons, fields and rows through macOS Accessibility. With "Look at pictures" on, the AI also gets a picture of the window in front with every request.
-- **No tracking:** OpenGlide collects no usage data. Speech becomes text on your Mac, unless you connect a cloud voice model yourself.
+## Why OpenGlide
+- **Use the AI you already have:** your Claude or ChatGPT plan, a free Google Gemini key, a model on your own Mac, OpenRouter, or any server with the OpenAI chat format.
+- **Cantonese and Mandarin orders (beta):** plain orders in Chinese, or mixed with English, run without an AI plan. Hearing Chinese needs [AI listening](#languages) with a Gemini key.
+- **Orders from your phone (beta):** write to your own private Telegram bot and your Mac does it. The messages go through Telegram, never through a server of ours.
+- **Simple commands use no AI call:** open, scroll, search, volume and [more](#built-in-voice-commands).
+- **It sees your screen only as far as you allow:** it reads the names of buttons, fields and rows through macOS Accessibility. With "Look at pictures" on, the AI also gets a picture of the window in front with every request.
+- **No tracking:** OpenGlide collects no usage data. Speech becomes text on your Mac, unless you use AI listening or connect a cloud voice model.
 
 OpenGlide is built on [OsmoDive](https://github.com/shreyvaughn/osmodive) by Shrey Vaughn, which did most of the work. See [Credits](#credits).
 
@@ -280,6 +289,9 @@ OpenGlide started as a copy of [OsmoDive](https://github.com/shreyvaughn/osmodiv
 OsmoDive itself builds on other open-source projects. [NOTICES.md](NOTICES.md) names them all.
 
 OpenGlide is an independent project. It is not made or approved by OpenAI, Google, Anthropic or Apple.
+
+## Contribute
+Bug reports, new languages and tests with AI services we have not tried are the most useful help. Start with [CONTRIBUTING.md](CONTRIBUTING.md). Report security problems [in private](SECURITY.md).
 
 ## License
 MIT. See [LICENSE](LICENSE) and [NOTICES.md](NOTICES.md) for the projects it builds on.

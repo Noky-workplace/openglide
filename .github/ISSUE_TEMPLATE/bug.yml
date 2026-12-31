@@ -1,0 +1,35 @@
+name: Something went wrong
+description: It misheard you, did the wrong thing, or did nothing
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: "Please remove private names and text first. Never post an API key or bot token. 可以用中文填寫。"
+  - type: textarea
+    id: what
+    attributes:
+      label: What did you say or type, and what happened?
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What should have happened?
+  - type: input
+    id: version
+    attributes:
+      label: OpenGlide version, macOS version and Mac
+      placeholder: "0.4.3, macOS 26, MacBook Air M4"
+    validations:
+      required: true
+  - type: input
+    id: ai
+    attributes:
+      label: AI and listening
+      placeholder: "Claude plan with Haiku, Parakeet"
+  - type: textarea
+    id: report
+    attributes:
+      label: Report (optional)
+      description: "Home > Report > Copy. It can hold text from your screen, so read it before you paste it."
+      render: text

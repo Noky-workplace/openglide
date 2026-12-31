@@ -1,0 +1,11 @@
+name: Idea
+description: A new command, language, AI or feature
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like to do with OpenGlide?
+      description: "可以用中文填寫。"
+    validations:
+      required: true
