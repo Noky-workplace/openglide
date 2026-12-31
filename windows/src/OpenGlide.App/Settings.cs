@@ -1,0 +1,69 @@
+using System.IO;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using OpenGlide.Core;
+
+namespace OpenGlide.App;
+
+/// <summary>The owner's choices, in %AppData%\OpenGlide\settings.json. No keys, no text the owner said.</summary>
+internal sealed class Settings
+{
+    /// <summary>True: risky steps ask first. False: nothing asks. Password fields and dangerous shell text stay refused in both.</summary>
+    [JsonPropertyName("asks")] public bool Asks { get; set; } = true;
+    /// <summary>The talk key: an id from <see cref="Desktop.TalkKeys"/>. Right Alt is AltGr on many layouts, so right Ctrl is the default.</summary>
+    [JsonPropertyName("hotkey")] public string Hotkey { get; set; } = Desktop.DefaultTalkKey;
+    /// <summary>The typed-box hotkey: an id from <see cref="Desktop.TypeCombos"/>.</summary>
+    [JsonPropertyName("typeHotkey")] public string TypeHotkey { get; set; } = Desktop.TypeCombos[0].Id;
+    /// <summary>The welcome window was closed with Done once.</summary>
+    [JsonPropertyName("welcomed")] public bool Welcomed { get; set; }
+    /// <summary>"base.en" or "small.en".</summary>
+    [JsonPropertyName("speech")] public string Speech { get; set; } = "base.en";
+    /// <summary>"parakeet" (default, recommended) or "whisper".</summary>
+    [JsonPropertyName("engine")] public string Engine { get; set; } = "parakeet";
+    /// <summary>The microphone's device id, or null for the Windows default.</summary>
+    [JsonPropertyName("micDevice")] public string? MicDevice { get; set; }
+    /// <summary>The AI: the Claude plan, a local model or an API key. The key itself is in <see cref="Secrets"/>. ChatGPT is not on Windows yet.</summary>
+    [JsonPropertyName("model")] public ModelChoice Model { get; set; } = new(ModelKind.Claude);
+    /// <summary>Open OpenGlide when the owner signs in to Windows. On by default.</summary>
+    [JsonPropertyName("startAtLogin")] public bool StartAtLogin { get; set; } = true;
+    /// <summary>Ask GitHub once a day for a newer OpenGlide. On by default.</summary>
+    [JsonPropertyName("checkUpdates")] public bool CheckUpdates { get; set; } = true;
+
+    public static string Folder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "OpenGlide");
+    public static string LocalFolder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OpenGlide");
+    private static string File => Path.Combine(Folder, "settings.json");
+    private static readonly JsonSerializerOptions Options = new() { WriteIndented = true };
+
+    public string HotkeyName => Desktop.Talk(Hotkey).Name;
+
+    public static Settings Load()
+    {
+        try
+        {
+            if (System.IO.File.Exists(File) && JsonSerializer.Deserialize<Settings>(System.IO.File.ReadAllText(File), Options) is { } s)
+            {
+                if (!Desktop.TalkKeys.Any(k => k.Id == s.Hotkey)) s.Hotkey = Desktop.DefaultTalkKey;
+                if (!Desktop.TypeCombos.Any(c => c.Id == s.TypeHotkey)) s.TypeHotkey = Desktop.TypeCombos[0].Id;
+                if (s.Engine is not ("parakeet" or "whisper")) s.Engine = "parakeet";
+                if (s.Speech is not ("base.en" or "small.en")) s.Speech = "base.en";
+                // ChatGPT is not ported, so a saved choice of it falls back to the Claude plan.
+                if (s.Model is null || s.Model.Kind == ModelKind.ChatGpt) s.Model = new ModelChoice(ModelKind.Claude);
+                return s;
+            }
+        }
+        catch (Exception e) { Native.Log("settings", e); }
+        return new Settings();
+    }
+
+    public void Save()
+    {
+        try
+        {
+            Directory.CreateDirectory(Folder);
+            var temp = File + ".tmp";
+            System.IO.File.WriteAllText(temp, JsonSerializer.Serialize(this, Options));
+            System.IO.File.Move(temp, File, true);
+        }
+        catch (Exception e) { Native.Log("save settings", e); }
+    }
+}
