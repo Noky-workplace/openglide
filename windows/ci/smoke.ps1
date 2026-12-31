@@ -31,6 +31,9 @@ if (-not $second.WaitForExit(15000)) { throw "A second launch did not hand over 
 if ($p.HasExited) { throw "The first instance died when a second launch started" }
 Start-Sleep -Seconds 3
 Save-Shot "after-second-launch"
+# The rest of the window, page by page.
+Add-Type -AssemblyName System.Windows.Forms
+1..4 | ForEach-Object { [System.Windows.Forms.SendKeys]::SendWait("{PGDN}"); Start-Sleep -Milliseconds 700; Save-Shot "settings-$_" }
 
 $crash = $false
 if (Test-Path $logDir) {

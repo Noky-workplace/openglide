@@ -5,6 +5,7 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/OpenGlide.Core.Tests/OpenGlide.Core.Tests.csproj" />
+    <Project Path="tests/OpenGlide.StandIn/OpenGlide.StandIn.csproj" />
     <Project Path="tests/OpenGlide.WindowsCheck/OpenGlide.WindowsCheck.csproj" />
   </Folder>
 </Solution>

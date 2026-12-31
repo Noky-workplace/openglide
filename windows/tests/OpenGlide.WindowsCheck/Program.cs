@@ -18,7 +18,8 @@ namespace OpenGlide.WindowsCheck;
 // The checks read results back on their own, through a separate UI Automation client, so a wrong app answer cannot
 // pass itself. Prints one PASS, FAIL or SKIP line per check with its timings and exits 1 on any FAIL.
 //
-//   OpenGlide.WindowsCheck.exe --out <folder> [--no-speech] [--no-whisper]
+//   OpenGlide.WindowsCheck.exe --out <folder> [--no-speech | --only-speech] [--no-whisper] [--chinese <folder of yue.wav and zh.wav>]
+//   OpenGlide.WindowsCheck.exe --out <folder> --orders <the stand-in claude.exe>   (Orders.cs)
 //
 // The folder gets check.log, results.json, desktop-after-input.png and the test sentence as speech.wav.
 internal static class Program
@@ -35,12 +36,16 @@ internal static class Program
         Front? notepad = null;
         try
         {
-            notepad = await AppsChecks(r);
-            await ScreenChecks(r, notepad);
-            await InputChecks(r, notepad);
+            if (Arg(args, "--orders") is { } standIn) { await Orders.Run(r, outDir, standIn); CopyAppLog(r, outDir); return r.Finish(); }
+            if (!args.Contains("--only-speech"))
+            {
+                notepad = await AppsChecks(r);
+                await ScreenChecks(r, notepad);
+                await InputChecks(r, notepad);
+            }
             Screenshot(r, Path.Combine(outDir, "desktop-after-input.png"));
             if (args.Contains("--no-speech")) r.Skip("speech", "--no-speech");
-            else await SpeechChecks(r, outDir, whisper: !args.Contains("--no-whisper"));
+            else await SpeechChecks(r, outDir, whisper: !args.Contains("--no-whisper"), Arg(args, "--chinese"));
         }
         catch (Exception e)
         {
@@ -262,9 +267,11 @@ internal static class Program
         catch (Exception e) { return "<read failed: " + e.Message + ">"; }
     }
 
+    internal static string Editor(nint hwnd) { using var uia = new UIA3Automation(); return ReadText(uia, hwnd); }
+
     // ---- 4 and 5. Speech -------------------------------------------------------------------------------------------
 
-    private static async Task SpeechChecks(Report r, string outDir, bool whisper)
+    private static async Task SpeechChecks(Report r, string outDir, bool whisper, string? chinese)
     {
         // Speech's constructor sets SpeechSetup.Warmer, so the install ends by loading the model, as in the app.
         using var speech = new Speech();
@@ -284,7 +291,29 @@ internal static class Program
             using (Recognizers.Load(SpeechEngine.Parakeet, SpeechSetup.WhisperModel)) { }
             r.Note($"Parakeet cold load on its own: {clock.ElapsedMilliseconds} ms");
             await Decode(r, "speech.parakeet", speech, audio);
+            await Orders.HandsFree(r, "handsfree.parakeet", speech, audio, w => w.ToLowerInvariant().Contains("notepad"));
         }
+
+        SpeechSetup.Preferred = SpeechEngine.SenseVoice;
+        if (await Install(r, SpeechEngine.SenseVoice, TimeSpan.FromMinutes(10)))
+        {
+            clock.Restart();
+            using (Recognizers.Load(SpeechEngine.SenseVoice, SpeechSetup.WhisperModel)) { }
+            r.Note($"SenseVoice cold load on its own: {clock.ElapsedMilliseconds} ms");
+            await Decode(r, "speech.sensevoice", speech, audio);
+            await Orders.HandsFree(r, "handsfree.sensevoice", speech, audio, w => w.ToLowerInvariant().Contains("hello"));
+            // Real recordings of people, from the model's own archive.
+            speech.Traditional = true;
+            foreach (var file in chinese is null ? Array.Empty<string>() : new[] { "yue.wav", "zh.wav" }.Select(f => Path.Combine(chinese, f)).Where(File.Exists))
+            {
+                clock.Restart();
+                var said = ReadWav(file);
+                var text = await speech.Transcribe(said, "", CancellationToken.None);
+                Orders.Check(r, "speech.sensevoice." + Path.GetFileNameWithoutExtension(file), clock.ElapsedMilliseconds, Han.Count(text) >= 4 && text == Native.Traditional(text), $"{said.Length / 16000.0:0.0} s, heard \"{text}\"");
+            }
+            speech.Traditional = false;
+        }
+        SpeechSetup.Preferred = SpeechEngine.Parakeet;
 
         if (!whisper) { r.Skip("speech.whisper", "--no-whisper"); return; }
         // The fallback: Whisper base.en, which the app uses when Parakeet is missing or broken.
@@ -301,7 +330,7 @@ internal static class Program
 
     private static async Task<bool> Install(Report r, SpeechEngine engine, TimeSpan limit)
     {
-        var name = engine == SpeechEngine.Parakeet ? "speech.install.parakeet" : "speech.install.whisper";
+        var name = "speech.install." + SpeechModels.Word(engine);
         var model = SpeechModels.For(engine, SpeechSetup.WhisperModel);
         var progress = new Stages();
         var clock = Stopwatch.StartNew();
@@ -402,7 +431,7 @@ internal static class Program
 
     // ---- helpers ---------------------------------------------------------------------------------------------------
 
-    private static void Screenshot(Report r, string path)
+    internal static void Screenshot(Report r, string path)
     {
         try
         {

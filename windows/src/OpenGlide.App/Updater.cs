@@ -72,7 +72,7 @@ internal sealed class Updater : IDisposable
         lastCheck = DateTime.UtcNow;
         var release = await Updates.FetchAsync();
         if (release is null || !settings.CheckUpdates) return;
-        Show(Updates.Newer(release, Current));
+        Show(Updates.For(release, Current, RuntimeInformation.ProcessArchitecture));
     }
 
     private void Show(Release? r)

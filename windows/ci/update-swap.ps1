@@ -4,7 +4,7 @@
 param([string]$Zip = "out/release/OpenGlide-win-x64.zip", [string]$Out = "out/win-x64")
 $ErrorActionPreference = "Stop"
 $root = Join-Path $env:RUNNER_TEMP "update swap"
-$installed = Join-Path $root "Osmo Dive & Co"
+$installed = Join-Path $root "Open Glide & Co"
 $update = Join-Path $root "update"
 $staging = Join-Path $update "staging"
 New-Item -ItemType Directory -Force -Path $installed, $update | Out-Null

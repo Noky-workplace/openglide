@@ -90,7 +90,7 @@ public static class Updates
     public const string Downloads = "https://github.com/" + Repository + "/releases/download/";
     public static readonly TimeSpan Interval = TimeSpan.FromHours(24);
 
-    /// <summary>The Windows zip for a processor. Must match the names the release job in .github/workflows/ci.yml uploads.</summary>
+    /// <summary>The Windows zip for a processor. Must match the names the release job in .github/workflows/windows.yml makes.</summary>
     public static string? AssetName(Architecture arch) => arch switch
     {
         Architecture.X64 => "OpenGlide-win-x64.zip",
@@ -104,6 +104,9 @@ public static class Updates
     /// <summary>The release when it is newer than this copy; null when it is not or either version cannot be read.</summary>
     public static Release? Newer(Release r, string? current) =>
         SemVer.Parse(current) is { } mine && r.Version is { } theirs && mine < theirs ? r : null;
+
+    /// <summary>The same, but a release that only has the Mac app is no update here.</summary>
+    public static Release? For(Release r, string? current, Architecture arch) => AssetFor(r, arch) is null ? null : Newer(r, current);
 
     public static Release? ParseRelease(string json)
     {

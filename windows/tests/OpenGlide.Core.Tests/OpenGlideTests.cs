@@ -346,6 +346,30 @@ public class OpenGlideTests
     }
 
     [Fact]
+    public void AMacReleaseIsNoUpdate()
+    {
+        Release R(string file) => new("v9.0.0", "https://github.com/" + Updates.Repository + "/releases/tag/v9.0.0", new[] { new ReleaseAsset(file, 5, Updates.Downloads + "v9.0.0/" + file) });
+        Assert.Null(Updates.For(R("OpenGlide.dmg"), "0.4.3", System.Runtime.InteropServices.Architecture.X64));
+        Assert.NotNull(Updates.For(R("OpenGlide-win-x64.zip"), "0.4.3", System.Runtime.InteropServices.Architecture.X64));
+        Assert.Null(Updates.For(R("OpenGlide-win-x64.zip"), "9.0.0", System.Runtime.InteropServices.Architecture.X64));
+    }
+
+    [Fact]
+    public void TheOtherEarStepsIn() => Pump.Run(async () =>
+    {
+        FakeEar local = new(); local.Finals.Enqueue("from this PC");
+        using var google = new FakeGoogle();
+        using var gemini = new LiveEar(google.Address) { Key = "bad" };
+        var best = new BestEar(gemini, local);
+        Assert.True(best.Cloud);
+        Assert.Equal("from this PC", await best.Hear(new float[16000], true));
+        Assert.Equal("local", best.Heard);
+        best.Clear();
+        // Google rests for a while after a failure.
+        Assert.False(best.Cloud);
+    });
+
+    [Fact]
     public void AnotherSpeechModelStepsIn()
     {
         Assert.Equal(SpeechEngine.SenseVoice, SpeechModels.Pick(SpeechEngine.Parakeet, e => e == SpeechEngine.SenseVoice));
