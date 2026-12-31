@@ -602,3 +602,26 @@ private func fakeConfig(_ host: String, _ status: Int, _ body: String) -> URLSes
     #expect(CodexSession.rejected(nil, model: "gpt-5") == nil)
     #expect(!(ModelRejected(model: nil) as Error is BrainError))
 }
+
+@Test func deepSeekAndQwenAnswerWithoutThinkingFirst() async {
+    func ask(_ host: String, _ path: String, _ status: Int = 200, _ text: String) async -> (lines: [String], error: String?) {
+        let brain = ServerSession(URL(string: "https://\(host)\(path)")!, model: "m", key: "k-123456789", local: false, configuration: fakeConfig(host, status, text))
+        return await collect(brain)
+    }
+    let good = chunk("done", "stop") + "data: [DONE]\n\n"
+    #expect(await ask("api.deepseek.com", "", 200, good).lines == ["done"])
+    #expect(FakeServer.request("api.deepseek.com")?.url?.absoluteString == "https://api.deepseek.com/chat/completions")
+    #expect((FakeServer.body("api.deepseek.com/chat/completions")?["thinking"] as? [String: String]) == ["type": "disabled"])
+    let qwen = "dashscope-intl.aliyuncs.com", path = "/compatible-mode/v1"
+    #expect(await ask(qwen, path, 200, good).lines == ["done"])
+    #expect(FakeServer.body(qwen + path + "/chat/completions")?["enable_thinking"] as? Bool == false)
+    // A model that must think refuses that field: asked once more without it.
+    let hk = "cn-hongkong.dashscope.aliyuncs.com"
+    #expect(await ask(hk, path, 400, "{}").error?.contains("400") == true)
+    #expect(FakeServer.body(hk + path + "/chat/completions")?["enable_thinking"] == nil)
+    #expect(await ask("plain-server.test", "/v1", 200, good).lines == ["done"])
+    let plain = FakeServer.body("plain-server.test/v1/chat/completions")
+    #expect(plain != nil && plain?["thinking"] == nil && plain?["enable_thinking"] == nil)
+    for p in ModelChoice.presets where p.kind == .api { #expect(KeyHelp.provider(for: URL(string: p.address)) != nil, "\(p.name)") }
+    #expect(KeyHelp.key(in: "sk-ant-abcdefghijklmnopqrstuvwxyz", for: URL(string: "https://api.deepseek.com")) == nil)
+}

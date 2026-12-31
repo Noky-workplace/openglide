@@ -194,7 +194,7 @@ private struct HomePage<M: DiveModel>: View {
     /// What hears the owner now, and the better choice when there is one.
     private var hearing: String {
         if engine.aiHears { return "AI listening, by Google Gemini" }
-        return (engine.speechInstalled ? "Parakeet, on this Mac" : "Apple speech, the weakest one") + ". AI listening is off."
+        return (engine.speechInstalled ? "\(engine.language.model?.title ?? "Speech"), on this Mac" : "Apple speech, the weakest one") + ". AI listening is off."
     }
     private var ready: Bool { !blind && permissions.trusted && permissions.hears == nil && !needsSpeech && !engine.needsAI }
 
@@ -219,7 +219,7 @@ private struct HomePage<M: DiveModel>: View {
                 }
                 .buttonStyle(.borderedProminent).tint(engine.handsFree ? .red : .dive).controlSize(.large)
                 .disabled(!engine.canListen && !engine.handsFree)
-                Text(engine.canListen ? "Click once and just talk. It keeps listening until you stop it. The menu bar icon does the same." : "Set up AI listening or Parakeet below to use this.")
+                Text(engine.canListen ? "Click once and just talk. It keeps listening until you stop it. The menu bar icon does the same." : "Set up AI listening or speech on this Mac below to use this.")
                     .font(.rowDetail).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -326,7 +326,7 @@ private struct HomePage<M: DiveModel>: View {
             }
             RowDivider()
             ToggleRow(title: "Keep listening", symbol: "mic.fill", tint: .red,
-                      detail: engine.canListen ? engine.doubleTapHint : "Needs AI listening or Parakeet speech first.",
+                      detail: engine.canListen ? engine.doubleTapHint : "Needs AI listening or speech on this Mac first.",
                       isOn: Binding(get: { engine.handsFree }, set: { engine.switchHandsFree($0) }))
                 .disabled(!engine.canListen && !engine.handsFree)
             RowDivider()
@@ -378,17 +378,19 @@ private struct Done: View {
     }
 }
 
-/// Parakeet speech: offer, progress, failure and done. Apple's speech recognition keeps working meanwhile.
+/// Parakeet or SenseVoice speech: offer, progress, failure and done. Apple's speech recognition keeps working meanwhile.
 struct SpeechRow<M: DiveModel>: View {
     @ObservedObject var engine: M
     @ObservedObject var setup: SpeechSetup
     var body: some View {
+        let model = engine.language.model ?? .v2
+        let hears = model == .sense ? "Understands Cantonese, Mandarin and English, also mixed," : "Understands you far better than Apple speech,"
         if !SpeechSetup.supported {
             SettingRow("Apple speech", symbol: "waveform", tint: .gray, detail: SpeechSetup.intel)
         } else {
             switch setup.state {
             case .running(let step):
-                SettingRow("Installing Parakeet speech", symbol: "arrow.down", tint: .blue, detail: "\(step). Keep OpenGlide open; holding \(engine.talkKey.shortcut.short) still works meanwhile.") {
+                SettingRow("Installing \(model.title) speech", symbol: "arrow.down", tint: .blue, detail: "\(step). Keep OpenGlide open; holding \(engine.talkKey.shortcut.short) still works meanwhile.") {
                     ProgressView().controlSize(.small)
                 }
             case .failed(let why):
@@ -396,12 +398,12 @@ struct SpeechRow<M: DiveModel>: View {
                     Button("Try Again") { engine.setUpSpeech() }
                 }
             case .idle where !engine.speechInstalled:
-                SettingRow("Parakeet speech", symbol: "waveform", tint: .blue, detail: "Understands you far better than Apple speech, and stays on this Mac. About 2.5 GB.") {
+                SettingRow("\(model.title) speech", symbol: "waveform", tint: .blue, detail: "\(hears) and stays on this Mac. \(model.size).") {
                     Button("Set Up") { engine.setUpSpeech() }.buttonStyle(.borderedProminent).tint(.dive)
                 }
             case .idle, .done:
-                SettingRow("Parakeet speech", symbol: "waveform", tint: .green,
-                           detail: engine.speechReady || setup.state != .done ? "Runs on this Mac and understands you far better than Apple speech." : "Installed. If it does not start, reopen OpenGlide.") {
+                SettingRow("\(model.title) speech", symbol: "waveform", tint: .green,
+                           detail: engine.speechReady || setup.state != .done ? "\(hears) and runs on this Mac." : "Installed. If it does not start, reopen OpenGlide.") {
                     Done()
                 }
             }
@@ -433,7 +435,7 @@ private struct ListeningPage<M: DiveModel>: View {
         PageHeader(title: "Listening", line: "How OpenGlide hears you.")
         SettingsSection("Language") { LanguageRow(engine: engine) }
         TalkShortcutSection(talk: engine.talkKey)
-        SettingsSection("Speech", footer: "With AI listening, the sound goes to Google while you talk. On Google's free plan, Google may use it to improve its products, and people may hear it. Parakeet keeps the sound on this Mac.") {
+        SettingsSection("Speech", footer: "With AI listening, the sound goes to Google while you talk. On Google's free plan, Google may use it to improve its products, and people may hear it. \(engine.language.model?.title ?? "Parakeet") keeps the sound on this Mac.") {
             HearingRow(engine: engine)
             RowDivider()
             SpeechRow(engine: engine, setup: engine.speechSetup)
@@ -451,7 +453,7 @@ private struct ListeningPage<M: DiveModel>: View {
         }
         SettingsSection("Keep listening", footer: engine.doubleTapHint) {
             ToggleRow(title: "Keep listening", symbol: "mic.fill", tint: .red,
-                      detail: engine.canListen ? "Just talk, no key to hold. Say “stop listening” to end." : "Needs AI listening or Parakeet speech first.",
+                      detail: engine.canListen ? "Just talk, no key to hold. Say “stop listening” to end." : "Needs AI listening or speech on this Mac first.",
                       isOn: Binding(get: { engine.handsFree }, set: { engine.switchHandsFree($0) }))
                 .disabled(!engine.canListen && !engine.handsFree)
             RowDivider()

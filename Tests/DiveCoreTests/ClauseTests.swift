@@ -439,6 +439,7 @@ private func closed(_ s: String) -> [String] { Clauses.split(s).filter(\.closed)
     #expect(Sites.query("Search jazz") == "jazz" && Sites.query("find me a video about cats") != nil && Sites.query("look up some guitar lessons") == "guitar lessons")
     for s in ["search", "search for it", "find the save button", "look at this", "search for jazz and play the first one", "search for that song", "find my notes", "go to YouTube"] { #expect(Sites.query(s) == nil, "\(s): \(Sites.query(s) ?? "")") }
     #expect(Sites.shown("(3) jazz - YouTube") == "youtube" && Sites.shown("YouTube - Google Chrome - Noky") == "youtube" && Sites.shown("saturn - Google Search") == "google")
+    #expect(Sites.shown("周杰伦-哔哩哔哩_bilibili - Google Chrome") == "bilibili" && Sites.shown("哔哩哔哩 (゜-゜)つロ 干杯~-bilibili") == "bilibili")
     #expect(Sites.shown("(12) YouTube") == "youtube" && Sites.shown("Why YouTube works") == nil && Sites.shown("") == nil)
 }
 @Test func nowAloneIsNoOrder() {

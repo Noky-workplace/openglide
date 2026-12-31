@@ -173,7 +173,7 @@ private final class NoBrain: Brain {
     func setAIHears(_ on: Bool) {
         if !testing { UserDefaults.standard.set(on, forKey: "aiHears") }
         tuneEar()
-        if handsFree, !canListen { setHandsFree(false, "Set up AI listening or Parakeet speech first.") }
+        if handsFree, !canListen { setHandsFree(false, "Set up AI listening or speech on this Mac first.") }
     }
 
     func saveEarKey(_ key: String) throws { try KeyStore.save(key, for: LiveWords.host); setAIHears(true) }
@@ -312,7 +312,7 @@ private final class NoBrain: Brain {
     private var lastUse = ContinuousClock.now
     /// Spoken replies. Replaces the line it is saying with a new one.
     let speaker = Speaker()
-    private(set) lazy var mic = OpenMic { [weak self] in self?.ear ?? Parakeet(script: nil) }
+    private(set) lazy var mic = OpenMic { [weak self] in self?.ear ?? Parakeet(scripts: [:]) }
 
     let voice = Voice(), parakeet = Parakeet(), speechSetup = SpeechSetup()
     /// The language OpenGlide listens and speaks in. English until the owner picks another.
@@ -553,7 +553,7 @@ private final class NoBrain: Brain {
         eye.onProblem = { [weak self] m in self?.tell(m) }
         eye.apps = { [weak self] in self?.apps.names ?? [] }; eye.names = { [weak self] in self?.known ?? [] }
         tuneEar()
-        voice.locale = language.id
+        voice.locale = language.dictation
         voice.onText = { [weak self] t in if let self, self.listening, self.question == nil, !t.isEmpty, !self.earSpoke { self.status = t } }
         voice.onError = { [weak self] m in self?.listening = false; self?.dropLive(); self?.finish(m) }
         voice.onPhrase = { [weak self] text, _ in self?.handle(text) }
@@ -1130,7 +1130,7 @@ private final class NoBrain: Brain {
         language = new
         UserDefaults.standard.set(new.id, forKey: SpeechLanguage.key)
         voice.stop()
-        voice.locale = new.id
+        voice.locale = new.dictation
         parakeet.use(new.model); cloud.language = new.id
         if handsFree, !canListen { setHandsFree(false, "Hands-free needs the speech model for \(new.name). Set it up in the OpenGlide window.") }
     }
@@ -1146,7 +1146,7 @@ private final class NoBrain: Brain {
         if on, eye.on { eye.watch.start(); eye.wake() }
         if !on { eye.watch.stop() }
         guard on else { mic.stop(); return finish(message ?? "Stopped listening") }
-        guard canListen else { return setHandsFree(false, "Set up AI listening or Parakeet speech in the OpenGlide window first.") }
+        guard canListen else { return setHandsFree(false, "Set up AI listening or speech on this Mac in the OpenGlide window first.") }
         guard AXIsProcessTrusted() else { setHandsFree(false); return finish("Turn on OpenGlide in System Settings, Privacy & Security, Accessibility") }
         show("Starting hands-free")
         lastUse = .now

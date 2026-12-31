@@ -86,8 +86,19 @@ public enum Han {
     /// The inside names of the apps this text names in Chinese, so that "打開備忘錄" counts as naming Notes.
     static func named(_ text: String) -> [String] { has(text) ? byLength.filter(text.contains).compactMap { apps[$0] } : [] }
 
-    private static let sites = ["谷歌": "google", "油管": "youtube", "維基百科": "wikipedia", "维基百科": "wikipedia", "維基": "wikipedia", "亞馬遜": "amazon", "亚马逊": "amazon",
+    private static let sites = ["B站": "bilibili", "B 站": "bilibili", "b 站": "bilibili", "b站": "bilibili", "嗶哩嗶哩": "bilibili", "哔哩哔哩": "bilibili", "谷歌": "google", "油管": "youtube", "維基百科": "wikipedia", "维基百科": "wikipedia", "維基": "wikipedia", "亞馬遜": "amazon", "亚马逊": "amazon",
                                 "地圖": "maps", "地图": "maps", "網上": "google", "上網": "google", "网上": "google", "上网": "google", "網絡": "google", "网络": "google"]
+    /// Simplified characters in Traditional.
+    public static func traditional(_ s: String) -> String { has(s) ? s.applyingTransform(StringTransform("Hans-Hant"), reverse: false) ?? s : s }
+    /// Slips of SenseVoice in short orders: 搵 (find) written as 穩, a comma after 咗, and Safari between Chinese words.
+    public static func mend(_ s: String) -> String {
+        guard has(s) else { return s }
+        var out = s
+        for (slip, right) in [("(^|[，。,]|幫我|帮我|然後|然后)(?:穩|稳|揾)(?=下)", "$1搵"), ("咗，(?=呢|這|这|個|个|佢)", "咗"), ("(?i)\\bsa ?(?:three|free|fari|far)\\b", "Safari")] {
+            out = out.replacingOccurrences(of: slip, with: right, options: .regularExpression)
+        }
+        return out
+    }
     /// Sites the text names in Chinese.
     static func sites(in text: String) -> [String] { has(text) ? sites.filter { text.contains($0.key) }.map(\.value) : [] }
     private static func site(_ s: String) -> String? { sites[s] ?? (has(s) ? nil : Sites.name(s)) }
@@ -107,6 +118,7 @@ public enum Han {
         ("(?:去)?下一?(?:個|个)(?:分頁|標籤頁|标签页|標籤|tab)", "next tab"), ("(?:去)?上一?(?:個|个)(?:分頁|標籤頁|标签页|標籤|tab)", "previous tab"),
         ("(?:閂咗|閂|熄咗|關閉|关闭|關|关|關掉|关掉|close)(?:呢個|這個|这个)?(?:分頁|標籤頁|标签页|標籤|tab)", "close this tab"),
         ("(?:將|把)?(?:個|啲)?(?:音量|聲音|声音|聲|声)?(?:較|調|调|校|開|开)?(?:大聲|大声|大|高)(?:啲|一點|一点|些|點)", "volume up"), ("(?:音量|聲音|声音)(?:加大|調高|调高|提高|大啲)|(?:調高|调高|加大|提高|調大|调大)(?:音量|聲音|声音)", "volume up"),
+        ("(?:將|把)?(?:個|啲)?(?:音量|聲音|声音|聲|声)(?:較|調|调|校)?(?:小|細|细|低)(?:啲|一點|一点|些|點)", "volume down"),
         ("(?:將|把)?(?:個|啲)?(?:音量|聲音|声音|聲|声)?(?:較|調|调|校)?(?:細聲|小聲|小声|細|低聲)(?:啲|一點|一点|些|點)", "volume down"), ("(?:音量|聲音|声音)(?:減細|調低|调低|降低|細啲)|(?:調低|调低|減低|降低|調小|调小)(?:音量|聲音|声音)", "volume down"),
         ("(?:暫停|暂停|停咗|停)(?:啲|個|个)?(?:音樂|音乐|歌)", "pause the music"), ("(?:播放|繼續播|继续播放|播返|繼續播放)(?:啲|個|个)?(?:音樂|音乐|歌)", "play the music"),
         ("(?:播|聽|听|轉|去)?下一?(?:首|隻)(?:歌|曲)?|(?:跳過|跳过)(?:呢|這|这)(?:首|隻)(?:歌)?", "next song"), ("(?:播|聽|听|轉|去)?上一?(?:首|隻)(?:歌|曲)?", "previous song"),

@@ -1,13 +1,16 @@
 #!/bin/zsh
 # Installs the speech model that runs on this Mac. Downloads about 2.5 GB from Hugging Face, plus Python packages.
+# The model for Mandarin and Cantonese is smaller, about 160 MB, and comes from GitHub.
 # OpenGlide runs this itself from its window. You can also run it by hand.
 # Without the model, holding the talk shortcut still works with Apple's speech recognition.
-# Usage: setup-speech [v2|v3]. v2 is English only. v3 hears 25 European languages, Czech, German, Polish and Slovak among them.
+# Usage: setup-speech [v2|v3|sense]. v2 is English only. v3 hears 25 European languages, Czech, German, Polish and Slovak among them.
+# sense hears Mandarin, Cantonese and English.
 set -e
 case "${1:-v2}" in
   v2) model="mlx-community/parakeet-tdt-0.6b-v2"; revision="8ae155301e23d820d82aa60d24817c900e69e487" ;;
   v3) model="mlx-community/parakeet-tdt-0.6b-v3"; revision="ed2b7e8c15f9aaa0b5772e2efb986255eaef7e15" ;;
-  *) echo "Unknown model: $1. Use v2 or v3."; exit 1 ;;
+  sense) model="sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2024-07-17"; revision="7d1efa2138a65b0b488df37f8b89e3d91a60676e416f515b952358d83dfd347e" ;;   # SHA-256
+  *) echo "Unknown model: $1. Use v2, v3 or sense."; exit 1 ;;
 esac
 unset HF_HOME HF_HUB_CACHE HUGGINGFACE_HUB_CACHE   # OpenGlide looks in the standard folder
 export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
@@ -36,6 +39,21 @@ else
 fi
 
 echo "Step 2 of 3: installing Python packages"
+if [ "${1:-v2}" = sense ]; then
+  folder="$support/sensevoice"; to="$folder/model-${revision[1,12]}"
+  [ -x "$folder/bin/python" ] || "$uv" venv --python 3.12 "$folder"
+  "$uv" pip install --python "$folder/bin/python" --only-binary :all: "sherpa-onnx==2.0.4" "sherpa-onnx-core==2.0.4" "numpy==2.5.5"
+  echo "Step 3 of 3: downloading the speech model (about 160 MB)"
+  if [ ! -f "$to/model.int8.onnx" ]; then
+    new="$(mktemp -d "$folder/new.XXXXXX")"; trap 'rm -rf "$new" "${work:-$new}"' EXIT
+    curl -fsSL --proto '=https' --tlsv1.2 --retry 2 -o "$new/model.tar.bz2" "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/$model.tar.bz2"
+    [ "$(shasum -a 256 "$new/model.tar.bz2" | awk '{print $1}')" = "$revision" ] || { echo "The speech model did not match its checksum, so it was not used."; exit 1; }
+    tar -xjf "$new/model.tar.bz2" -C "$new" "$model/model.int8.onnx" "$model/tokens.txt" "$model/LICENSE"
+    rm -rf "$to"; mv "$new/$model" "$to"   # in one move, so half a model never counts
+  fi
+  echo "The speech model is ready."
+  exit 0
+fi
 [ -x "$folder/bin/python" ] || "$uv" venv --python 3.12 "$folder"
 "$uv" pip install --python "$folder/bin/python" "parakeet-mlx==0.7.0" "mlx==0.32.5" "numpy==2.5.5" "huggingface-hub==2.5.0"
 echo "Step 3 of 3: downloading the speech model (about 2.5 GB)"

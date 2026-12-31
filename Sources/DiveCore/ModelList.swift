@@ -37,7 +37,7 @@ public enum SetupPrompt {
     Help me set up OpenGlide, a Mac app I control by voice, to use a different AI model. Walk me through it one step at a time and wait for me after each step.
 
     What OpenGlide needs:
-    - A server that speaks the OpenAI chat completions format (it calls <Address>/chat/completions with streaming). For example: OpenAI (https://api.openai.com/v1), OpenRouter (https://openrouter.ai/api/v1), or a local Ollama (http://localhost:11434/v1) or LM Studio (http://localhost:1234/v1) on this Mac.
+    - A server that speaks the OpenAI chat completions format (it calls <Address>/chat/completions with streaming). For example: OpenAI (https://api.openai.com/v1), OpenRouter (https://openrouter.ai/api/v1), DeepSeek (https://api.deepseek.com), Qwen from Alibaba Cloud (https://dashscope-intl.aliyuncs.com/compatible-mode/v1 for Singapore, https://cn-hongkong.dashscope.aliyuncs.com/compatible-mode/v1 for Hong Kong, https://dashscope.aliyuncs.com/compatible-mode/v1 for mainland China; a key works only in its own region), or a local Ollama (http://localhost:11434/v1) or LM Studio (http://localhost:1234/v1) on this Mac.
     - For a free start, I can pick "Google Gemini" under "Provider" with a free key from https://aistudio.google.com/apikey (OpenGlide's address for it is https://generativelanguage.googleapis.com/v1beta/openai). Google may use what is sent on the free plan to improve its products.
     - A fast model that follows short instructions well. A model that can read images helps when "Look at pictures" is on.
     - If I have a ChatGPT plan instead, I can pick "ChatGPT plan" and choose a model under "Model". Models under "Other models" also work but may be slower.
@@ -48,7 +48,7 @@ public enum SetupPrompt {
     2. Open the "AI Model" page.
     3. Under "Provider", choose "Google Gemini" for the free key, "API key" for another server on the internet, or "Local model" for Ollama or LM Studio on this Mac.
     4. Fill in the fields:
-       - "Address": the base URL. The "Presets" button fills in OpenAI, OpenRouter, its free models, Ollama or LM Studio. It must start with https, except localhost.
+       - "Address": the base URL. The "Presets" button fills in OpenAI, OpenRouter, its free models, DeepSeek, Qwen, Ollama or LM Studio. It must start with https, except localhost.
        - "Model": the exact model name the server uses. The "Models" button loads the list.
        - "Hard requests": optional, a stronger model for hard requests. Empty means the same model.
        - "API key": only for "Google Gemini" and "API key". "Get a Key" opens the provider's key page. "Paste" fills it from my clipboard. "Test" checks the key for free.

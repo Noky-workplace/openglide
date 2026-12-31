@@ -36,6 +36,11 @@ public struct ModelChoice: Codable, Equatable, Sendable {
         ("OpenAI", .api, "https://api.openai.com/v1", ""), ("OpenRouter", .api, "https://openrouter.ai/api/v1", ""),
         // OpenRouter picks one of its free models for each request.
         ("OpenRouter, free models", .api, "https://openrouter.ai/api/v1", "openrouter/free"),
+        ("DeepSeek", .api, "https://api.deepseek.com", "deepseek-flash"),
+        // Alibaba's keys work only in the region they were made in.
+        ("Qwen, Singapore", .api, "https://dashscope-intl.aliyuncs.com/compatible-mode/v1", "qwen3.8-flash"),
+        ("Qwen, Hong Kong", .api, "https://cn-hongkong.dashscope.aliyuncs.com/compatible-mode/v1", "qwen3.8-flash"),
+        ("Qwen, mainland China", .api, "https://dashscope.aliyuncs.com/compatible-mode/v1", "qwen3.8-flash"),
         ("Gemini", .api, GeminiSession.address, GeminiSession.quickModel),
     ]
 

@@ -14,6 +14,10 @@ public enum KeyHelp {
         "api.openai.com": Provider(name: "OpenAI", page: URL(string: "https://platform.openai.com/api-keys")!, prefixes: ["sk-"]),
         "openrouter.ai": Provider(name: "OpenRouter", page: URL(string: "https://openrouter.ai/settings/keys")!, prefixes: ["sk-or-"]),
         "generativelanguage.googleapis.com": Provider(name: "Gemini", page: URL(string: "https://aistudio.google.com/apikey")!, prefixes: ["AIza", "AQ."]),
+        "api.deepseek.com": Provider(name: "DeepSeek", page: URL(string: "https://platform.deepseek.com/api_keys")!, prefixes: ["sk-"]),
+        "dashscope-intl.aliyuncs.com": Provider(name: "Qwen", page: URL(string: "https://modelstudio.console.alibabacloud.com/ap-southeast-1/settings/api-key")!, prefixes: ["sk-"]),
+        "cn-hongkong.dashscope.aliyuncs.com": Provider(name: "Qwen", page: URL(string: "https://bailian.console.aliyun.com/cn-hongkong/model/settings/api-key")!, prefixes: ["sk-"]),
+        "dashscope.aliyuncs.com": Provider(name: "Qwen", page: URL(string: "https://bailian.console.aliyun.com/cn-beijing/model/settings/api-key")!, prefixes: ["sk-"]),
         "api.anthropic.com": Provider(name: "Anthropic", page: URL(string: "https://platform.claude.com/settings/keys")!, prefixes: ["sk-ant-"]),
     ]
 
@@ -27,8 +31,8 @@ public enum KeyHelp {
         guard (20...512).contains(key.count), key.unicodeScalars.allSatisfy({ $0.isASCII && $0.value > 32 && $0.value < 127 }) else { return nil }
         guard let p = provider(for: server) else { return key }
         guard p.prefixes.contains(where: key.hasPrefix) else { return nil }
-        // An OpenRouter or Anthropic key also starts with "sk-", but it is not an OpenAI key.
-        if p.name == "OpenAI", key.hasPrefix("sk-or-") || key.hasPrefix("sk-ant-") { return nil }
+        // An OpenRouter or Anthropic key also starts with "sk-", but it is not a key for these servers.
+        if p.prefixes == ["sk-"], key.hasPrefix("sk-or-") || key.hasPrefix("sk-ant-") { return nil }
         return key
     }
 

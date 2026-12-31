@@ -183,7 +183,10 @@ public enum VoiceRanking {
         return false
     }
 
-    static func code(_ tag: String) -> String { String(tag.prefix { $0 != "-" && $0 != "_" }).lowercased() }
+    static func code(_ tag: String) -> String {
+        let code = String(tag.prefix { $0 != "-" && $0 != "_" }).lowercased()
+        return code == "yue" || code == "cmn" ? "zh" : code
+    }
     static func same(_ a: String, _ b: String) -> Bool { a.replacingOccurrences(of: "_", with: "-").lowercased() == b.replacingOccurrences(of: "_", with: "-").lowercased() }
 
     /// Within one quality: the current voices, then the old MacinTalk ones, then the smallest copies.
@@ -241,6 +244,7 @@ public enum VoiceRanking {
         case "nl": "Hallo, zo klinken mijn antwoorden."
         case "pl": "Cześć, tak brzmią moje odpowiedzi."
         case "pt": "Olá, é assim que soam as minhas respostas."
+        case "zh": language.hasPrefix("yue") ? "你好，我嘅回覆聽落係咁樣。" : "你好，我的回答听起来是这样的。"
         default: "Hi, this is how my replies sound."
         }
     }

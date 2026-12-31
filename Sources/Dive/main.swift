@@ -304,7 +304,7 @@ extension HUDState {
 
     static func run(_ engine: Engine) async {
         // Drawing the window needs no Accessibility, so it does not wait for it.
-        if !CommandLine.arguments.contains(where: { ["--bench-window", "--bench-voice", "--bench-reflex", "--bench-listen"].contains($0) }) { for _ in 0..<600 where !AXIsProcessTrusted() { try? await sleepMS(500) } }
+        if !CommandLine.arguments.contains(where: { ["--bench-window", "--bench-voice", "--bench-reflex", "--bench-listen", "--bench-here"].contains($0) }) { for _ in 0..<600 where !AXIsProcessTrusted() { try? await sleepMS(500) } }
         if CommandLine.arguments.contains("--bench-window") {
             // Draws the window to a file without showing it.
             let v = NSHostingView(rootView: HomeWindow(engine: engine, page: .ai))
@@ -316,6 +316,7 @@ extension HUDState {
         }
         if CommandLine.arguments.contains("--bench-reflex") { return save(await reflex(engine)) }
         if CommandLine.arguments.contains("--bench-ears") { return save(await ears(engine)) }
+        if CommandLine.arguments.contains("--bench-here") { return save(await here()) }
         if CommandLine.arguments.contains("--bench-listen") { return save(await listen()) }
         if CommandLine.arguments.contains("--bench-voice") { return save(await voice(engine.speaker)) }
         try? await sleepMS(5000)
@@ -512,6 +513,39 @@ extension HUDState {
         if fake { rows += await stuck(ear) }
         ear.stop()
         return rows + [["mode": "end", "orders_sent": asked, "connections": ear.opened, "problem": problem]]
+    }
+
+    /// The speech model on this Mac, with the Mac's own voices, through the hands-free microphone code. Nothing leaves the Mac.
+    /// `-speechLanguage yue-Hant-HK` picks the language for this run only. Run it from the repository, or from the app.
+    private static func here() async -> [[String: Any]] {
+        let support = URL(fileURLWithPath: FileManager.default.currentDirectoryPath + "/Support")
+        let own = Dictionary(uniqueKeysWithValues: ["parakeet", "sensevoice"].map { ($0, support.appendingPathComponent($0 + ".py").path) }).filter { FileManager.default.fileExists(atPath: $0.value) }
+        let began = ContinuousClock.now, ear = Parakeet(scripts: own.isEmpty ? nil : own), list = await voices()
+        for _ in 0..<600 where !ear.ready { try? await sleepMS(50) }
+        var rows: [[String: Any]] = [["mode": "setup", "language": SpeechLanguage.current.id, "model": ear.name, "ready": ear.ready, "ready_ms": Int(began.duration(to: .now).ms),
+                                      "voices": ["en", "zh_HK", "zh_CN"].map { "\($0): \(EarTest.voice($0, in: list) ?? "none")" }]]
+        guard ear.ready else { return rows }
+        let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 16000, channels: 1, interleaved: false)!
+        for o in EarTest.orders where o.also == nil {
+            guard let name = EarTest.voice(o.voice, in: list) else { continue }
+            let said = await LiveEyeTest.voice(o.say, by: name), voice = Array(said.prefix(EarTest.spoken(said)))
+            guard voice.count > 1600 else { continue }
+            let mic = OpenMic { ear }
+            var text = "", took = -1, missed = false
+            let from = ContinuousClock.now, end = 500 + voice.count / 16
+            mic.onWords = { t, _ in text += (text.isEmpty ? "" : " | ") + t; took = Int(from.duration(to: .now).ms) - end }
+            mic.onMissed = { missed = true }
+            for n in 0..<(end + 2500) / 20 {
+                guard let b = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 320), let to = b.floatChannelData?[0] else { break }
+                b.frameLength = 320
+                for i in 0..<320 { let at = n * 320 + i - 8000; to[i] = voice.indices.contains(at) ? voice[at] : Float.random(in: -0.0004...0.0004) }
+                if let block = SpeechBlock(b, time: ProcessInfo.processInfo.systemUptime) { mic.feed(block) }
+                while from.duration(to: .now) < .milliseconds((n + 1) * 20) { try? await sleepMS(4) }
+            }
+            let count = EarTest.wrong(o, heard: text)
+            rows.append(["mode": "order", "voice": o.voice, "said": o.say, "heard": text, "order": Han.order(text) ?? "", "wrong": count.wrong, "words": count.of, "sound_ms": voice.count / 16, "after_ms": took, "missed": missed, "reads": mic.reads])
+        }
+        return rows
     }
 
     /// A short order whose first turn brings no words, through the real hands-free microphone code: how long after the voice the words are taken.

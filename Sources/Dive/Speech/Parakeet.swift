@@ -4,30 +4,36 @@ import Foundation
 
 /// NVIDIA Parakeet, kept warm in a local helper process. It decides the final
 /// text of a request. Any failure returns nil and Apple's result is used instead.
-/// v2 hears English, v3 the other languages in SpeechLanguage. The model follows the chosen language.
+/// v2 hears English, v3 the other European languages. For Mandarin and Cantonese it runs SenseVoice the same way, on the processor. The model follows the chosen language.
 @MainActor final class Parakeet: Ear {
-    let name = "parakeet"
+    var name: String { model == .sense ? "sensevoice" : "parakeet" }
     func hear(_ samples: [Float], last _: Bool) async -> String? { await hear(samples) }
     func clear() {}
     private static let home = FileManager.default.homeDirectoryForCurrentUser.path
     /// Made by Support/setup-speech, which the app runs from its window.
-    private static let python = home + "/Library/Application Support/OpenGlide/speech/bin/python"
+    /// SenseVoice has its own folder, so neither setup touches the other's packages.
+    private static func python(_ model: SpeechLanguage.Model?) -> String { home + "/Library/Application Support/OpenGlide/\(model == .sense ? "sensevoice" : "speech")/bin/python" }
     private static func snapshots(_ model: SpeechLanguage.Model) -> String { home + "/.cache/huggingface/hub/\(model.cacheFolder)/snapshots" }
     static let longest = 45.0   // seconds of audio
     /// The model's folder on disk: the pinned revision, else any other one.
     private static func folder(_ model: SpeechLanguage.Model?) -> String? {
         guard let model else { return nil }
+        if model == .sense {
+            let folder = home + "/Library/Application Support/OpenGlide/sensevoice/model-" + model.revision.prefix(12)
+            return FileManager.default.fileExists(atPath: folder + "/model.int8.onnx") ? folder : nil
+        }
         let found = (try? FileManager.default.contentsOfDirectory(atPath: snapshots(model))) ?? []
         return (found.first { $0 == model.revision } ?? found.first { !$0.hasPrefix(".") }).map { snapshots(model) + "/" + $0 }
     }
-    static func installed(_ model: SpeechLanguage.Model?) -> Bool { FileManager.default.isExecutableFile(atPath: python) && folder(model) != nil }
+    static func installed(_ model: SpeechLanguage.Model?) -> Bool { FileManager.default.isExecutableFile(atPath: python(model)) && folder(model) != nil }
     /// Installed for the language OpenGlide listens in.
     static var installed: Bool { installed(SpeechLanguage.current.model) }
     /// The model this helper runs.
     private(set) var model = SpeechLanguage.current.model
 
     private(set) var ready = false
-    private let script: String?
+    private let scripts: [String: String]
+    private var script: String? { scripts[model == .sense ? "sensevoice" : "parakeet"] }
     private var process: Process?
     private var pipe: FileHandle?
     private var starts = 0
@@ -39,14 +45,17 @@ import Foundation
     private var usable = false
     private let writer = DispatchQueue(label: "dive.parakeet")
 
-    init(script: String? = Bundle.main.path(forResource: "parakeet", ofType: "py")) { self.script = script; launch() }
+    init(scripts: [String: String]? = nil) {
+        self.scripts = scripts ?? Dictionary(uniqueKeysWithValues: ["parakeet", "sensevoice"].compactMap { n in Bundle.main.path(forResource: n, ofType: "py").map { (n, $0) } })
+        launch()
+    }
 
     private func launch() {
-        guard process == nil, starts < 3, let script, FileManager.default.isExecutableFile(atPath: Self.python),
+        guard process == nil, starts < 3, let script, FileManager.default.isExecutableFile(atPath: Self.python(model)),
               let folder = Self.folder(model) else { return }
         starts += 1
         let p = Process(), stdin = Pipe(), stdout = Pipe()
-        p.executableURL = URL(fileURLWithPath: Self.python)
+        p.executableURL = URL(fileURLWithPath: Self.python(model))
         p.arguments = ["-I", script, folder]
         p.environment = ["HOME": Self.home, "PATH": "/opt/homebrew/bin:/usr/bin:/bin", "HF_HUB_OFFLINE": "1"]
         p.standardInput = stdin; p.standardOutput = stdout; p.standardError = FileHandle.nullDevice
@@ -87,7 +96,10 @@ import Foundation
         if row["ready"] != nil { ready = true; return }
         guard let id = row["id"] as? Int, let waiting, Int(waiting.id) == id else { return }
         self.waiting = nil
-        waiting.reply.resume(returning: row["text"] as? String)
+        let text = row["text"] as? String
+        guard model == .sense else { return waiting.reply.resume(returning: text) }
+        let full = SpeechLanguage.current.wantsTraditional(Locale.preferredLanguages)
+        waiting.reply.resume(returning: text.map { Han.mend(full ? Han.traditional($0) : $0) })
     }
 
     private func ended() {

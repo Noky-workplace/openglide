@@ -136,3 +136,30 @@ import Testing
     let end = Clauses.ending(started: [(Clauses.key("打開計數機"), true)], said: "打開計數機，撳七。")
     #expect(end.rest == "撳七。" && end.drop.isEmpty && end.mismatch.isEmpty && !end.halt)
 }
+
+@Test func bilibiliNeedsNoAI() {
+    #expect(Sites.url("bilibili", "周杰伦")?.absoluteString == "https://search.bilibili.com/all?keyword=%E5%91%A8%E6%9D%B0%E4%BC%A6")
+    func plan(_ s: String) -> [Step]? { Router.plain(s, bundle: "com.apple.finder") }
+    #expect(plan("search Bilibili for black holes") == [.web("bilibili", "black holes")])
+    #expect(plan("search for jazz on billy billy") == [.web("bilibili", "jazz")])
+    #expect(plan("go to Bilibili") == [.web("bilibili", "")])
+    for s in ["喺B站搵周杰倫", "在哔哩哔哩搜索周杰伦", "上B站搜周杰伦"] { #expect(Han.order(s)?.hasPrefix("search bilibili for 周杰") == true, "\(s): \(Han.order(s) ?? "nil")") }
+    #expect(Safety.checkWeb("bilibili", "周杰倫", request: "喺B站搵周杰倫") == .allow)
+    #expect(Safety.checkWeb("bilibili", "jazz", request: "search for jazz on billy billy") == .allow)
+    #expect(Safety.checkWeb("bilibili", "jazz", request: "play jazz") != .allow)
+}
+
+/// SenseVoice writes Cantonese with Simplified characters and a full stop.
+@Test func simplifiedCantoneseIsUnderstood() {
+    #expect(Han.traditional("打开备忘录") == "打開備忘錄" && Han.traditional("open Notes") == "open Notes")
+    for (s, order) in [("打开备忘录。", "open Notes"), ("帮我开Safari。", "open Safari"), ("碌落去。", "scroll down"), ("上YouTube揾周杰伦。", "search youtube for 周傑倫"), ("将音量调到三十。", "set volume to 30")] {
+        #expect(Han.order(Han.traditional(s)) == order, "\(Han.traditional(s)): \(Han.order(Han.traditional(s)) ?? "nil")")
+    }
+}
+
+@Test func smallSlipsOfTheChineseModelAreMended() {
+    #expect(Han.mend("穩下聽日香港嘅天氣。") == "搵下聽日香港嘅天氣。" && Han.mend("幫我穩下機票") == "幫我搵下機票" && Han.mend("企穩下先") == "企穩下先")
+    #expect(Han.order(Han.mend("閂咗，呢個視窗。")) == Han.order("閂咗呢個視窗"))
+    #expect(Han.mend("幫我打開 sa three ，然後搜尋香港天氣。").contains("打開 Safari") && Han.mend("sa three") == "sa three")
+    #expect(Han.order("把聲音調小一點。") == "volume down" && Han.order("小一點") == nil)
+}

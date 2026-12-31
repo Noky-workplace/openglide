@@ -7,7 +7,7 @@ import SwiftUI
 /// macOS has on-device dictation for many languages, but only English comes installed.
 /// The others arrive once they are added under System Settings > Keyboard > Dictation.
 enum AppleSpeech {
-    static func hearsOnDevice(_ language: SpeechLanguage) -> Bool { hearsOnDevice(language.id) }
+    static func hearsOnDevice(_ language: SpeechLanguage) -> Bool { hearsOnDevice(language.dictation) }
     static func hearsOnDevice(_ id: String) -> Bool {
         SFSpeechRecognizer(locale: Locale(identifier: id))?.supportsOnDeviceRecognition ?? false
     }
@@ -29,7 +29,7 @@ struct LanguageRow<M: DiveModel>: View {
         if !apple {
             RowDivider()
             SettingRow("Dictation language", symbol: "keyboard", tint: .orange,
-                       detail: "Add \(language.name) under System Settings > Keyboard > Dictation for live words while you talk. Until then, Parakeet writes your request when you let go of right ⌥.") {
+                       detail: "Add \(language.name) under System Settings > Keyboard > Dictation for live words while you talk. Until then, \(language.model?.title ?? "OpenGlide") writes your request when you let go of right ⌥.") {
                 Button("Open Settings") { NSWorkspace.shared.open(AppleSpeech.dictationSettings) }
             }
         }

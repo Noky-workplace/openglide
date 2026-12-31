@@ -12,6 +12,7 @@ public enum Sites {
         "amazon": ("https://www.amazon.com/", "https://www.amazon.com/s?k="),
         "linkedin": ("https://www.linkedin.com/", "https://www.linkedin.com/search/results/all/?keywords="),
         "x": ("https://x.com/", "https://x.com/search?q="),
+        "bilibili": ("https://www.bilibili.com/", "https://search.bilibili.com/all?keyword="),
         "tiktok": ("https://www.tiktok.com/", "https://www.tiktok.com/search?q="),
         "facebook": ("https://www.facebook.com/", "https://www.facebook.com/search/top?q="),
         "gmail": ("https://mail.google.com/", "https://mail.google.com/mail/u/0/#search/"),
@@ -25,7 +26,7 @@ public enum Sites {
         "google sheets": ("https://docs.google.com/spreadsheets/", ""),
         "google slides": ("https://docs.google.com/presentation/", ""),
     ]
-    private static let alias = ["twitter": "x", "calendar.google.com": "google calendar", "drive.google.com": "google drive", "docs.google.com": "google docs", "sheets.google.com": "google sheets", "slides.google.com": "google slides", "mail.google.com": "gmail", "google maps": "maps", "you tube": "youtube", "insta": "instagram", "git hub": "github",
+    private static let alias = ["twitter": "x", "bili bili": "bilibili", "billy billy": "bilibili", "bilibili.com": "bilibili", "calendar.google.com": "google calendar", "drive.google.com": "google drive", "docs.google.com": "google docs", "sheets.google.com": "google sheets", "slides.google.com": "google slides", "mail.google.com": "gmail", "google maps": "maps", "you tube": "youtube", "insta": "instagram", "git hub": "github",
                                 "linked in": "linkedin", "web": "google", "the web": "google", "internet": "google", "the internet": "google", "online": "google"]
 
     /// A known site name, or a plain domain such as example.com. Never a path or a full link.
@@ -94,7 +95,10 @@ public enum Sites {
     public static func shown(_ title: String) -> String? {
         let known = ["youtube": "youtube", "google search": "google", "google": "google", "wikipedia": "wikipedia", "github": "github"]
         for p in title.replacingOccurrences(of: #"^\(\d+\) "#, with: "", options: .regularExpression).components(separatedBy: " - ").reversed().prefix(4) {
-            if let s = known[p.trimmingCharacters(in: .whitespaces).lowercased()] { return s }
+            let part = p.trimmingCharacters(in: .whitespaces).lowercased()
+            if let s = known[part] { return s }
+            // "周杰伦-哔哩哔哩_bilibili", with no spaces around the line.
+            if part.hasSuffix("-bilibili") || part.hasSuffix("_bilibili") || part.hasSuffix("-哔哩哔哩") { return "bilibili" }
         }
         return nil
     }
