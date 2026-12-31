@@ -22,7 +22,7 @@
 介面暫時只有英文。
 
 ## 安裝
-需要 macOS 14 或以上，Apple 晶片或 Intel 都可以。
+需要 macOS 14 或以上，Apple 晶片或 Intel 都可以。Windows 10（2004 或以上）和 Windows 11 有[測試版](windows/README.md)，功能較少，不用 Google 金鑰也可以聽廣東話和普通話。
 
 1. 在 [Releases 頁面](https://github.com/Noky-workplace/openglide/releases) 下載 `OpenGlide.dmg`，打開後把 OpenGlide 拖到「應用程式」。
 2. 打開一次。macOS 會說無法檢查這個 App，因為它沒有使用付費的 Apple 開發者憑證簽署。

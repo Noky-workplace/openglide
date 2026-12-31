@@ -1,5 +1,5 @@
 # OpenGlide
-**Talk to your Mac and AI clicks, types and scrolls for you.** OpenGlide is a free, open-source alternative to OpenAI's Skydive. It works with free AI models, with the Claude or ChatGPT plan you already have, or with your own API key.
+**Talk to your Mac or Windows PC and AI clicks, types and scrolls for you.** OpenGlide is a free, open-source alternative to OpenAI's Skydive. It works with free AI models, with the Claude or ChatGPT plan you already have, or with your own API key.
 
 [繁體中文](README.zh-Hant.md) · [Install](#install) · [Choose your AI](#choose-your-ai) · [What leaves your Mac](#what-leaves-your-mac) · [Contribute](CONTRIBUTING.md)
 
@@ -28,6 +28,8 @@ OpenGlide is built on [OsmoDive](https://github.com/shreyvaughn/osmodive) by Shr
 - macOS 14 or later, on Apple silicon or Intel
 - One AI from [the table below](#choose-your-ai). Two of them are free
 - For good speech recognition and hands-free, one of these: a free Gemini key for **AI listening**, or NVIDIA Parakeet on this Mac (Apple silicon, about 2.5 GB of disk space). Without either, OpenGlide uses Apple's speech recognition, which mishears much more
+
+**On a Windows PC:** Windows 10 version 2004 or later, or Windows 11. The Windows version is a beta and does less. This page is about the Mac app; [what works on Windows and how to install it](windows/README.md) has its own page.
 
 ## Install
 1. Download `OpenGlide.dmg` from the [releases page](https://github.com/Noky-workplace/openglide/releases), open it and drag OpenGlide to Applications.
@@ -284,7 +286,7 @@ Code, log and settings names still say "Dive", the first name of this project.
 **Is it safe to let it click for me?** It is an early version and it makes mistakes. Keep "Ask before risky steps" on. Any click or key press by you stops it.
 
 ## Credits
-OpenGlide started as a copy of [OsmoDive](https://github.com/shreyvaughn/osmodive) 0.8.0 by Shrey Vaughn (MIT). The voice control, screen reading, safety checks and most of the code are from there. OpenGlide adds the free Gemini and one-click local AI setup and the Mac download, and leaves out the usage tracking and the early Windows app.
+OpenGlide started as a copy of [OsmoDive](https://github.com/shreyvaughn/osmodive) 0.8.0 by Shrey Vaughn (MIT). The voice control, screen reading, safety checks and most of the code are from there. OpenGlide adds the free Gemini and one-click local AI setup and the Mac download, and leaves out the usage tracking. The Windows version grew from OsmoDive's early Windows app.
 
 OsmoDive itself builds on other open-source projects. [NOTICES.md](NOTICES.md) names them all.
 
