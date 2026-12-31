@@ -118,7 +118,7 @@ internal sealed class SenseVoice : IRecognizer
         stream.AcceptWaveform(AudioMath.SpeechRate, audio);
         recognizer.Decode(stream);
         token.ThrowIfCancellationRequested();
-        return Task.FromResult(stream.Result.Text ?? "");
+        return Task.FromResult(Han.Mend(stream.Result.Text ?? ""));
     }
 
     public void Dispose() => recognizer.Dispose();

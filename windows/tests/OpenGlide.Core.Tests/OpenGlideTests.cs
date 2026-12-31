@@ -345,6 +345,14 @@ public class OpenGlideTests
         Assert.Equal(1, missed);
     }
 
+    [Theory]
+    [InlineData("幫我稳下附近嘅餐廳", "幫我搵下附近嘅餐廳")]
+    [InlineData("删咗，呢個檔案", "删咗呢個檔案")]
+    [InlineData("打开sa three浏览器", "打开Safari浏览器")]
+    [InlineData("企穩啲", "企穩啲")]
+    [InlineData("sa three", "sa three")]
+    public void SenseVoiceSlipsAreMended(string heard, string meant) => Assert.Equal(meant, Han.Mend(heard));
+
     [Fact]
     public void AMacReleaseIsNoUpdate()
     {
