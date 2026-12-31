@@ -41,6 +41,11 @@ public struct ModelChoice: Codable, Equatable, Sendable {
         ("Qwen, Singapore", .api, "https://dashscope-intl.aliyuncs.com/compatible-mode/v1", "qwen3.8-flash"),
         ("Qwen, Hong Kong", .api, "https://cn-hongkong.dashscope.aliyuncs.com/compatible-mode/v1", "qwen3.8-flash"),
         ("Qwen, mainland China", .api, "https://dashscope.aliyuncs.com/compatible-mode/v1", "qwen3.8-flash"),
+        ("Kimi", .api, "https://api.moonshot.cn/v1", "kimi-k3.2-flash"),
+        ("GLM", .api, "https://open.bigmodel.cn/api/paas/v4", "glm-5v-turbo"),
+        ("Doubao", .api, "https://ark.cn-beijing.volces.com/api/v3", "doubao-seed-2-2-turbo-261215"),
+        // The newer MiniMax models cannot skip thinking.
+        ("MiniMax", .api, "https://api.minimax.cn/v1", "MiniMax-M3"),
         ("Gemini", .api, GeminiSession.address, GeminiSession.quickModel),
     ]
 

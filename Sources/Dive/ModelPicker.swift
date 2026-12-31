@@ -122,7 +122,7 @@ struct ModelPicker<M: DiveModel>: View {
         Provider(lane: .claudeKey, kind: nil, title: "Claude API key (fast)", detail: "Anthropic directly, billed per token", symbol: "bolt.fill", tint: Color(red: 0.85, green: 0.47, blue: 0.34), badge: nil),
         Provider(lane: .chatgpt, kind: .chatgpt, title: "ChatGPT plan", detail: "Uses your Codex login", symbol: "bubble.left.fill", tint: Color(red: 0.06, green: 0.64, blue: 0.5), badge: "Beta"),
         Provider(lane: .local, kind: .local, title: "Local model", detail: "Private: Ollama or LM Studio on this Mac. Less exact.", symbol: "desktopcomputer", tint: .gray, badge: "Free"),
-        Provider(lane: .api, kind: .api, title: "API key", detail: "OpenAI, OpenRouter, DeepSeek, Qwen or another server", symbol: "key.fill", tint: .purple, badge: "Beta"),
+        Provider(lane: .api, kind: .api, title: "API key", detail: "DeepSeek, Qwen, Kimi, GLM, Doubao, MiniMax, OpenAI, OpenRouter or another server", symbol: "key.fill", tint: .purple, badge: "Beta"),
     ]
 
     var body: some View {
