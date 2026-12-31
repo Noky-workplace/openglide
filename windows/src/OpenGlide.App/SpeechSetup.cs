@@ -19,12 +19,14 @@ internal sealed record SpeechStatus(
     SpeechEngine Preferred,
     SpeechEngine? Active,
     bool ParakeetInstalled,
+    bool SenseVoiceInstalled,
     bool WhisperInstalled,
     string WhisperModel,
     SpeechProgress? Installing,
     string? Error)
 {
     public bool Ready => Active is not null;
+    public bool Has(SpeechEngine e) => e switch { SpeechEngine.Parakeet => ParakeetInstalled, SpeechEngine.SenseVoice => SenseVoiceInstalled, _ => WhisperInstalled };
 }
 
 /// <summary>
@@ -40,7 +42,7 @@ internal static class SpeechSetup
     /// <summary>Raised on a worker thread whenever status changes. UI code must move to its own thread.</summary>
     public static event Action? Changed;
 
-    /// <summary>Parakeet by default. Whisper is used anyway while Parakeet is not installed (or will not load).</summary>
+    /// <summary>The engine the owner chose. Another installed one is used while it is not there (or will not load).</summary>
     public static SpeechEngine Preferred { get => preferred; set { preferred = value; Raise(); } }
     private static SpeechEngine preferred = SpeechEngine.Parakeet;
 
@@ -81,13 +83,11 @@ internal static class SpeechSetup
         {
             var parakeet = Installed(SpeechEngine.Parakeet);
             var whisper = Installed(SpeechEngine.Whisper);
-            SpeechEngine? active;
+            var sense = Installed(SpeechEngine.SenseVoice);
             lock (gate)
             {
-                bool Usable(SpeechEngine e) => (e == SpeechEngine.Parakeet ? parakeet : whisper) && !broken.Contains(e);
-                var other = preferred == SpeechEngine.Parakeet ? SpeechEngine.Whisper : SpeechEngine.Parakeet;
-                active = Usable(preferred) ? preferred : Usable(other) ? other : null;
-                return new SpeechStatus(preferred, active, parakeet, whisper, whisperModel, running is { IsCompleted: false } ? progressNow : null, error);
+                var active = SpeechModels.Pick(preferred, e => (e switch { SpeechEngine.Parakeet => parakeet, SpeechEngine.SenseVoice => sense, _ => whisper }) && !broken.Contains(e));
+                return new SpeechStatus(preferred, active, parakeet, sense, whisper, whisperModel, running is { IsCompleted: false } ? progressNow : null, error);
             }
         }
     }

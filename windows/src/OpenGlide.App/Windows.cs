@@ -291,55 +291,110 @@ internal sealed class AskBox : Window
 }
 
 /// <summary>
-/// The speech part of settings and the welcome window. Parakeet is the recommended default; Whisper is the smaller option.
-/// Only the buttons here start a download, never the talk key. It follows <see cref="SpeechSetup.Changed"/> (worker threads).
+/// What hears the owner: the language, Gemini with a key, and the speech models on this PC. Only the buttons here start a download, never the talk key.
+/// It follows <see cref="SpeechSetup.Changed"/> (worker threads).
 /// </summary>
 internal sealed class SpeechSetupPanel : StackPanel
 {
+    private static readonly SpeechEngine[] Engines = { SpeechEngine.Parakeet, SpeechEngine.SenseVoice, SpeechEngine.Whisper };
     private readonly Main main;
+    private readonly Button listen = new() { HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 0, 0, 0), Padding = new Thickness(20, 10, 20, 10), FontWeight = FontWeights.SemiBold, Background = new SolidColorBrush(Color.FromRgb(0x5A, 0x3A, 0x1E)), BorderBrush = Look.Accent, Foreground = Brushes.White };
+    private readonly TextBlock cloud = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0) };
+    private readonly PasswordBox key = new() { Padding = new Thickness(6, 4, 6, 4) };
+    private readonly StackPanel keyRow = new();
+    private readonly Button forget = new() { Content = "Forget the key", HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 8, 0, 0) };
     private readonly TextBlock state = new() { Foreground = Look.Soft, TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock stage = new() { Foreground = Look.Soft, Margin = new Thickness(0, 6, 0, 0), TextWrapping = TextWrapping.Wrap };
     private readonly ProgressBar bar = new() { Height = 6, Minimum = 0, Maximum = 100, Margin = new Thickness(0, 8, 0, 0), Foreground = Look.Accent, Background = Look.Line, BorderThickness = new Thickness(0) };
-    private readonly Button setup = new() { HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 10, 0, 0), Padding = new Thickness(20, 10, 20, 10), FontWeight = FontWeights.SemiBold, Background = new SolidColorBrush(Color.FromRgb(0x5A, 0x3A, 0x1E)), BorderBrush = Look.Accent, Foreground = Brushes.White };
-    private readonly Button retry = new() { Content = "Try again", HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 10, 0, 0) };
+    private readonly Button setup = new() { HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 10, 0, 0), BorderBrush = Look.Accent };
     private readonly Button cancel = new() { Content = "Cancel", HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 8, 0, 0) };
-    private readonly Button other = new() { HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 10, 0, 0), Padding = new Thickness(10, 3, 10, 3), FontSize = 12 };
     private readonly WrapPanel whisperChips;
     private CancellationTokenSource? install;
+    private string? keyProblem;
 
     public SpeechSetupPanel(Main main)
     {
         this.main = main;
         var s = main.Settings;
-        Children.Add(state);
-        Children.Add(setup);
-        Children.Add(retry);
-        Children.Add(bar);
-        Children.Add(stage);
-        Children.Add(cancel);
-        Children.Add(other);
-        whisperChips = SettingsWindow.Chips("speech", new[] { "Whisper: fast (base.en)", "Whisper: more accurate (small.en)" }, s.Speech == "small.en" ? 1 : 0, i =>
+        listen.Click += (_, _) => main.ToggleHandsFree();
+        Children.Add(listen);
+        Children.Add(SettingsWindow.Note("Listens until you click again: here, on the tray icon, or with two quick taps of the talk key. Say “stop listening” to end it."));
+
+        Children.Add(Label("I speak"));
+        Children.Add(Pick(Languages.All.Select(l => (l.Id, l.Name)), s.Language, id => { s.Language = id; main.Save(); main.ApplyListening(); }));
+        Children.Add(Label("and sometimes"));
+        Children.Add(Pick(Languages.All.Select(l => (l.Id, l.Name)).Prepend(("", "nothing else")), s.Also, id => { s.Also = id; main.Save(); main.ApplyListening(); }));
+
+        Children.Add(Head("Gemini listens (best, needs a free key)"));
+        Children.Add(cloud);
+        keyRow.Children.Add(Label("Gemini key (saved encrypted on this PC)"));
+        keyRow.Children.Add(key);
+        var row = new WrapPanel();
+        var get = new Button { Content = "Get a free key", Margin = new Thickness(0, 8, 8, 0) };
+        get.Click += (_, _) => Apps.Shell(GeminiSession.KeyPage);
+        var save = new Button { Content = "Save key", Margin = new Thickness(0, 8, 0, 0), BorderBrush = Look.Accent };
+        save.Click += async (_, _) => await SaveKey(save);
+        row.Children.Add(get); row.Children.Add(save);
+        keyRow.Children.Add(row);
+        Children.Add(keyRow);
+        forget.Click += (_, _) => { keyProblem = null; main.SetGeminiKey(null); Refresh(); };
+        Children.Add(forget);
+        var use = new CheckBox { Content = "Let Gemini listen when a key is saved", Foreground = Look.Ink, IsChecked = s.AiListening, Margin = new Thickness(0, 10, 0, 0) };
+        use.Click += (_, _) => { s.AiListening = use.IsChecked == true; main.Save(); main.ApplyListening(); Refresh(); };
+        Children.Add(use);
+        Children.Add(SettingsWindow.Note("Your voice goes to Google while you talk, never between talks. Google does not offer Gemini in every place, such as mainland China and Hong Kong. The speech on this PC works everywhere."));
+
+        Children.Add(Head("Speech on this PC"));
+        Children.Add(SettingsWindow.Chips("engine", new[] { "Parakeet (English)", "SenseVoice (廣東話, 普通话, English)", "Whisper (small, English)" }, Array.IndexOf(Engines, SpeechSetup.Preferred), i =>
+        {
+            SpeechSetup.Preferred = Engines[i];
+            s.Engine = SpeechModels.Word(Engines[i]);
+            main.Save();
+        }));
+        whisperChips = SettingsWindow.Chips("speech", new[] { "Fast (base.en)", "More accurate (small.en)" }, s.Speech == "small.en" ? 1 : 0, i =>
         {
             s.Speech = i == 1 ? "small.en" : "base.en";
             SpeechSetup.WhisperModel = s.Speech;
             main.Save();
         });
-        whisperChips.Margin = new Thickness(0, 10, 0, 0);
         Children.Add(whisperChips);
-        Children.Add(SettingsWindow.Note("Speech is turned into text on this PC. Audio never leaves it."));
+        Children.Add(state);
+        Children.Add(setup);
+        Children.Add(bar);
+        Children.Add(stage);
+        Children.Add(cancel);
+        Children.Add(SettingsWindow.Note("The voice never leaves this PC with these. They also take over when Gemini does not answer."));
         setup.Click += (_, _) => Start(SpeechSetup.Preferred);
-        retry.Click += (_, _) => Start(SpeechSetup.Preferred);
         cancel.Click += (_, _) => SpeechSetup.Cancel();
-        other.Click += (_, _) =>
-        {
-            var next = SpeechSetup.Preferred == SpeechEngine.Parakeet ? SpeechEngine.Whisper : SpeechEngine.Parakeet;
-            SpeechSetup.Preferred = next;
-            s.Engine = next == SpeechEngine.Whisper ? "whisper" : "parakeet";
-            main.Save();
-            if (!SpeechSetup.Installed(next)) Start(next);
-        };
         Loaded += (_, _) => { SpeechSetup.Changed -= OnChanged; SpeechSetup.Changed += OnChanged; Refresh(); };
         Unloaded += (_, _) => SpeechSetup.Changed -= OnChanged;
+        Refresh();
+    }
+
+    private static TextBlock Label(string text) => new() { Text = text, Foreground = Look.Soft, Margin = new Thickness(0, 10, 0, 4) };
+    private static TextBlock Head(string text) => new() { Text = text, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 18, 0, 6) };
+
+    private static ComboBox Pick(IEnumerable<(string Id, string Name)> items, string now, Action<string> changed)
+    {
+        var box = new ComboBox { HorizontalAlignment = HorizontalAlignment.Left, MinWidth = 180 };
+        foreach (var (id, name) in items) { box.Items.Add(new ComboBoxItem { Content = name, Tag = id }); if (id == now) box.SelectedIndex = box.Items.Count - 1; }
+        box.SelectionChanged += (_, _) => { if (box.SelectedItem is ComboBoxItem { Tag: string id }) changed(id); };
+        return box;
+    }
+
+    /// <summary>Asks Google for its model list, which is free, before the key replaces anything.</summary>
+    private async Task SaveKey(Button button)
+    {
+        var typed = key.Password.Trim();
+        keyProblem = null;
+        if (!GeminiSession.LooksLikeKey(typed)) { keyProblem = "That does not look like a Gemini key. It starts with AIza or AQ. and has no spaces."; Refresh(); return; }
+        button.IsEnabled = false;
+        try { await GeminiSession.Models(typed); }
+        catch (BrainError e) when (e.Code == "api_key_rejected") { keyProblem = "Google did not accept this key."; }
+        // No answer now says nothing about the key.
+        catch (BrainError) { }
+        finally { button.IsEnabled = true; }
+        if (keyProblem is null) { key.Clear(); try { main.SetGeminiKey(typed); } catch (Exception e) { Log("save key", e); keyProblem = "The key could not be saved on this PC."; } }
         Refresh();
     }
 
@@ -363,27 +418,28 @@ internal sealed class SpeechSetupPanel : StackPanel
         Refresh();
     }
 
-    private static string EngineName(SpeechEngine e) => e == SpeechEngine.Parakeet ? "Parakeet" : "Whisper";
+    private static string EngineName(SpeechEngine e) => e switch { SpeechEngine.Parakeet => "Parakeet", SpeechEngine.SenseVoice => "SenseVoice", _ => "Whisper" };
 
     public void Refresh()
     {
+        listen.Content = main.HandsFreeOn ? "Stop listening" : "Start listening";
+        var has = main.HasGeminiKey;
+        cloud.Text = keyProblem ?? (has ? main.Settings.AiListening ? "Gemini listens. A key is saved." : "A key is saved, but Gemini does not listen." : "No key yet.");
+        cloud.Foreground = keyProblem is not null ? Look.Warn : has && main.Settings.AiListening ? Look.Good : Look.Soft;
+        keyRow.Visibility = has ? Visibility.Collapsed : Visibility.Visible;
+        forget.Visibility = has ? Visibility.Visible : Visibility.Collapsed;
+
         var st = SpeechSetup.Status;
         var pref = st.Preferred;
-        var prefInstalled = pref == SpeechEngine.Parakeet ? st.ParakeetInstalled : st.WhisperInstalled;
         var busy = st.Installing is not null;
-        var ready = st.Active == pref;
         var errorText = busy ? null : st.Error;
+        state.Text = errorText ?? (busy ? $"Setting up {EngineName(st.Installing!.Engine)}." : st.Active == pref ? $"{EngineName(pref)} is ready."
+            : st.Active is { } a ? $"{EngineName(a)} is ready and is used until {EngineName(pref)} is set up."
+            : $"{EngineName(pref)} is not set up yet.");
+        state.Foreground = errorText is not null ? Look.Warn : st.Active is not null && !busy ? Look.Good : Look.Soft;
 
-        state.Text = errorText ?? (busy ? $"Setting up {EngineName(st.Installing!.Engine)} speech." : ready ? $"{EngineName(pref)} speech is on."
-            : st.Active is { } a ? $"{EngineName(a)} speech is on. {EngineName(pref)} is not set up yet."
-            : "Speech is not set up yet. The talk key works once it is.");
-        state.Foreground = errorText is not null ? Look.Warn : ready || (st.Active is not null && !busy) ? Look.Good : busy ? Look.Soft : Look.Warn;
-
-        setup.Content = pref == SpeechEngine.Parakeet
-            ? "Set up Parakeet speech (recommended, " + SpeechSetup.SizeText(SpeechEngine.Parakeet) + ")"
-            : "Set up Whisper speech (" + SpeechSetup.SizeText(SpeechEngine.Whisper) + ")";
-        setup.Visibility = !prefInstalled && !busy && errorText is null ? Visibility.Visible : Visibility.Collapsed;
-        retry.Visibility = errorText is not null ? Visibility.Visible : Visibility.Collapsed;
+        setup.Content = (errorText is null ? "Set up " : "Try again: ") + EngineName(pref) + " (" + SpeechSetup.SizeText(pref) + " download)";
+        setup.Visibility = !busy && (!st.Has(pref) || errorText is not null) ? Visibility.Visible : Visibility.Collapsed;
 
         bar.Visibility = stage.Visibility = cancel.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
         if (st.Installing is { } p)
@@ -400,11 +456,6 @@ internal sealed class SpeechSetupPanel : StackPanel
                 _ => "Working",
             };
         }
-
-        other.Visibility = busy ? Visibility.Collapsed : Visibility.Visible;
-        other.Content = pref == SpeechEngine.Parakeet
-            ? "Use Whisper instead" + (st.WhisperInstalled ? "" : " (smaller download, " + SpeechSetup.SizeText(SpeechEngine.Whisper) + ")")
-            : "Use Parakeet instead (recommended)";
         whisperChips.Visibility = pref == SpeechEngine.Whisper ? Visibility.Visible : Visibility.Collapsed;
     }
 }
@@ -440,7 +491,7 @@ internal sealed class SettingsWindow : Window
         if (welcome)
         {
             s.Children.Add(new TextBlock { Text = "Welcome to OpenGlide", FontSize = 22, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 6) });
-            s.Children.Add(Note("Hold a key, say what you want done on this PC, let go. Check these once, then you are set."));
+            s.Children.Add(Note("Hold a key, say what you want done on this PC, let go. Or click once and just talk. Check these once, then you are set."));
         }
 
         var aiCard = Card("AI model");
@@ -448,7 +499,7 @@ internal sealed class SettingsWindow : Window
         aiCard.Children.Add(ai);
         s.Children.Add(aiCard.Parent as UIElement);
 
-        var speechCard = Card("Speech");
+        var speechCard = Card("Listening");
         speechCard.Children.Add(speech);
         s.Children.Add(speechCard.Parent as UIElement);
 
@@ -487,7 +538,7 @@ internal sealed class SettingsWindow : Window
             else { fPick.Visibility = Visibility.Visible; PickTalk(fkeys[Math.Max(0, fPick.SelectedIndex)]); }
         }));
         talkCard.Children.Add(fPick);
-        talkCard.Children.Add(Note("Hold it and speak, let go to send. Caps Lock, the Copilot key and F13 to F24 stop doing their usual job while chosen."));
+        talkCard.Children.Add(Note("Hold it and speak, let go to send. Tap it twice to keep listening. Caps Lock, the Copilot key and F13 to F24 stop doing their usual job while chosen."));
         s.Children.Add(talkCard.Parent as UIElement);
 
         var typeCard = Card("Typed box");
@@ -506,6 +557,18 @@ internal sealed class SettingsWindow : Window
             modeCard.Children.Add(Chips("mode", new[] { "Ask before risky steps", "Never ask" }, settings.Asks ? 0 : 1, i => { settings.Asks = i == 0; main.Save(); }));
             modeCard.Children.Add(Note("Password fields and dangerous commands are refused in both modes."));
             s.Children.Add(modeCard.Parent as UIElement);
+
+            var workCard = Card("While it works");
+            CheckBox Switch(string text, bool on, Action<bool> set)
+            {
+                var box = new CheckBox { Content = text, Foreground = Look.Ink, IsChecked = on, Margin = new Thickness(0, 2, 0, 4) };
+                box.Click += (_, _) => { set(box.IsChecked == true); main.Save(); };
+                return box;
+            }
+            workCard.Children.Add(Switch("Talking stops what it is doing", settings.TakesOver, on => settings.TakesOver = on));
+            workCard.Children.Add(Switch("Show the bar only when needed", settings.Quiet, on => settings.Quiet = on));
+            workCard.Children.Add(Note("The bar then shows while you hold the key, for answers, questions and problems, not for every step."));
+            s.Children.Add(workCard.Parent as UIElement);
         }
 
         var startCard = Card("Startup");
@@ -622,12 +685,14 @@ internal sealed class Tray : IDisposable
 {
     private readonly Forms.NotifyIcon icon;
     private readonly Drawing.Icon image;
-    private readonly Forms.ToolStripMenuItem hint, typeItem, problem;
+    private readonly Drawing.Icon live;
+    private readonly Forms.ToolStripMenuItem hint, listen, typeItem, problem;
     private readonly Forms.ToolStripMenuItem update = new("") { Visible = false };
     private readonly Forms.ToolStripSeparator updateGap = new() { Visible = false };
     private Action? onUpdate;
 
-    public Tray(Action type, Action settings, Action logs, Action quit)
+    /// <summary>A left click on the icon starts and stops listening. The menu has the rest.</summary>
+    public Tray(Action type, Action toggle, Action settings, Action logs, Action quit)
     {
         var menu = new Forms.ContextMenuStrip();
         hint = new Forms.ToolStripMenuItem("") { Enabled = false };
@@ -639,6 +704,8 @@ internal sealed class Tray : IDisposable
         menu.Items.Add(new Forms.ToolStripMenuItem("Any click or key press stops it") { Enabled = false });
         menu.Items.Add(problem);
         menu.Items.Add(new Forms.ToolStripSeparator());
+        listen = new Forms.ToolStripMenuItem("Start listening", null, (_, _) => toggle());
+        menu.Items.Add(listen);
         typeItem = new Forms.ToolStripMenuItem("Type a request", null, (_, _) => type());
         menu.Items.Add(typeItem);
         menu.Items.Add("Open settings", null, (_, _) => settings());
@@ -646,18 +713,38 @@ internal sealed class Tray : IDisposable
         menu.Items.Add(new Forms.ToolStripSeparator());
         menu.Items.Add("Quit OpenGlide", null, (_, _) => quit());
         image = Load();
+        live = Dotted(image);
         icon = new Forms.NotifyIcon { Text = "OpenGlide", Icon = image, ContextMenuStrip = menu, Visible = true };
-        icon.MouseClick += (_, e) => { if (e.Button == Forms.MouseButtons.Left) settings(); };
+        icon.MouseClick += (_, e) => { if (e.Button == Forms.MouseButtons.Left) toggle(); };
+    }
+
+    /// <summary>The icon has a red dot while the microphone is on.</summary>
+    public void Listening(bool on) => icon.Icon = on ? live : image;
+
+    private static Drawing.Icon Dotted(Drawing.Icon plain)
+    {
+        using var bmp = plain.ToBitmap();
+        using (var g = Drawing.Graphics.FromImage(bmp))
+        {
+            g.SmoothingMode = Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            using var red = new Drawing.SolidBrush(Drawing.Color.FromArgb(240, 60, 60));
+            var d = bmp.Width * 0.5f;
+            g.FillEllipse(red, bmp.Width - d, bmp.Height - d, d, d);
+        }
+        var handle = bmp.GetHicon();
+        try { using var borrowed = Drawing.Icon.FromHandle(handle); return (Drawing.Icon)borrowed.Clone(); }
+        finally { DestroyIcon(handle); }
     }
 
     /// <summary>Updates the menu with the real keys, and a line when something does not work.</summary>
-    public void SetText(string talkName, string? typeCombo, string? trouble)
+    public void SetText(string talkName, string? typeCombo, string? trouble, bool listening)
     {
-        hint.Text = $"Hold {talkName} and speak";
+        hint.Text = listening ? "Listening: just talk" : $"Hold {talkName} and speak";
+        listen.Text = listening ? "Stop listening" : "Start listening";
         typeItem.Text = typeCombo is null ? "Type a request" : $"Type a request ({typeCombo})";
         problem.Text = trouble is null ? "" : Clip(trouble, 90);
         problem.Visible = trouble is not null;
-        icon.Text = trouble is null ? "OpenGlide" : "OpenGlide: something needs a look";
+        icon.Text = trouble is null ? listening ? "OpenGlide is listening. Click to stop" : "OpenGlide. Click to start listening" : "OpenGlide: something needs a look";
     }
 
     /// <summary>"Update available: vX" at the top of the menu, or nothing.</summary>
@@ -729,6 +816,7 @@ internal sealed class Tray : IDisposable
             icon.Visible = false;
             icon.Dispose();
             image.Dispose();
+            live.Dispose();
         }
         catch (Exception e) { Log("tray", e); }
     }

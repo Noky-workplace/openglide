@@ -176,7 +176,7 @@ public class ModelTests
               printf '%s\n' '{"type":"result","is_error":false,"result":"x"}'
             done
             """);
-        using var s = new ClaudeSession("m", true, Path.GetDirectoryName(exe)!, new[] { "Notepad" }, exe);
+        using var s = new ClaudeSession("claude-haiku-m", true, Path.GetDirectoryName(exe)!, new[] { "Notepad" }, exe);
         var first = await Collect(s);
         Assert.Equal(new[] { "click 8", "look" }, first.Lines); Assert.Null(first.Error);
         var second = await Collect(s, "again");
@@ -200,7 +200,7 @@ public class ModelTests
             """);
         try
         {
-            using var s = new ClaudeSession("m", true, dir, null, exe);
+            using var s = new ClaudeSession("claude-haiku-m", true, dir, null, exe);
             var r = await Collect(s);
             Assert.Empty(r.Lines); Assert.StartsWith("Claude: limit reached", r.Error);
             // A used-up plan says what to do next.
@@ -226,7 +226,7 @@ public class ModelTests
             echo "Claude Code on Windows requires git-bash" >&2
             exit 3
             """);
-        using var s = new ClaudeSession("m", true, Path.GetDirectoryName(exe)!, null, exe);
+        using var s = new ClaudeSession("claude-haiku-m", true, Path.GetDirectoryName(exe)!, null, exe);
         var r = await Collect(s);
         Assert.Empty(r.Lines);
         Assert.Equal("Claude stopped (exit code 3): Claude Code on Windows requires git-bash", r.Error);
@@ -246,7 +246,7 @@ public class ModelTests
               esac
             done
             """);
-        using var s = new ClaudeSession("m", true, Path.GetDirectoryName(exe)!, null, exe);
+        using var s = new ClaudeSession("claude-haiku-m", true, Path.GetDirectoryName(exe)!, null, exe);
         using var cts = new CancellationTokenSource();
         var slow = Task.Run(async () => { await foreach (var _ in s.Lines("slow", null, cts.Token)) { } });
         await Task.Delay(300);
@@ -262,7 +262,7 @@ public class ModelTests
     [Fact]
     public async Task ClaudeSessionWithoutAProgramSaysSo()
     {
-        using var s = new ClaudeSession("m", true, Path.GetTempPath(), null, Path.Combine(Path.GetTempPath(), "no-such-claude-" + Guid.NewGuid().ToString("N")));
+        using var s = new ClaudeSession("claude-haiku-m", true, Path.GetTempPath(), null, Path.Combine(Path.GetTempPath(), "no-such-claude-" + Guid.NewGuid().ToString("N")));
         var r = await Collect(s);
         Assert.Empty(r.Lines); Assert.NotNull(r.Error);
     }

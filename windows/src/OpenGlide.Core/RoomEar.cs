@@ -13,6 +13,10 @@ public sealed class RoomEar
     public double? LastVoice { get; private set; }
     public double Quiet { get; private set; }
 
+    /// <summary>How loud a voice must be to begin, and how many times louder than the room. Lower for an ear that tells words from noise by itself.</summary>
+    public float Least { get; set; } = 0.006f;
+    public float Times { get; set; } = 3;
+
     private readonly List<float> recent = new();   // 50 ms averages
     private float sum;
     private int parts;
@@ -32,7 +36,7 @@ public sealed class RoomEar
         }
         if (recent.Count < 4) return null;   // the first 0.2 s only learn the room
         loudest = Math.Max(level, loudest * 0.998f);
-        var line = Voiced ? Math.Max(Math.Max(0.0025f, Floor * 1.8f), loudest * 0.1f) : Math.Max(0.006f, Floor * 3);
+        var line = Voiced ? Math.Max(Math.Max(0.0025f, Floor * 1.8f), loudest * 0.1f) : Math.Max(Least, Floor * Times);
         if (level >= line)
         {
             above += seconds; Quiet = Voiced ? 0 : Quiet; LastVoice = Voiced ? end : LastVoice;

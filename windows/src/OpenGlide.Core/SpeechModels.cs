@@ -1,7 +1,10 @@
 namespace OpenGlide.Core;
 
-/// <summary>The speech engines on Windows. Parakeet is the default; Whisper is the fallback.</summary>
-public enum SpeechEngine { Parakeet, Whisper }
+/// <summary>
+/// The speech engines that run on this PC. Parakeet hears English best; SenseVoice hears Cantonese, Mandarin, English, Japanese and Korean;
+/// Whisper is the small English fallback.
+/// </summary>
+public enum SpeechEngine { Parakeet, SenseVoice, Whisper }
 
 /// <summary>
 /// One downloadable speech model. <see cref="Size"/> and <see cref="Sha256"/> describe the download itself (the archive
@@ -34,6 +37,16 @@ public static class SpeechModels
         Earlier = ("6fc4426b54aa549a0019b8a75b8dea59164e71790a37ac56a045ad57f915f714", "encoder.int8.weights"),
     };
 
+    /// <summary>
+    /// SenseVoice Small, the sherpa-onnx int8 export of 2024-07-17. It finds the language by itself, so mixed talk works, and it is the smallest one that hears
+    /// Cantonese. The later exports of 2025 were tried and read English, Japanese and Korean badly. Size and SHA-256 are of the file downloaded on 2026-12-31.
+    /// </summary>
+    public static readonly SpeechModel SenseVoice = new(
+        "sense-voice-small-int8", SpeechEngine.SenseVoice,
+        "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2024-07-17.tar.bz2",
+        163_002_883, "7d1efa2138a65b0b488df37f8b89e3d91a60676e416f515b952358d83dfd347e", true,
+        "sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2024-07-17", new[] { "model.int8.onnx", "tokens.txt" });
+
     // From https://huggingface.co/api/models/ggerganov/whisper.cpp/tree/main (lfs.oid is the file's SHA-256).
     public static readonly SpeechModel WhisperBase = new(
         "base.en", SpeechEngine.Whisper, "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.en.bin",
@@ -45,7 +58,18 @@ public static class SpeechModels
 
     /// <summary>The model for an engine. Whisper takes "base.en" or "small.en"; anything else is base.en.</summary>
     public static SpeechModel For(SpeechEngine engine, string? whisper = null) =>
-        engine == SpeechEngine.Parakeet ? Parakeet : whisper == "small.en" ? WhisperSmall : WhisperBase;
+        engine == SpeechEngine.Parakeet ? Parakeet : engine == SpeechEngine.SenseVoice ? SenseVoice : whisper == "small.en" ? WhisperSmall : WhisperBase;
+
+    /// <summary>The engine's word in the settings file, and back. Unknown words mean Parakeet.</summary>
+    public static string Word(SpeechEngine e) => e switch { SpeechEngine.SenseVoice => "sensevoice", SpeechEngine.Whisper => "whisper", _ => "parakeet" };
+    public static SpeechEngine Engine(string? word) => word switch { "sensevoice" => SpeechEngine.SenseVoice, "whisper" => SpeechEngine.Whisper, _ => SpeechEngine.Parakeet };
+
+    /// <summary>What hears the owner when the chosen engine is not there: the others, in this order.</summary>
+    public static SpeechEngine? Pick(SpeechEngine preferred, Func<SpeechEngine, bool> usable)
+    {
+        foreach (var e in new[] { preferred, SpeechEngine.Parakeet, SpeechEngine.SenseVoice, SpeechEngine.Whisper }) if (usable(e)) return e;
+        return null;
+    }
 
     /// <summary>The written mark that an archive model was unpacked in full. It holds the archive's SHA-256.</summary>
     public const string Marker = "installed.txt";

@@ -105,19 +105,30 @@ internal sealed class Main(Dispatcher ui) : IDisposable
         // Speech comes first so the warm-up starts at once, with the saved choices.
         Try("speech", () =>
         {
-            SpeechSetup.Preferred = Settings.Engine == "whisper" ? SpeechEngine.Whisper : SpeechEngine.Parakeet;
+            SpeechSetup.Preferred = SpeechModels.Engine(Settings.Engine);
             SpeechSetup.WhisperModel = Settings.Speech;
             speech = new Speech { DeviceId = Settings.MicDevice };
         });
         speech ??= new Speech();
+        Try("listening", () =>
+        {
+            gemini = new LiveEar { Names = () => speech.Vocabulary };
+            gemini.Problem += why => { Engine?.Finish(why + (SpeechSetup.Status.Ready ? " Using this PC's speech for now." : ""), true); };
+            ear = new BestEar(gemini, new LocalEar(speech, () => Settings.Speech));
+            free = new HandsFree(() => ear);
+            free.Partial += (text, paused) => Engine.Overheard(text, paused);
+            free.Words += (text, quiet) => Engine.Heard(text, From.Open, quiet * 1000, 0, ear.Heard);
+            ApplyListening();
+        });
         Screen.EnableAppAccessibility();
         // The tray comes first: whatever fails after it, the owner can still open settings, read the log or quit.
-        Try("tray", () => tray = new Tray(() => ui.BeginInvoke(OpenAsk, DispatcherPriority.ApplicationIdle), OpenSettings, OpenLogs, () => Application.Current.Shutdown()));
+        Try("tray", () => tray = new Tray(() => ui.BeginInvoke(OpenAsk, DispatcherPriority.ApplicationIdle), ToggleHandsFree, OpenSettings, OpenLogs, () => Application.Current.Shutdown()));
         Try("engine", () =>
         {
             Engine = new Engine(Settings);
             Engine.Changed += () => { overlay?.Show(Engine); window?.Refresh(); };
             Engine.Halted += () => { CancelTalk(); speech.Stop(); };
+            Engine.ListeningOff += () => SetHandsFree(false);
             Engine.AppsLoaded += names => ui.BeginInvoke(() => speech.Vocabulary = names);
         });
         if (Engine is null) { UpdateTray(); return; }
@@ -191,7 +202,7 @@ internal sealed class Main(Dispatcher ui) : IDisposable
         UpdateTray();
     }
 
-    private void UpdateTray() => tray?.SetText(Settings.HotkeyName, typeCombo?.Name, hooks?.Problem);
+    private void UpdateTray() => tray?.SetText(Settings.HotkeyName, typeCombo?.Name, hooks?.Problem, HandsFreeOn);
 
     private nint OnMessage(nint hwnd, int msg, nint wParam, nint lParam, ref bool handled)
     {
@@ -201,6 +212,7 @@ internal sealed class Main(Dispatcher ui) : IDisposable
             // Locked, switched user or asleep: nobody watches the screen, so everything stops.
             case WM_WTSSESSION_CHANGE when (int)wParam is WTS_SESSION_LOCK or WTS_CONSOLE_DISCONNECT or WTS_REMOTE_DISCONNECT:
             case WM_POWERBROADCAST when (int)wParam == PBT_APMSUSPEND:
+                SetHandsFree(false, false);
                 Engine?.Stop();
                 break;
         }
@@ -253,13 +265,132 @@ internal sealed class Main(Dispatcher ui) : IDisposable
         catch (Exception e) { Log("open logs", e); }
     }
 
+    // ---- listening -------------------------------------------------------------------------------------------------
+
+    private LiveEar? gemini;
+    private BestEar ear = null!;
+    private HandsFree free = null!;
+    private Resampler? freeRate;
+    private DispatcherTimer? watch;
+    private readonly Stopwatch time = Stopwatch.StartNew();
+    private double lastSound;
+    private int restarts;
+    private string? heldBy;
+    private bool looking;
+
+    /// <summary>The server name the Gemini key is saved under. The same key serves as the AI's key.</summary>
+    private static readonly string GeminiKeyName = new ModelChoice(ModelKind.Api, GeminiSession.Address).KeyName!;
+
+    /// <summary>OpenGlide listens all the time, and a pause ends each request.</summary>
+    public bool HandsFreeOn { get; private set; }
+    public bool HasGeminiKey => !string.IsNullOrEmpty(Secrets.Store.Get(GeminiKeyName));
+    /// <summary>Something can hear the owner: a model on this PC, or Gemini.</summary>
+    private bool CanHear => SpeechSetup.Status.Ready || gemini?.Key is not null;
+
+    /// <summary>The key, the language and the engine as the settings say.</summary>
+    public void ApplyListening()
+    {
+        speech.Traditional = Settings.Language.Contains("Hant") || Settings.Also.Contains("Hant");
+        if (gemini is null) return;
+        gemini.Language = Settings.Language; gemini.Also = Settings.Also;
+        gemini.Key = Settings.AiListening ? Secrets.Store.Get(GeminiKeyName) : null;
+    }
+
+    /// <summary>Saves the key for listening. When the AI is Gemini too, it uses the same one.</summary>
+    public void SetGeminiKey(string? key)
+    {
+        if (string.IsNullOrWhiteSpace(key)) Secrets.Store.Delete(GeminiKeyName); else Secrets.Store.Set(GeminiKeyName, key.Trim());
+        ApplyListening();
+        if (Settings.Model.Kind == ModelKind.Api && Settings.Model.KeyName == GeminiKeyName) Engine.ApplyModel();
+        window?.Refresh();
+    }
+
+    public void ToggleHandsFree() => SetHandsFree(!HandsFreeOn);
+
+    public void SetHandsFree(bool on, bool tell = true)
+    {
+        if (on == HandsFreeOn || Engine is null) return;
+        if (on)
+        {
+            if (!CanHear) { NeedSpeech(); return; }
+            free.Reset(); freeRate = null; heldBy = null; restarts = 0; lastSound = time.Elapsed.TotalSeconds;
+            // The microphone's thread hands every piece over with the time it came.
+            if (!speech.Open((sound, rate) => { var at = time.Elapsed.TotalSeconds; ui.BeginInvoke(() => Feed(sound, rate, at), DispatcherPriority.Input); })) { NoMic(); return; }
+            HandsFreeOn = true;
+            watch = new DispatcherTimer(TimeSpan.FromSeconds(1), DispatcherPriority.Background, (_, _) => Watch(), ui);
+            watch.Start();
+            if (tell) Engine.Finish("Listening. Just talk. Click the tray icon to stop.");
+        }
+        else
+        {
+            HandsFreeOn = false;
+            watch?.Stop(); watch = null;
+            speech.Shut(); free.Reset();
+            if (tell) Engine.Finish("Not listening any more.");
+        }
+        tray?.Listening(HandsFreeOn);
+        UpdateTray();
+        window?.Refresh();
+    }
+
+    private void Feed(float[] sound, int rate, double at)
+    {
+        if (!HandsFreeOn) return;
+        lastSound = at; restarts = 0;
+        if (heldBy is not null) return;
+        if (freeRate?.Rate != rate) freeRate = new Resampler(rate);
+        free.Feed(freeRate.Add(sound), at);
+    }
+
+    /// <summary>Every second: a microphone that went away opens again, and a call in another app is left alone.</summary>
+    private async void Watch()
+    {
+        if (time.Elapsed.TotalSeconds - lastSound > 3)
+        {
+            lastSound = time.Elapsed.TotalSeconds;
+            if (++restarts > 5) { SetHandsFree(false, false); Engine.Finish("The microphone stopped. Click the tray icon to listen again.", true); return; }
+            speech.Restart();
+        }
+        if (looking) return;
+        looking = true;
+        try
+        {
+            var other = await Task.Run(speech.OtherRecorder);
+            if (!HandsFreeOn || (other is null) == (heldBy is null)) return;
+            heldBy = other; free.Reset();
+            Engine.Finish(other is null ? "Listening again." : $"Paused, because {other} uses the microphone.");
+        }
+        finally { looking = false; }
+    }
+
+    private void NeedSpeech()
+    {
+        // Nothing here starts a download. Setup happens in the window.
+        Engine.Finish(SpeechSetup.Status.Error ?? "Speech is not set up yet. Open OpenGlide to set it up.", true);
+        if (Settings.Welcomed) OpenSettings(); else OpenWelcome();
+    }
+
+    private void NoMic() => Engine.Finish("No microphone. Check Windows Settings, Privacy, Microphone, and let desktop apps use it.", true);
+
     // ---- the talk key ----------------------------------------------------------------------------------------------
+
+    /// <summary>The words of a held talk go to Gemini while the owner still talks.</summary>
+    private DispatcherTimer? stream;
+    private Resampler? heldRate;
+    private readonly List<float> held = new();
+    private int heldAt;
+    private double tapped = -10, downAt;
 
     private void TalkDown()
     {
+        downAt = time.Elapsed.TotalSeconds;
+        // The microphone is on already. Only a double tap matters.
+        if (HandsFreeOn) return;
         CancelTalk();
         // Recording starts now so no word is lost. Nothing shows yet: this may be right Ctrl+C.
-        micOn = SpeechSetup.Status.Ready && speech.Start();
+        micOn = CanHear && speech.Start();
+        // Only the connection opens here. No sound goes out before the bar shows.
+        if (micOn) { ear.Clear(); ear.Wake(); }
         talkTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(Desktop.TalkShowMs), DispatcherPriority.Input, (_, _) => ShowTalk(), ui);
         talkTimer.Start();
     }
@@ -268,18 +399,8 @@ internal sealed class Main(Dispatcher ui) : IDisposable
     private void ShowTalk()
     {
         talkTimer?.Stop(); talkTimer = null;
-        if (!SpeechSetup.Status.Ready)
-        {
-            // The talk key never starts a download. Setup happens in the window.
-            Engine.Finish(SpeechSetup.Status.Error ?? "Speech is not set up yet. Open OpenGlide to set up Parakeet.", true);
-            if (Settings.Welcomed) OpenSettings(); else OpenWelcome();
-            return;
-        }
-        if (!micOn)
-        {
-            Engine.Finish("No microphone. Check Windows Settings, Privacy, Microphone, and let desktop apps use it.", true);
-            return;
-        }
+        if (!CanHear) { NeedSpeech(); return; }
+        if (!micOn) { NoMic(); return; }
         // Once, say plainly that the AI is not ready, such as signed out or a server that is off, instead of failing after the words.
         if (!warnedClaude && !Engine.AiReady && !Engine.AiStatus.StartsWith("Checking", StringComparison.Ordinal))
         {
@@ -291,20 +412,44 @@ internal sealed class Main(Dispatcher ui) : IDisposable
         }
         talkShown = true;
         Engine.BeginListening();
+        held.Clear(); heldAt = 0; heldRate = null;
+        if (!ear.Cloud) return;
+        stream = new DispatcherTimer(TimeSpan.FromMilliseconds(100), DispatcherPriority.Input, (_, _) => Stream(), ui);
+        stream.Start();
     }
+
+    private void Stream()
+    {
+        var (sound, rate) = speech.Since(heldAt);
+        if (sound.Length == 0 || held.Count > 180 * AudioMath.SpeechRate) return;
+        heldAt += sound.Length;
+        if (heldRate?.Rate != rate) heldRate = new Resampler(rate);
+        held.AddRange(heldRate.Add(sound));
+        _ = ear.Hear(held, false);
+    }
+
+    private void EndStream() { stream?.Stop(); stream = null; }
 
     /// <summary>Another key joined the talk key: a shortcut. Before the pill shows, drop it without a trace.</summary>
     private void TalkJoined()
     {
-        if (talkShown) return;
+        if (talkShown || HandsFreeOn) return;
         CancelTalk();
     }
 
     private void CancelTalk()
     {
         talkTimer?.Stop(); talkTimer = null;
+        EndStream();
         if (!talkShown && micOn) speech.Stop();
         micOn = false;
+    }
+
+    /// <summary>Two quick taps of the talk key switch hands-free on and off.</summary>
+    private void Tap()
+    {
+        var now = time.Elapsed.TotalSeconds;
+        if (now - tapped < 0.45) { tapped = -10; ToggleHandsFree(); } else tapped = now;
     }
 
     private async Task TalkUp(bool alone)
@@ -315,27 +460,32 @@ internal sealed class Main(Dispatcher ui) : IDisposable
             // A tap or a shortcut: nothing showed, so nothing to undo.
             if (micOn) speech.Stop();
             micOn = false;
+            if (alone && time.Elapsed.TotalSeconds - downAt < 0.35) Tap();
             return;
         }
         talkShown = false; micOn = false;
         // A stop already ended the listening and dropped the microphone.
-        if (!speech.Recording) return;
+        if (!speech.Recording) { EndStream(); return; }
         // Right Ctrl with another key is a shortcut, not talk.
-        if (!alone) { speech.Stop(); Engine.EndListening(null); return; }
+        if (!alone) { EndStream(); speech.Stop(); ear.Clear(); Engine.EndListening(null); return; }
         // Read before any await: a Stop during the mic wait must also drop these words.
         var generation = Engine.Generation;
         var released = Stopwatch.StartNew();
-        if (await speech.Finish() is not { } got) { Engine.EndListening(null); return; }
+        var finished = await speech.Finish();
+        EndStream();
+        if (finished is not { } got) { ear.Clear(); Engine.EndListening(null); return; }
         if (Engine.Generation != generation) return;
-        if (got.Why is not null) { Engine.EndListening(got.Why); return; }
+        if (got.Why is not null) { ear.Clear(); Engine.EndListening(got.Why); return; }
         Engine.Transcribing();
         try
         {
-            var text = await speech.Transcribe(got.Audio, Settings.Speech, CancellationToken.None);
+            var text = (await ear.Hear(got.Audio, true))?.Trim();
+            var by = ear.Heard;
             // Stop, the session lock and sleep all go through Engine.Stop: words heard before it must not run after it.
             if (Engine.Generation != generation) return;
-            if (text.Length == 0) Engine.EndListening("I did not catch that. Try again.");
-            else Engine.Heard(text, released.Elapsed.TotalMilliseconds, got.TailMs);
+            ear.Clear();
+            if (string.IsNullOrEmpty(text)) Engine.EndListening("I did not catch that. Try again.");
+            else Engine.Heard(text, From.Held, released.Elapsed.TotalMilliseconds, got.TailMs, by);
         }
         catch (Exception e)
         {
@@ -352,11 +502,11 @@ internal sealed class Main(Dispatcher ui) : IDisposable
 
     public void Dispose()
     {
-        // Each step may throw (the microphone stop waits on a task). None may keep the crash marker from being removed,
-        // or the next start reports an unclean exit for a normal quit.
+        // Each step may throw (the microphone stop waits on a task). None may keep the others from running.
         try
         {
             SpeechSetup.Cancel("app_quit");
+            try { SetHandsFree(false, false); gemini?.Dispose(); } catch (Exception e) { Log("listening", e); }
             Updater?.Dispose();
             Screen.RestoreAppAccessibility();
             try { Engine?.Shutdown(); } catch (Exception e) { Log("shutdown", e); }
@@ -375,6 +525,5 @@ internal sealed class Main(Dispatcher ui) : IDisposable
             RemoveTray();
         }
         catch (Exception e) { Log("dispose", e); }
-        finally { }
     }
 }

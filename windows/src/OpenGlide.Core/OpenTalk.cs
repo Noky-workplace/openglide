@@ -9,11 +9,15 @@ public enum OpenTalkKind { Ignore, Stop, Off, Request }
 public static class OpenTalk
 {
     private static readonly HashSet<string> Fillers = new() { "yeah", "yes", "yep", "no", "nope", "ok", "okay", "um", "uh", "hmm", "mm", "mhm", "mm hmm", "uh huh", "oh", "ah",
-        "so", "and", "well", "right", "alright", "all right", "cool", "nice", "wow", "hello", "hi", "hey", "bye", "thanks", "thank you", "i", "you", "the" };
-    private static readonly HashSet<string> Stops = new() { "stop", "stop it", "stop now", "stop that", "cancel", "cancel that", "wait", "wait stop", "never mind", "nevermind", "please stop" };
-    private static readonly HashSet<string> Offs = new() { "stop listening", "go to sleep", "hands free off", "turn off hands free", "turn hands free off", "dive stop listening", "osmo dive stop listening", "stop hands free" };
+        "so", "and", "well", "right", "alright", "all right", "cool", "nice", "wow", "hello", "hi", "hey", "bye", "thanks", "thank you", "i", "you", "the",
+        "嗯", "唔", "哦", "喔", "啊", "呀", "呃", "額", "哈", "係", "唔係", "好", "好的", "是", "是的", "不是", "對", "对", "得", "多謝", "唔該", "唔該晒", "謝謝", "谢谢", "你好", "喂", "拜拜", "咁", "即係", "嗱", "誒", "欸", "咩", "吓", "早晨", "早安" };
+    private static readonly HashSet<string> Stops = new() { "stop", "stop it", "stop now", "stop that", "cancel", "cancel that", "wait", "wait stop", "never mind", "nevermind", "please stop",
+        "停", "停止", "停低", "停手", "停一停", "停下", "停下來", "停下来", "取消", "等等", "等陣", "等一陣", "等一下", "等下", "算", "算了", "唔好做", "不要做", "唔使做", "夠", "够了", "唔好郁", "别动" };
+    private static readonly HashSet<string> Offs = new() { "stop listening", "go to sleep", "hands free off", "turn off hands free", "turn hands free off", "glide stop listening", "openglide stop listening", "open glide stop listening", "stop hands free",
+        "唔好聽", "唔好再聽", "唔使聽", "停止聆聽", "停止聆听", "停止收聽", "停止收听", "不要聽", "不要听", "别听", "別聽" };
     /// <summary>Ending on one of these means the owner is only drawing breath.</summary>
-    private static readonly HashSet<string> Unfinished = new() { "and", "then", "the", "a", "an", "to", "for", "of", "in", "on", "with", "my", "or", "um", "uh", "so", "also", "called", "from", "at", "into", "because", "but", "that" };
+    private static readonly HashSet<string> Unfinished = new() { "and", "then", "the", "a", "an", "to", "for", "of", "in", "on", "with", "my", "or", "um", "uh", "so", "also", "called", "from", "at", "into", "because", "but", "that",
+        "然後", "然后", "跟住", "同埋", "同", "和", "之後", "之后", "因為", "因为" };
 
     private static Regex Rx(string p) => new(p, RegexOptions.CultureInvariant);
 
@@ -26,28 +30,31 @@ public static class OpenTalk
 
     public static OpenTalkKind Kind(string text)
     {
-        var k = Key(text);
+        var k = Han.Bare(Key(text));
         if (k.Length == 0 || Fillers.Contains(k)) return OpenTalkKind.Ignore;
         if (Offs.Contains(k)) return OpenTalkKind.Off;
         return Stops.Contains(k) ? OpenTalkKind.Stop : OpenTalkKind.Request;
     }
 
-    /// <summary>How speech recognition writes the name. "Osmo drive" and "Ozmo dive" are the same word misheard.</summary>
-    private const string Name = @"(?i)^\s*(?:(?:hey|hi|okay|ok)[, ]+)?(?:(?:osmo|ozmo|asmo|osmos)[ -]?(?:dive|drive|dyve|dives|died)|dive)";
-    private static readonly Regex NameOnly = Rx(Name + @"[\s,.!?:]*$");
-    private static readonly Regex NameThenWords = Rx(Name + @"\b[,.!?: ]+(?=\S)");
-    private static readonly Regex Into = Rx(@"(?i)^(in|into|deep|deeper|bar|down)\b");
+    /// <summary>How speech recognition writes the name. "Open glide" and "open glider" are the same word misheard.</summary>
+    private const string Name = @"(?i)^\s*(?:(?:hey|hi|okay|ok)[, ]+|(?:喂|嘿|你好|唔該)[，, ]*)?(?:open[\s.,-]*(?:glide|glides|glider|glyde|clyde)|glide)";
+    private static readonly Regex NameOnly = Rx(Name + @"[\s,.!?:，。！？：]*$");
+    private static readonly Regex NameThenWords = Rx(Name + @"(?:\b[,.!?:，。！？： ]+(?=\S)|(?=[\u3400-\u9FFF]))");
+    private static readonly Regex Into = Rx(@"(?i)^(in|into|over|through|path|down)\b");
+
+    /// <summary>Words that end the work that runs, because the owner began to talk about something new. Noise words and thanks do not.</summary>
+    public static bool TakesOver(string text) => Kind(Direct(text) ?? text) is OpenTalkKind.Stop or OpenTalkKind.Request or OpenTalkKind.Off;
 
     /// <summary>Only the name, so the request comes next.</summary>
     public static bool Calls(string text) => NameOnly.IsMatch(text);
 
-    /// <summary>The request after Dive's name. Then there is no doubt who the words are for.</summary>
+    /// <summary>The request after OpenGlide's name. Then there is no doubt who the words are for.</summary>
     public static string? Direct(string text)
     {
         var m = NameThenWords.Match(text);
         if (!m.Success) return null;
         var rest = text[(m.Index + m.Length)..];
-        // "Dive into the report" is ordinary speech.
+        // "Glide down the page" is ordinary speech.
         return Into.IsMatch(rest) ? null : rest;
     }
 
@@ -83,14 +90,20 @@ public static class OpenTalk
         var words = Core.Text.Split(Key(after), ' ');
         if (words.Count == 0) return 0.8;
         var last = words[^1];
-        if (Unfinished.Contains(last)) return 2.2;
+        if (Unfinished.Contains(last) || Han.Has(last) && Unfinished.Any(u => Han.Has(u) && u.Length > 1 && last.EndsWith(u, StringComparison.Ordinal))) return 2.2;
         var tail = after.Trim();
         if (tail.EndsWith(',') || tail.EndsWith("...", StringComparison.Ordinal) || tail.EndsWith('\u2026') || tail.EndsWith('-')) return 1.6;
         if (NeedsObject.Contains(last)) return 1.6;
         return OpensApp(words) ? 0.6 : 0.8;
     }
 
+    private static readonly HashSet<string> YesWords = new() { "yes", "yes please", "yeah", "yep", "do it", "go ahead", "confirm", "sure", "ok", "okay",
+        "好", "係", "得", "可以", "確定", "确定", "確認", "确认", "是", "是的", "好的", "做", "冇問題", "没问题" };
+
+    /// <summary>A plain yes to an open question, typed or said while holding the talk key.</summary>
+    public static bool Approves(string text) => YesWords.Contains(Han.Bare(Key(text)));
+
     /// <summary>An open microphone hears other people and videos, so it can refuse a risky step but never approve one.</summary>
     public static bool Refuses(string text) =>
-        new[] { "no", "nope", "no thanks", "don t", "cancel" }.Contains(Key(text)) || Kind(text) == OpenTalkKind.Stop;
+        new[] { "no", "nope", "no thanks", "don t", "cancel", "唔好", "唔使", "唔要", "唔得", "不要", "不用", "不行", "取消", "算", "算了", "唔係" }.Contains(Han.Bare(Key(text))) || Kind(text) == OpenTalkKind.Stop;
 }

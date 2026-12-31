@@ -6,7 +6,7 @@ namespace OpenGlide.App;
 // =====================================================================================================================
 // Speech on Windows: public API for Program and the settings window (wire these after the merge).
 //
-// Engines: NVIDIA Parakeet TDT 0.6B v2 (sherpa-onnx, the default) and Whisper (whisper.net, the fallback). The
+// Engines: NVIDIA Parakeet TDT 0.6B v2 and SenseVoice Small (both through sherpa-onnx) and Whisper (whisper.net). The
 // transcription uses SpeechSetup.Status.Active: the preferred engine when installed, else the other one when installed.
 //
 // Setup (static, any thread; events come on worker threads):
@@ -36,7 +36,25 @@ namespace OpenGlide.App;
 //                                             when the native library cannot load (Visual C++ Redistributable link).
 // =====================================================================================================================
 
-/// <summary>Records while the talk key is held and turns the words into text on this PC (Parakeet, or Whisper as fallback).</summary>
+/// <summary>The speech model on this PC as an ear. It reads a talk again and again while it goes on, but never two reads at once.</summary>
+internal sealed class LocalEar(Speech speech, Func<string> whisper) : IEar
+{
+    private bool reading;
+    public bool Cloud => false;
+    public bool Ready => SpeechSetup.Status.Ready;
+    public void Wake() { }
+    public void Clear() { }
+    public async Task<string?> Hear(IReadOnlyList<float> sound, bool last)
+    {
+        if (!Ready || (reading && !last)) return null;
+        reading = true;
+        try { return await speech.Transcribe(sound as float[] ?? sound.ToArray(), whisper(), CancellationToken.None); }
+        catch (Exception e) { Native.Log("transcribe", e); return null; }
+        finally { reading = false; }
+    }
+}
+
+/// <summary>Records while the talk key is held and turns the words into text on this PC (Parakeet, SenseVoice or Whisper).</summary>
 internal sealed class Speech : IDisposable
 {
     private readonly Mic mic = new();
@@ -53,6 +71,16 @@ internal sealed class Speech : IDisposable
     public string? DeviceId { get => mic.DeviceId; set => mic.DeviceId = value; }
     public bool PreRoll { get => mic.PreRoll; set => mic.PreRoll = value; }
     public List<MicDevice> Devices() => mic.Devices();
+
+    /// <summary>Writes Chinese in Traditional characters. SenseVoice writes Simplified ones, also for Cantonese.</summary>
+    public bool Traditional { get; set; }
+
+    // The hands-free microphone, see Mic.
+    public bool Open(Action<float[], int> hear) => mic.Open(hear);
+    public void Shut() => mic.Shut();
+    public void Restart() => mic.Restart();
+    public string? OtherRecorder() => mic.OtherRecorder();
+    public (float[] Sound, int Rate) Since(int at) => mic.Since(at);
 
     public Speech()
     {
@@ -73,7 +101,7 @@ internal sealed class Speech : IDisposable
         try { await t; } catch (Exception e) { Native.Log("speech warm-up", e); }
     }
 
-    private static string Key(SpeechEngine e) => e == SpeechEngine.Parakeet ? "parakeet" : "whisper:" + SpeechSetup.WhisperModel;
+    private static string Key(SpeechEngine e) => e == SpeechEngine.Whisper ? "whisper:" + SpeechSetup.WhisperModel : SpeechModels.Word(e);
 
     /// <summary>Opens the microphone. False when there is none or Windows privacy settings block it.</summary>
     public bool Start()
@@ -113,7 +141,8 @@ internal sealed class Speech : IDisposable
             {
                 token.ThrowIfCancellationRequested();
                 var r = Loaded();
-                return Clean(await r.Transcribe(audio, prompt, token));
+                var said = Clean(await r.Transcribe(audio, prompt, token));
+                return Traditional && Han.Has(said) ? Native.Traditional(said) : said;
             }
             finally { busy.Release(); }
         }, token);
@@ -140,9 +169,9 @@ internal sealed class Speech : IDisposable
     /// <summary>The active engine, loaded. Holds <see cref="busy"/>. A model that will not load is marked broken, and the other engine is tried.</summary>
     private IRecognizer Loaded()
     {
-        for (int tries = 0; tries < 2; tries++)
+        for (int tries = 0; tries < 3; tries++)
         {
-            var engine = SpeechSetup.Status.Active ?? throw new DiveError("Speech is not set up yet. Open OpenGlide and set up Parakeet speech.");
+            var engine = SpeechSetup.Status.Active ?? throw new DiveError("Speech is not set up yet. Open OpenGlide and set up speech.");
             var key = Key(engine);
             if (recognizer is not null && loadedKey == key) return recognizer;
             recognizer?.Dispose();

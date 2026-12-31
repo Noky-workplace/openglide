@@ -34,6 +34,19 @@ internal static class Native
     [StructLayout(LayoutKind.Sequential)]
     public struct INPUT { public int type; public InputUnion u; }
 
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+    private static extern int LCMapStringEx(string locale, uint flags, string source, int length, char[]? target, int size, nint version, nint reserved, nint sort);
+
+    /// <summary>Simplified characters as Traditional ones, by Windows itself. As it is when Windows cannot.</summary>
+    public static string Traditional(string s)
+    {
+        const uint LCMAP_TRADITIONAL_CHINESE = 0x04000000;
+        if (s.Length == 0) return s;
+        var target = new char[s.Length * 2];
+        var n = LCMapStringEx("zh-TW", LCMAP_TRADITIONAL_CHINESE, s, s.Length, target, target.Length, 0, 0, 0);
+        return n > 0 ? new string(target, 0, n) : s;
+    }
+
     [DllImport("user32.dll", SetLastError = true)] public static extern uint SendInput(uint nInputs, INPUT[] pInputs, int cbSize);
     [DllImport("user32.dll")] public static extern short VkKeyScanW(char ch);
     [DllImport("user32.dll")] public static extern uint MapVirtualKeyW(uint uCode, uint uMapType);

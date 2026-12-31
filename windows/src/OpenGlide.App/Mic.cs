@@ -75,6 +75,58 @@ internal sealed class Mic : IDisposable
         }
     }
 
+    private Action<float[], int>? live;
+    private bool Keep => preRoll || live is not null;
+
+    /// <summary>
+    /// Hands-free: every buffer as mono at the device rate, on the capture thread. The device stays open while it is set.
+    /// Setting it opens the device; false from <see cref="Open"/> means there is none.
+    /// </summary>
+    public bool Open(Action<float[], int> hear) => Task.Run(() =>
+    {
+        lock (gate) { live = hear; if (capture is not null && !stale) return true; }
+        CloseDevice();
+        lock (gate) { if (capture is not null || OpenLocked()) return true; live = null; return false; }
+    }).GetAwaiter().GetResult();
+
+    public void Shut()
+    {
+        lock (gate) live = null;
+        if (!preRoll && !Taking) _ = Task.Run(() => { lock (gate) if (Keep || taking) return; CloseDevice(); });
+    }
+
+    /// <summary>The sound stopped without an error, such as after a changed device: open it again.</summary>
+    public void Restart() => _ = Task.Run(() => { CloseDevice(); lock (gate) if (Keep && capture is null) OpenLocked(); });
+
+    /// <summary>The take so far from a place in it, at the device rate, while the owner still talks.</summary>
+    public (float[] Sound, int Rate) Since(int at)
+    {
+        lock (gate) return taking && at < take.Count ? (take.GetRange(at, take.Count - at).ToArray(), rate) : (Array.Empty<float>(), rate);
+    }
+
+    /// <summary>Another program that records from the microphone OpenGlide uses, such as a call, or null. Runs on a worker thread.</summary>
+    public string? OtherRecorder()
+    {
+        try
+        {
+            // Its own objects, so the sound of the open device never waits for this.
+            if (openId is not { } id) return null;
+            using var all = new MMDeviceEnumerator();
+            using var here = all.GetDevice(id);
+            var sessions = here.AudioSessionManager.Sessions;
+            for (var i = 0; i < sessions.Count; i++)
+            {
+                using var s = sessions[i];
+                if (s.State != NAudio.CoreAudioApi.Interfaces.AudioSessionState.AudioSessionStateActive || s.IsSystemSoundsSession) continue;
+                var pid = (int)s.GetProcessID;
+                if (pid == 0 || pid == Environment.ProcessId) continue;
+                try { using var p = System.Diagnostics.Process.GetProcessById(pid); return p.ProcessName; } catch (Exception) { return "another app"; }
+            }
+        }
+        catch (Exception e) { Native.Log("mic sessions", e); }
+        return null;
+    }
+
     private MMDeviceEnumerator Enumerator()
     {
         if (enumerator is not null) return enumerator;
@@ -108,7 +160,7 @@ internal sealed class Mic : IDisposable
         _ = Task.Run(() =>
         {
             CloseDevice();
-            if (preRoll) lock (gate) if (capture is null) OpenLocked();
+            if (Keep) lock (gate) if (capture is null) OpenLocked();
         });
     }
 
@@ -138,7 +190,7 @@ internal sealed class Mic : IDisposable
         return Task.Run(() =>
         {
             bool moved;
-            lock (gate) moved = capture is not null && stale && !preRoll;
+            lock (gate) moved = capture is not null && stale && !Keep;
             if (moved) CloseDevice();
             lock (gate)
             {
@@ -183,7 +235,7 @@ internal sealed class Mic : IDisposable
             await Task.Delay(20);
         }
         var tailMs = tail.Elapsed.TotalMilliseconds;
-        if (!preRoll) await Task.Run(StopDeviceAsync);
+        if (!Keep) await Task.Run(StopDeviceAsync);
         List<float> audio; int from; float loud;
         lock (gate)
         {
@@ -193,7 +245,7 @@ internal sealed class Mic : IDisposable
             take.Clear();
             from = rate; loud = loudest;
         }
-        if (!preRoll) await Task.Run(CloseDevice);
+        if (!Keep) await Task.Run(CloseDevice);
         else if (stale) Reopen();
         var resampled = from <= 0 ? Array.Empty<float>() : await Task.Run(() => AudioMath.Resample(audio, from));
         return (resampled, loud, held, tailMs);
@@ -203,7 +255,7 @@ internal sealed class Mic : IDisposable
     public void Abort()
     {
         lock (gate) { taking = false; takeId++; take.Clear(); }
-        if (!preRoll) Task.Run(CloseDevice).Wait(1000);
+        if (!Keep) Task.Run(CloseDevice).Wait(1000);
     }
 
     // ---- the device ----------------------------------------------------------------------------------------------
@@ -258,6 +310,7 @@ internal sealed class Mic : IDisposable
             if (!ReferenceEquals(sender, capture)) return;
             scratch.Clear();
             var loud = AudioMath.AppendMono(e.Buffer.AsSpan(0, e.BytesRecorded), kind, channels, scratch);
+            if (live is { } hear) hear(scratch.ToArray(), rate);
             if (taking)
             {
                 take.AddRange(scratch);

@@ -112,12 +112,11 @@ public class CoreTests
     [Fact]
     public void NamingAndPointing()
     {
-        Assert.True(OpenTalk.Direct("Dive, open Notes") == "open Notes" && OpenTalk.Direct("Hey Dive open Notes") == "open Notes");
-        Assert.True(OpenTalk.Direct("Osmo Dive, open Notes") == "open Notes" && OpenTalk.Direct("hey openglide open Notes") == "open Notes" && OpenTalk.Direct("Osmo, open Notes") is null);
-        Assert.True(OpenTalk.Direct("Dive into the report") is null && OpenTalk.Direct("Dive") is null && OpenTalk.Direct("open Dive now") is null);
-        foreach (var t in new[] { "Osmo Dive.", "OpenGlide", "Hey, Osmo Drive!", "Ozmo dive?" }) Assert.True(OpenTalk.Calls(t), t);
-        Assert.True(OpenTalk.Direct("Ozmo drive, open Notes") == "open Notes" && !OpenTalk.Calls("Osmo Dive, open Notes") && !OpenTalk.Calls("open Notes")
-                    && OpenTalk.Direct("Osmo died, open notes.") == "open notes." && OpenTalk.Direct("drive to work") is null);
+        foreach (var t in new[] { "OpenGlide, open Notes", "Hey OpenGlide open Notes", "Open Glide, open Notes", "glide open Notes", "Okay, open glider, open Notes" }) Assert.Equal("open Notes", OpenTalk.Direct(t));
+        Assert.Equal("打開計算機", OpenTalk.Direct("喂，OpenGlide 打開計算機"));
+        Assert.True(OpenTalk.Direct("Glide down the page") is null && OpenTalk.Direct("Glide") is null && OpenTalk.Direct("open Glide now") == "now" && OpenTalk.Direct("glider lessons near me") is null);
+        foreach (var t in new[] { "Open Glide.", "OpenGlide", "Hey, open glider!", "Glide?" }) Assert.True(OpenTalk.Calls(t), t);
+        Assert.True(!OpenTalk.Calls("OpenGlide, open Notes") && !OpenTalk.Calls("open Notes"));
         Assert.True(OpenTalk.Points("what is this") && OpenTalk.Points("Click that one") && !OpenTalk.Points("open Notes"));
         Assert.Contains("\nThe owner is pointing at control 3\nRequest: open this",
             Prompt.Turn("A", Array.Empty<Target>(), "open this", Array.Empty<string>(), pointing: "The owner is pointing at control 3"));

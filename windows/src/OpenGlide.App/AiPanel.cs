@@ -33,6 +33,16 @@ internal sealed class AiPanel : StackPanel
             picked == ModelKind.Local ? 1 : picked == ModelKind.Api ? 2 : 0,
             i => Pick(i == 1 ? ModelKind.Local : i == 2 ? ModelKind.Api : ModelKind.Claude)));
 
+        claude.Children.Add(Label("Model"));
+        var at = ModelChoice.ClaudeModels.ToList().FindIndex(m => m.Id == saved.Model);
+        claude.Children.Add(SettingsWindow.Chips("claude", ModelChoice.ClaudeModels.Select(m => m.Name).ToArray(), Math.Max(0, at), i =>
+        {
+            if (main.Settings.Model.Kind != ModelKind.Claude) return;
+            var id = ModelChoice.ClaudeModels[i].Id;
+            Apply(new ModelChoice(ModelKind.Claude, model: id));
+        }));
+        claude.Children.Add(SettingsWindow.Note("Opus helps with hard requests and chooses what to delete, whichever one is picked."));
+
         var link = new TextBlock { Margin = new Thickness(0, 6, 0, 0) };
         var h = new System.Windows.Documents.Hyperlink(new System.Windows.Documents.Run("How to install Claude Code for Windows")) { Foreground = Look.Accent };
         h.Click += (_, _) => Apps.Shell("https://code.claude.com/docs/en/setup");
@@ -105,7 +115,7 @@ internal sealed class AiPanel : StackPanel
         {
             var b = new Button { Content = p.Name, Margin = new Thickness(0, 0, 6, 6) };
             // A typed key belongs to the server it was typed for, so another server starts empty.
-            b.Click += (_, _) => { address.Text = p.Address; key.Clear(); model.Items.Clear(); strong.Items.Clear(); model.Text = strong.Text = ""; };
+            b.Click += (_, _) => { address.Text = p.Address; key.Clear(); model.Items.Clear(); strong.Items.Clear(); (model.Text, strong.Text) = ModelChoice.Known(p.Address); };
             presets.Children.Add(b);
         }
     }
@@ -153,6 +163,7 @@ internal sealed class AiPanel : StackPanel
             if (choice == main.Settings.Model && key.Password.Trim().Length == 0) { _ = main.Engine.CheckAi(); return; }
             if (choice.Kind == ModelKind.Api)
             {
+                if (GeminiSession.Serves(choice.Server()) && key.Password.Trim() is { Length: > 0 } pasted && !GeminiSession.LooksLikeKey(pasted)) { Say("That does not look like a Gemini key. It starts with AIza or AQ. and has no spaces."); return; }
                 if (key.Password.Trim() is { Length: > 0 } typed) Secrets.Store.Set(choice.KeyName!, typed);
                 else if (Secrets.Store.Get(choice.KeyName!) is null) { Say(AiCheck.NoKeyText); return; }
             }
@@ -175,6 +186,7 @@ internal sealed class AiPanel : StackPanel
     private void Apply(ModelChoice choice)
     {
         main.Settings.Model = choice;
+        main.ApplyListening();
         main.Save();
         main.Engine.ApplyModel();
     }

@@ -6,8 +6,7 @@ using OpenGlide.Core;
 
 namespace OpenGlide.App;
 
-/// <summary>A failure the owner sees as it is. It ends the request.</summary>
-/// <summary>A request that cannot go on. <see cref="Code"/> is a fixed word for usage data, picked at the throw site, never the message.</summary>
+/// <summary>A failure the owner sees as it is. It ends the request. <see cref="Code"/> is a fixed word for the timing log, never the message.</summary>
 internal class DiveError(string message, string code = "dive_other") : Exception(message)
 {
     public string Code { get; } = code;
@@ -19,11 +18,15 @@ internal sealed class Miss(string text) : Exception(text)
     public string Text => Message;
 }
 
+/// <summary>Where words came from. An open microphone also hears other people and videos, so it can never say yes to a risky step.</summary>
+internal enum From { Typed, Held, Open }
+
 internal enum Phase { Idle, Listening, Thinking, Acting, Asking }
 
 /// <summary>
 /// The request loop: look, plan, check, act (the Windows twin of Engine.swift). It runs on the UI thread; screen
 /// reading runs on worker threads. One request runs at a time; later ones wait in a short queue.
+/// When the owner talks again, the request that runs ends and the new words count.
 /// Later: up to three requests at once, early plans while the owner is still talking, opening apps named early.
 /// </summary>
 internal sealed class Engine
@@ -33,13 +36,15 @@ internal sealed class Engine
         public string Lane = "", Why = "", Code = "";
         public double Scan;
         public bool Asked, Failed, Stopped, Said, Read, Ignored;
-        public int Rounds, Mismatched, Steps, Settles, Checks;
+        public int Rounds, Mismatched, Steps, Settles, Checks, Again, Second;
+        public string Source = "", Ear = "";
         public double? Brain, First, Speech, Tail;
         public double Settle;
     }
 
-    private sealed class Job(int id, string text)
+    private sealed class Job(int id, string text, From from)
     {
+        public From From { get; } = from;
         public int Id { get; } = id;
         public string Text { get; } = text;
         public string Line = text;
@@ -81,7 +86,7 @@ internal sealed class Engine
     private readonly Router router = new();
     /// <summary>The last eight requests, what came of them and where. Memory only, never on disk.</summary>
     private readonly List<(long At, Front? Home, Done Done)> talk = new();
-    private readonly List<string> waiting = new();
+    private readonly List<(string Text, From From)> waiting = new();
     private readonly Stopwatch clock = Stopwatch.StartNew();
     private Job? job;
     private int count;
@@ -97,7 +102,10 @@ internal sealed class Engine
     {
         "chrome.exe", "msedge.exe", "brave.exe", "firefox.exe", "opera.exe", "vivaldi.exe", "arc.exe", "comet.exe",
     };
-    private static readonly string[] YesWords = { "yes", "yes please", "yeah", "yep", "do it", "go ahead", "confirm" };
+    /// <summary>The owner said to stop listening.</summary>
+    public event Action? ListeningOff;
+    /// <summary>The first half of a sentence that began to run in a short pause, before it did anything.</summary>
+    private (string Text, long At)? half;
 
     /// <summary>Raised on a worker thread when the installed app names are known.</summary>
     public event Action<IReadOnlyList<string>>? AppsLoaded;
@@ -303,17 +311,14 @@ internal sealed class Engine
 
     // ---- talking -----------------------------------------------------------------------------------------------
 
-    /// <summary>The hotkey went down. Requests that run go on; a head start reads the screen while the owner talks.</summary>
+    /// <summary>The talk key is held. New words end the work that runs; a head start reads the screen while the owner talks.</summary>
     public void BeginListening()
     {
         if (Question is null)
         {
+            if (settings.TakesOver) DropWork();
             // A running request keeps its app in front, and reads the screen itself.
-            if (job is null)
-            {
-                StepAside();
-                if (Front.Current() is { } front) early = Task.Run(() => screen.Scan(front));
-            }
+            if (job is null) ReadAhead();
         }
         Listening = true;
         Phase = Phase.Listening;
@@ -321,6 +326,37 @@ internal sealed class Engine
         Visible = true;
         Status = Question ?? "Listening";
         Changed?.Invoke();
+    }
+
+    /// <summary>Reads the screen while the owner still talks, so the plan does not wait for it.</summary>
+    private void ReadAhead()
+    {
+        StepAside();
+        if (Front.Current() is { } front) early = Task.Run(() => screen.Scan(front));
+    }
+
+    /// <summary>The owner began to say something else: the request that runs ends now, and so do the ones that wait. The microphone stays on.</summary>
+    private void DropWork()
+    {
+        waiting.Clear();
+        if (job is not { } j) return;
+        // It may only be the second half of the same sentence.
+        half = j.From == From.Open && j.Mark.Steps == 0 && !j.Mark.Said && j.Clock.ElapsedMilliseconds < 4000 ? (j.Text, clock.ElapsedMilliseconds) : null;
+        j.Mark.Stopped = true; Log(j);
+        j.Ended = true; j.Cts.Cancel(); job = null;
+        Reply(false, grace: false);
+        Phase = Phase.Idle;
+        if (!Listening) Visible = false;
+        Changed?.Invoke();
+    }
+
+    /// <summary>Words of a hands-free talk that is still going on.</summary>
+    public void Overheard(string text, bool paused)
+    {
+        // One word is often only noise. Stop is the exception.
+        var direct = OpenTalk.Direct(text) ?? text;
+        if (settings.TakesOver && job is not null && Question is null && OpenTalk.TakesOver(text) && (Han.Count(direct) > 1 || OpenTalk.Kind(direct) == OpenTalkKind.Stop)) DropWork();
+        if (paused && job is null && Question is null && OpenTalk.Kind(direct) == OpenTalkKind.Request) ReadAhead();
     }
 
     public void Transcribing()
@@ -333,20 +369,20 @@ internal sealed class Engine
     {
         Listening = false;
         if (Question is not null) { Phase = Phase.Asking; Status = Question; Changed?.Invoke(); return; }
-        if (job is not null) { Phase = Phase.Acting; Status = job.Line; Changed?.Invoke(); }
+        if (job is not null) { Phase = Phase.Acting; Status = job.Line; Visible = !settings.Quiet; Changed?.Invoke(); }
         else if (message is not null) Finish(message);
         else { Phase = Phase.Idle; Visible = false; Changed?.Invoke(); }
     }
 
-    /// <summary>Speech times for the request that starts next. Times only.</summary>
-    private (double Speech, double Tail)? heardTimes;
+    /// <summary>Speech times for the request that starts next, and what heard it. No words.</summary>
+    private (double Speech, double Tail, string Ear)? heardTimes;
 
-    /// <summary>Words from the microphone or the typed box. <paramref name="speechMs"/>: key up to words, <paramref name="tailMs"/>: the recording after key up.</summary>
-    public void Heard(string text, double? speechMs = null, double? tailMs = null)
+    /// <summary>Words from the microphone. <paramref name="speechMs"/>: end of talk to words, <paramref name="tailMs"/>: the recording after key up.</summary>
+    public void Heard(string text, From from, double speechMs, double tailMs, string ear)
     {
         Listening = false;
-        heardTimes = speechMs is { } sp ? (sp, tailMs ?? 0) : null;
-        Handle(text);
+        heardTimes = (speechMs, tailMs, ear);
+        Handle(text, from);
         heardTimes = null;
     }
 
@@ -398,33 +434,57 @@ internal sealed class Engine
         Changed?.Invoke();
     }
 
-    public void Handle(string raw)
+    public void Handle(string raw, From from = From.Typed)
     {
         var text = raw.Trim();
         if (text.Length == 0) { EndListening(null); return; }
-        if (Question is not null) { Reply(YesWords.Contains(Router.Key(text))); return; }
-        text = OpenTalk.Direct(text) ?? text;
-        if (job is not null && OpenTalk.Kind(text) == OpenTalkKind.Stop) { Halt(); return; }
+        var open = from == From.Open;
+        var words = OpenTalk.Direct(text) ?? text;
+        var kind = OpenTalk.Kind(words);
+        if (Question is not null)
+        {
+            if (OpenTalk.Approves(text))
+            {
+                // Anyone in the room, or a video, can say yes.
+                if (!open) Reply(true);
+                return;
+            }
+            if (OpenTalk.Refuses(text)) { Reply(false); return; }
+            if (kind != OpenTalkKind.Request) { if (!open) Reply(false); return; }
+            // New words instead of an answer: not done, and the new words count.
+            if (!settings.TakesOver) { Reply(false); return; }
+            DropWork();
+            half = null;
+        }
+        if (kind == OpenTalkKind.Off && open) { ListeningOff?.Invoke(); return; }
+        if (open && (kind == OpenTalkKind.Ignore || OpenTalk.Calls(text))) return;
+        text = words;
+        if (kind == OpenTalkKind.Stop && (job is not null || open)) { if (job is not null) Halt(); half = null; return; }
+        if (open && half is { } h && clock.ElapsedMilliseconds - h.At < 15_000 && !OpenTalk.Corrects(text)) text = Han.Join(h.Text, text);
+        half = null;
         if (apps is null || fast is null || strong is null) { Finish(apps is null ? "OpenGlide is still starting. Try again in a moment." : AiStatus); return; }
+        if (job is not null && settings.TakesOver && from != From.Typed) { DropWork(); half = null; }
         if (job is not null)
         {
             // People repeat themselves when nothing seems to happen. Doing it twice could send a message twice.
             var key = Router.Key(text);
-            if (Router.Key(job.Text) == key || waiting.Any(w => Router.Key(w) == key)) { Finish("Already on it"); return; }
+            if (Router.Key(job.Text) == key || waiting.Any(w => Router.Key(w.Text) == key)) { Finish("Already on it"); return; }
             // One request at a time on Windows for now. Later: up to three at once, as on the Mac.
-            if (waiting.Count < 5) { waiting.Add(text); Status = "Next: " + text; Visible = true; Changed?.Invoke(); }
+            if (waiting.Count < 5) { waiting.Add((text, from)); Status = "Next: " + text; Visible = true; Changed?.Invoke(); }
             return;
         }
-        Begin(text);
+        Begin(text, from);
     }
 
-    private void Begin(string text)
+    private void Begin(string text, From from)
     {
-        var j = new Job(++count, text);
-        if (heardTimes is { } h) { j.Mark.Speech = h.Speech; j.Mark.Tail = h.Tail; }
+        var j = new Job(++count, text, from);
+        j.Mark.Source = from.ToString().ToLowerInvariant();
+        if (heardTimes is { } h) { j.Mark.Speech = h.Speech; j.Mark.Tail = h.Tail; j.Mark.Ear = h.Ear; }
         job = j;
         var scan = early; early = null;
-        Show(j, text);
+        // The words that were heard stay until the first step, so a wrong word shows at once. Hands-free they would flash all day.
+        Show(j, text, from != From.Open);
         _ = Run(j, scan);
     }
 
@@ -462,9 +522,16 @@ internal sealed class Engine
         job = null;
         if (failure is null && !j.Mark.Failed) Log(j);
         // The next request may depend on the one that failed, such as "send it" after a missed chat.
-        if (failure is not null) waiting.RemoveAll(OpenTalk.Follows);
-        Finish(failure ?? j.Line, j.Mark.Said && failure is null);
-        if (Question is null && waiting.Count > 0) { var next = waiting[0]; waiting.RemoveAt(0); Begin(next); }
+        if (failure is not null) waiting.RemoveAll(w => OpenTalk.Follows(w.Text));
+        // Nothing to tell: the screen shows what was done. Talk that was not for OpenGlide passes without a word.
+        if (failure is null && !j.Mark.Said && (j.Mark.Ignored ? j.From == From.Open : settings.Quiet) && Question is null && waiting.Count == 0)
+        {
+            Phase = Phase.Idle;
+            if (!Listening) Visible = false;
+            Changed?.Invoke();
+        }
+        else Finish(failure ?? j.Line, j.Mark.Said && failure is null);
+        if (Question is null && waiting.Count > 0) { var next = waiting[0]; waiting.RemoveAt(0); Begin(next.Text, next.From); }
     }
 
     // ---- deciding ----------------------------------------------------------------------------------------------
@@ -476,7 +543,7 @@ internal sealed class Engine
         j.Start = first?.Exe;
         switch (router.Match(j.Text, clock.Elapsed.TotalSeconds))
         {
-            case Local.Stop: Show(j, "Stopped"); return;
+            case Local.Stop: Show(j, "Stopped", true); return;
             case Local.Steps s:
                 if (s.Items[0] is Step.Open o && apps!.Find(o.Name) is null) break;
                 // Later: slow scrolling. The AI scrolls by lines instead.
@@ -631,7 +698,14 @@ internal sealed class Engine
         var request = j.Text;
         Shot shot = first;
         var text = new List<string>();
-        IBrain brain = fast!;
+        // "Yes" is an order about what was just asked.
+        var question = talk.Count > 0 && clock.ElapsedMilliseconds - talk[^1].At < Several.Recent * 1000 ? talk[^1].Done.Answer : null;
+        var several = Several.Meant(request, question);
+        // A wrong choice cannot be undone when something goes away for good, so the strong AI chooses. The quick one steps in when it hangs.
+        var careful = fast != strong && Several.Removes(request, question);
+        var checkedAt = 0;
+        IBrain brain = careful ? strong! : fast!;
+        if (careful) j.Mark.Lane = "claude-strong";
         string? lastMiss = null;
         bool finished = false, toldBlocked = false;
         var written = new List<string>(); var before = new List<string>();
@@ -659,15 +733,15 @@ internal sealed class Engine
                 toldBlocked = true;
                 history.Add($"failed: {Prompt.Quote(shot.App, 40)} runs as administrator, so Windows blocks reading and using it. Open another app, or say that it is blocked");
             }
-            var turn = Prompt.Turn(shot.App, shot.Targets, request, Prompt.Recent(history), text: text, pointing: pointing, talk: Recent(), pictures: false);
+            var turn = Prompt.Turn(shot.App, shot.Targets, request, Prompt.Recent(history), openMic: j.From == From.Open, text: text, pointing: pointing, talk: Recent(), pictures: false);
             pointing = "";
             var sent = Stopwatch.StartNew();
             j.Mark.Rounds++;
             Phase = Phase.Thinking; Changed?.Invoke();
-            bool reading = false, again = false, ended = false, started = false;
+            bool reading = false, again = false, ended = false, started = false, second = false;
             try
             {
-                await foreach (var line in Step.Pieces(brain.Lines(turn, null, token)).WithCancellation(token))
+                await foreach (var line in Step.Pieces(Ask(brain, turn, careful, s => second = s, token)).WithCancellation(token))
                 {
                     token.ThrowIfCancellationRequested();
                     var trimmed = line.Trim();
@@ -675,6 +749,7 @@ internal sealed class Engine
                     if (again || ended || trimmed.Length == 0 || trimmed.StartsWith("```", StringComparison.Ordinal)) continue;
                     written.Add(line);
                     j.Mark.Brain ??= sent.Elapsed.TotalMilliseconds;
+                    if (second) { second = false; j.Mark.Second++; }
                     // Words before the first step are never run. After it, an unreadable line stops everything.
                     var step = Step.Parse(line);
                     if (step is null && !started) continue;
@@ -694,7 +769,15 @@ internal sealed class Engine
                     }
                     switch (step)
                     {
-                        case Step.Done: ended = true; break;
+                        case Step.Done:
+                            // Something changed since the last look, so for several things this done is only a claim.
+                            if (several && j.Mark.Again < Several.Most && j.Mark.Steps > checkedAt && history.Any(h => h.StartsWith("clicked", StringComparison.Ordinal) || h.StartsWith("pressed", StringComparison.Ordinal)))
+                            {
+                                j.Mark.Again++; checkedAt = j.Mark.Steps; again = true;
+                                history.Add(Several.Note); Show(j, "Checking that nothing is left");
+                            }
+                            else ended = true;
+                            break;
                         case Step.Look: again = true; break;
                         case Step.Read: again = true; reading = true; j.Mark.Read = true; break;
                         // Later: pictures, the window list and several requests at once. The AI hears why and plans another way,
@@ -703,11 +786,13 @@ internal sealed class Engine
                         case Step.Windows: history.Add("failed: " + NotYet("windows")); again = true; break;
                         case Step.Take t: history.Add("failed: " + NotYet($"take {t.Id}")); again = true; break;
                         case Step.Hard:
+                            // In a careful request the quick one may have stepped in, and only the strong one can say that it is too hard.
+                            if (careful && j.Mark.Second > 0) { careful = false; again = true; break; }
                             if (brain == strong) throw new DiveError("That one is too hard for now.", code: "too_hard");
                             brain = strong ?? throw new OperationCanceledException(); j.Mark.Lane = "claude-strong"; again = true; Show(j, "Thinking harder");
                             break;
                         case Step.Note n: history.Add("note: " + Prompt.Quote(n.Text, 600)); break;
-                        case Step.Say s: Show(j, s.Text); j.Mark.Said = true; break;
+                        case Step.Say s: Show(j, s.Text, true); j.Mark.Said = true; break;
                         default:
                             // Opening something does not use the control list, so a change of app must not skip it.
                             var free = step is Step.Open or Step.Web or Step.Notifications or Step.Back or Step.Window;
@@ -760,8 +845,17 @@ internal sealed class Engine
         if (j.Mark.Steps == 0 && !j.Mark.Said)
         {
             j.Mark.Ignored = true;
-            Show(j, $"Heard, not done: “{Native.Prefix(request, 60)}”");
+            Show(j, $"Heard, not done: “{Native.Prefix(request, 60)}”", j.From != From.Open);
         }
+    }
+
+    /// <summary>One turn. When the answer hangs, a second session is asked too, and the first line decides who leads.</summary>
+    private IAsyncEnumerable<string> Ask(IBrain brain, string turn, bool careful, Action<bool> won, CancellationToken token)
+    {
+        var other = brain == fast ? (fast != spare || fast is GeminiSession ? spare : null) : careful && brain == strong ? fast : null;
+        // A second question costs money with a paid key, and a local model answers one at a time.
+        if (other is null || !(UsesClaude || other is GeminiSession)) return brain.Lines(turn, null, token);
+        return Hedge.Race(t => brain.Lines(turn, null, t), t => other.Lines(turn, null, t), brain == strong ? Hedge.Careful : Hedge.After, won, token);
     }
 
     // ---- acting ------------------------------------------------------------------------------------------------
@@ -799,6 +893,7 @@ internal sealed class Engine
                 using var __ = j.Token.Register(() => waiter.TrySetResult(false));
                 var yes = await waiter.Task;
                 j.Token.ThrowIfCancellationRequested();
+                if (settings.Quiet) Visible = false;
                 Show(j, before);
                 if (!yes) throw new DiveError("Not done. You did not confirm.", code: "not_confirmed");
                 return;
@@ -838,6 +933,7 @@ internal sealed class Engine
         var beforeWindow = Native.GetForegroundWindow();
         var beforeTitle = Native.Title(beforeWindow);
         var did = await Act(j, step, shot, home);
+        if (settings.Quiet && did is { } && !j.Mark.Said && Question is null && !Listening && Visible) { Visible = false; Changed?.Invoke(); }
         if (did is not null) Follow(j);
         // The new page must be in front before the next look.
         if (did is not null && step is Step.Web) { await PageTitled(beforeWindow, beforeTitle, j.Token); Follow(j); }
@@ -1076,6 +1172,7 @@ internal sealed class Engine
             ["brain_first_ms"] = m.Brain is { } b ? (int)b : null, ["first_action_ms"] = m.First is { } f ? (int)f : null, ["platform"] = "windows",
             ["speech_ms"] = m.Speech is { } sp ? (int)sp : null, ["mic_tail_ms"] = m.Tail is { } tl ? (int)tl : null,
             ["settle_ms"] = (int)m.Settle, ["settles"] = m.Settles, ["checks"] = m.Checks,
+            ["source"] = m.Source, ["ear"] = m.Ear, ["again"] = m.Again, ["second_ai"] = m.Second,
         };
         try
         {
@@ -1086,13 +1183,16 @@ internal sealed class Engine
         catch (Exception e) { Native.Log("log", e); }
     }
 
-    private void Show(Job j, string text)
+    /// <param name="loud">Worth the bar also when it is quiet: an answer, or the words that were heard.</param>
+    private void Show(Job j, string text, bool loud = false)
     {
         // A stopped request has nothing more to say, and a waiting question must stay readable.
         if (j.Ended) return;
         j.Line = text;
         if (Question is not null || Listening) return;
         hide?.Cancel();
+        // Steps never replace an answer that is still there to read.
+        if (settings.Quiet && !loud) { if (!j.Mark.Said) Status = text; Changed?.Invoke(); return; }
         Status = text; Visible = true;
         Changed?.Invoke();
     }
@@ -1109,7 +1209,7 @@ internal sealed class Engine
         _ = Task.Delay(longer ? 9000 : 2500, mine.Token).ContinueWith(t =>
         {
             if (t.IsCanceled || Listening || Question is not null) return;
-            if (job is not null) Status = job.Line; else Visible = false;
+            if (job is not null && !settings.Quiet) Status = job.Line; else Visible = false;
             Changed?.Invoke();
         }, TaskScheduler.FromCurrentSynchronizationContext());
     }

@@ -23,7 +23,7 @@ internal static class Recognizers
     {
         try
         {
-            return engine == SpeechEngine.Parakeet ? new Parakeet() : new WhisperEngine(SpeechModels.For(SpeechEngine.Whisper, whisperModel));
+            return engine == SpeechEngine.Parakeet ? new Parakeet() : engine == SpeechEngine.SenseVoice ? new SenseVoice() : new WhisperEngine(SpeechModels.For(SpeechEngine.Whisper, whisperModel));
         }
         catch (Exception e) when (MissingRuntime(e))
         {
@@ -84,7 +84,47 @@ internal sealed class Parakeet : IRecognizer
     public void Dispose() => recognizer.Dispose();
 }
 
-/// <summary>whisper.cpp through Whisper.net: the fallback engine, and the only one until Parakeet is downloaded.</summary>
+/// <summary>SenseVoice Small through sherpa-onnx: Cantonese, Mandarin, English, Japanese and Korean, found by itself.</summary>
+internal sealed class SenseVoice : IRecognizer
+{
+    private readonly OfflineRecognizer recognizer;
+    public SpeechEngine Engine => SpeechEngine.SenseVoice;
+
+    public SenseVoice()
+    {
+        var m = SpeechModels.SenseVoice;
+        string P(string f) => SpeechSetup.PathOf(m, f);
+        foreach (var f in m.Files)
+            if (!File.Exists(P(f))) throw new FileNotFoundException("SenseVoice model file missing", f);
+        var config = new OfflineRecognizerConfig();
+        config.FeatConfig.SampleRate = AudioMath.SpeechRate;
+        config.FeatConfig.FeatureDim = 80;
+        config.ModelConfig.SenseVoice.Model = P("model.int8.onnx");
+        config.ModelConfig.SenseVoice.Language = "auto";
+        // Numbers and punctuation as they are written.
+        config.ModelConfig.SenseVoice.UseInverseTextNormalization = 1;
+        config.ModelConfig.Tokens = P("tokens.txt");
+        config.ModelConfig.NumThreads = Recognizers.Threads;
+        config.ModelConfig.Provider = "cpu";
+        config.ModelConfig.Debug = 0;
+        config.DecodingMethod = "greedy_search";
+        recognizer = new OfflineRecognizer(config);
+    }
+
+    public Task<string> Transcribe(float[] audio, string prompt, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        using var stream = recognizer.CreateStream();
+        stream.AcceptWaveform(AudioMath.SpeechRate, audio);
+        recognizer.Decode(stream);
+        token.ThrowIfCancellationRequested();
+        return Task.FromResult(stream.Result.Text ?? "");
+    }
+
+    public void Dispose() => recognizer.Dispose();
+}
+
+/// <summary>whisper.cpp through Whisper.net: the small English fallback.</summary>
 internal sealed class WhisperEngine : IRecognizer
 {
     private readonly WhisperFactory factory;

@@ -89,7 +89,9 @@ public static class AudioMath
         return output;
     }
 
-    private static int Gcd(int a, int b) { while (b != 0) (a, b) = (b, a % b); return a; }
+    internal static double Weight(double x, double cutoff, double half) => cutoff * Sinc(cutoff * x) * Blackman(x / half);
+
+    internal static int Gcd(int a, int b) { while (b != 0) (a, b) = (b, a % b); return a; }
 
     private static double Sinc(double x) => Math.Abs(x) < 1e-12 ? 1 : Math.Sin(Math.PI * x) / (Math.PI * x);
 

@@ -50,7 +50,7 @@ public sealed class ClaudeSession : IBrain, IDisposable
 
     private readonly object gate = new();
     private readonly string model;
-    private readonly bool quick;
+    private readonly bool quick, thinks;
     private readonly string folder;
     private readonly string system;
     private readonly string? executableOverride;
@@ -64,9 +64,12 @@ public sealed class ClaudeSession : IBrain, IDisposable
     private bool busy, pictured, stale;
     private Tail errors = new();
 
+    /// <summary>Only Sonnet 5.5 and Haiku can answer without thinking first. Every other model runs at low effort in the quick places.</summary>
+    internal static bool ThinksFirst(string model) => !(model.StartsWith("claude-sonnet-5-5", StringComparison.Ordinal) || model.StartsWith("claude-haiku-", StringComparison.Ordinal));
+
     public ClaudeSession(string model, bool quick, string folder, IEnumerable<string>? apps = null, string? executable = null)
     {
-        this.model = model; this.quick = quick; this.folder = folder; executableOverride = executable;
+        this.model = model; this.quick = quick; thinks = !quick || ThinksFirst(model); this.folder = folder; executableOverride = executable;
         system = Prompt.Instructions(apps ?? Array.Empty<string>());
     }
 
@@ -346,7 +349,7 @@ public sealed class ClaudeSession : IBrain, IDisposable
                 {
                     if (!busy || turnId != id) return;
                     // The first turn of a fresh process is slower.
-                    var limit = Limit(quick, turns, slow);
+                    var limit = Limit(quick && !thinks, turns, slow);
                     if (Environment.TickCount64 - lastWord < limit) continue;
                     Teardown(new BrainError("Claude took too long, so I stopped. Try again.", code: "claude_stalled"));
                     if (!busy && waiting.Count == 0) Warm();
@@ -376,14 +379,14 @@ public sealed class ClaudeSession : IBrain, IDisposable
                                   "--include-partial-messages", "--tools", "", "--strict-mcp-config", "--setting-sources", "",
                                   "--disable-slash-commands", "--no-session-persistence", "--system-prompt-file", promptFile })
             info.ArgumentList.Add(a);
-        if (!quick) { info.ArgumentList.Add("--effort"); info.ArgumentList.Add("low"); }
+        if (thinks) { info.ArgumentList.Add("--effort"); info.ArgumentList.Add("low"); }
         foreach (var key in info.Environment.Keys.ToList())
             if (Drops(key)) info.Environment.Remove(key);
         if (OperatingSystem.IsWindows() && !info.Environment.Keys.Any(k => k.Equals("CLAUDE_CODE_GIT_BASH_PATH", StringComparison.OrdinalIgnoreCase))
             && GitBash(File.Exists, Environment.GetEnvironmentVariable("ProgramFiles"), Environment.GetEnvironmentVariable("ProgramFiles(x86)"),
                        Environment.GetEnvironmentVariable("LOCALAPPDATA")) is { } bash)
             info.Environment["CLAUDE_CODE_GIT_BASH_PATH"] = bash;
-        if (quick) info.Environment["MAX_THINKING_TOKENS"] = "0";
+        if (!thinks) info.Environment["MAX_THINKING_TOKENS"] = "0";
         var dir = Path.GetDirectoryName(path);
         if (!string.IsNullOrEmpty(dir))
         {

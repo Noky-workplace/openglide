@@ -177,6 +177,9 @@ public sealed class ServerSession : IBrain, IDisposable
                 new JsonObject { ["role"] = "user", ["content"] = content }),
         };
         if (local) body["max_tokens"] = LocalAnswer;
+        // These think first unless told not to, which makes a short order wait for seconds.
+        if (url.Host.Equals("api.deepseek.com", StringComparison.OrdinalIgnoreCase)) body["thinking"] = new JsonObject { ["type"] = "disabled" };
+        if (url.Host.Contains("dashscope", StringComparison.OrdinalIgnoreCase) && url.Host.EndsWith(".aliyuncs.com", StringComparison.OrdinalIgnoreCase)) body["enable_thinking"] = false;
         return body;
     }
 
@@ -260,7 +263,7 @@ public sealed class ServerSession : IBrain, IDisposable
         foreach (var l in reply.End()) say(l);
     }
 
-    private static Exception Plain(Exception e, CancellationToken outer)
+    internal static Exception Plain(Exception e, CancellationToken outer)
     {
         switch (e)
         {
@@ -277,6 +280,7 @@ public sealed class ServerSession : IBrain, IDisposable
     /// <summary>The models a server offers, for the picker.</summary>
     public static async Task<List<string>> Models(Uri server, string? key, HttpMessageHandler? handler = null, CancellationToken cancellationToken = default)
     {
+        if (GeminiSession.Serves(server)) return await GeminiSession.Models(key, handler, cancellationToken).ConfigureAwait(false);
         using var net = new HttpClient(handler ?? new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false }, handler is null) { Timeout = TimeSpan.FromSeconds(8) };
         using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(server.AbsoluteUri.TrimEnd('/') + "/models"));
         if (!string.IsNullOrEmpty(key)) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key);

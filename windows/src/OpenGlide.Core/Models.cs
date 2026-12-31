@@ -46,6 +46,11 @@ public sealed record ModelChoice
     /// <summary>Takes over for hard requests. Empty means the same model.</summary>
     [JsonPropertyName("strong")] public string Strong { get; set; } = "";
 
+    /// <summary>The Claude models of the plan. Haiku answers fastest and is what OpenGlide is tuned for; Opus takes the hard requests.</summary>
+    public const string ClaudeQuick = "claude-haiku-5-5", ClaudeStrong = "claude-opus-5-6";
+    public static readonly IReadOnlyList<(string Name, string Id)> ClaudeModels = new[]
+        { ("Haiku 5.5 (fastest)", ClaudeQuick), ("Sonnet 5.5", "claude-sonnet-5-5"), ("Opus 5.6 (slower)", ClaudeStrong) };
+
     public ModelChoice() { }
 
     public ModelChoice(ModelKind kind, string address = "", string model = "", string strong = "")
@@ -61,8 +66,22 @@ public sealed record ModelChoice
     {
         ("Ollama", ModelKind.Local, "http://localhost:11434/v1"), ("LM Studio", ModelKind.Local, "http://localhost:1234/v1"),
         ("OpenAI", ModelKind.Api, "https://api.openai.com/v1"), ("OpenRouter", ModelKind.Api, "https://openrouter.ai/api/v1"),
-        ("Gemini", ModelKind.Api, "https://generativelanguage.googleapis.com/v1beta/openai"),
+        ("Gemini", ModelKind.Api, GeminiSession.Address),
+        ("DeepSeek", ModelKind.Api, "https://api.deepseek.com"),
+        ("Qwen (China)", ModelKind.Api, "https://dashscope.aliyuncs.com/compatible-mode/v1"),
+        ("Qwen (Singapore)", ModelKind.Api, "https://dashscope-intl.aliyuncs.com/compatible-mode/v1"),
     };
+
+    /// <summary>The models OpenGlide fills in for a server it knows: a quick one and a stronger one. Empty when the owner has to choose.</summary>
+    public static (string Quick, string Strong) Known(string address)
+    {
+        if (!Uri.TryCreate(address.Trim(), UriKind.Absolute, out var u)) return ("", "");
+        var host = u.Host.ToLowerInvariant();
+        if (host == "generativelanguage.googleapis.com") return (GeminiSession.QuickModel, GeminiSession.StrongModel);
+        if (host == "api.deepseek.com") return ("deepseek-flash", "deepseek-v4-pro");
+        if (host.StartsWith("dashscope", StringComparison.Ordinal) && host.EndsWith(".aliyuncs.com", StringComparison.Ordinal)) return ("qwen3.7-flash", "qwen3.7-plus");
+        return ("", "");
+    }
 
     /// <summary>
     /// The server to call. "Local" must be this PC, and any other server must be encrypted,
@@ -98,9 +117,10 @@ public sealed record ModelChoice
         switch (Kind)
         {
             case ModelKind.Claude:
-                return (new ClaudeSession("claude-sonnet-5-5", true, folder, apps),
-                        new ClaudeSession("claude-sonnet-5-5", true, folder, apps),
-                        new ClaudeSession("claude-opus-5-5", false, folder, apps));
+            {
+                var model = ClaudeModels.Any(m => m.Id == Model) ? Model : ClaudeQuick;
+                return (new ClaudeSession(model, true, folder, apps), new ClaudeSession(model, true, folder, apps), new ClaudeSession(ClaudeStrong, false, folder, apps));
+            }
             case ModelKind.ChatGpt:
                 // CodexSession is not ported to Windows.
                 throw new BrainError("ChatGPT sign-in is not available in OpenGlide for Windows. Choose Claude or another AI model.", code: "codex_missing", canRetry: false);
@@ -109,6 +129,11 @@ public sealed record ModelChoice
                 var url = Server();
                 if (string.IsNullOrWhiteSpace(Model)) throw new BrainError("Choose a model first.", code: "ai_no_model", canRetry: false);
                 var local = Kind == ModelKind.Local;
+                if (!local && GeminiSession.Serves(url))
+                {
+                    var quickly = new GeminiSession(Model, key ?? "", apps, GeminiSession.QuickModel);
+                    return (quickly, quickly, Strong.Length == 0 ? quickly : new GeminiSession(Strong, key ?? "", apps, Model));
+                }
                 var quick = new ServerSession(url, Model, key, local, apps);
                 return (quick, quick, new ServerSession(url, Strong.Length == 0 ? Model : Strong, key, local, apps));
             }

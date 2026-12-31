@@ -22,12 +22,21 @@ public static class Sites
         // Opens inside the Spotify app (the spotify: protocol works on Windows too).
         ["spotify"] = ("spotify:home", "spotify:search:"),
         ["maps"] = ("https://www.google.com/maps", "https://www.google.com/maps/search/"),
+        ["bilibili"] = ("https://www.bilibili.com/", "https://search.bilibili.com/all?keyword="),
+        // Two words, so "open calendar" stays the Calendar app. An empty search address: only its first page.
+        ["google calendar"] = ("https://calendar.google.com/calendar/", "https://calendar.google.com/calendar/r/search?q="),
+        ["google drive"] = ("https://drive.google.com/", "https://drive.google.com/drive/search?q="),
+        ["google docs"] = ("https://docs.google.com/document/", ""),
+        ["google sheets"] = ("https://docs.google.com/spreadsheets/", ""),
+        ["google slides"] = ("https://docs.google.com/presentation/", ""),
     };
 
     private static readonly Dictionary<string, string> Alias = new()
     {
         ["twitter"] = "x", ["google maps"] = "maps", ["you tube"] = "youtube", ["insta"] = "instagram", ["git hub"] = "github",
         ["linked in"] = "linkedin", ["web"] = "google", ["the web"] = "google", ["internet"] = "google", ["the internet"] = "google", ["online"] = "google",
+        ["calendar.google.com"] = "google calendar", ["drive.google.com"] = "google drive", ["docs.google.com"] = "google docs", ["sheets.google.com"] = "google sheets", ["slides.google.com"] = "google slides", ["mail.google.com"] = "gmail",
+        ["b站"] = "bilibili", ["哔哩哔哩"] = "bilibili", ["嗶哩嗶哩"] = "bilibili", ["billy billy"] = "bilibili", ["bili bili"] = "bilibili", ["billibilli"] = "bilibili", ["bilibilli"] = "bilibili", ["billibili"] = "bilibili",
     };
 
     /// <summary>A known site name, or a plain domain such as example.com. Never a path or a full link.</summary>
@@ -41,11 +50,20 @@ public static class Sites
         return Regex.IsMatch(known, @"^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$", RegexOptions.CultureInvariant) ? known : null;
     }
 
+    /// <summary>The owner said the name of this site, or another name of it.</summary>
+    internal static bool Said(string site, string request)
+    {
+        var said = " " + Router.Key(request) + " ";
+        return Alias.Where(a => a.Value == site && a.Value != "google").Select(a => a.Key).Append(site)
+            .Any(n => said.Contains(" " + Router.Key(n) + " ", StringComparison.Ordinal) || (Han.Has(n) && said.Contains(n, StringComparison.Ordinal)));
+    }
+
     public static Uri? Url(string site, string query)
     {
         if (Name(site) is not { } name) return null;
         if (!Table.TryGetValue(name, out var entry)) return query.Length == 0 ? Make($"https://{name}/") : null;
         if (query.Length == 0) return Make(entry.Home);
+        if (entry.Search.Length == 0) return null;
         return Make(entry.Search + Uri.EscapeDataString(query));
     }
 

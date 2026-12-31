@@ -129,8 +129,8 @@ public static class Safety
             if (SaidAddress(site, request) is not { } exact) return new Verdict.Deny("I only open addresses you say.");
             named = exact;
         }
-        else named = said.Contains(site) || (site == "google" && query.Length > 0) || (site == "x" && said.Contains("twitter"));
-        var spoken = Core.Text.Split(Router.Key(query), ' ').All(said.Contains);
+        else named = Sites.Said(site, request) || (site == "google" && query.Length > 0) || (site == "x" && said.Contains("twitter"));
+        var spoken = Core.Text.Split(Router.Key(query), ' ').All(w => said.Contains(w) || (Han.Has(w) && request.Contains(w, StringComparison.OrdinalIgnoreCase)));
         if (named && spoken) return new Verdict.Allow();
         return new Verdict.Confirm(query.Length == 0 ? $"Open {site}?" : $"Search {site} for “{Shown(query)}”?");
     }
