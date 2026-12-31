@@ -230,7 +230,7 @@ With your phone linked (off at first), your orders, the answers and the pictures
 
 With Live screen on, pictures of your whole screen also go to Google while you talk, in hands-free also when the talk is not for OpenGlide.
 
-With AI listening, the sound of each talk goes to Google while you speak, and in hands-free that is anything said near the microphone. On Google's free plan, Google may use it to improve its products, and people may hear it. It is on by itself only when Gemini is the AI you picked, and you can switch it off under Listening. It has not been tested with a real account yet.
+With AI listening, the sound of each talk goes to Google while you speak, and in hands-free that is anything said near the microphone. On Google's free plan, Google may use it to improve its products, and people may hear it. It is on by itself only when Gemini is the AI you picked, and you can switch it off under Listening. It has been used with a real Gemini key on one Mac. How well it hears Cantonese and Mandarin has not been tested yet.
 
 In hands-free, talk that is not a command also goes to the AI, which is told to ignore it. With "Only listen after OpenGlide" on, talk without the name stays on your Mac. While "Look at pictures" is on, such talk also sends a picture of the front window. Audio leaves the Mac only with a connected voice model. Camera pictures never leave the Mac. With a local model and OpenGlide's own voice, this list goes only to that model on your Mac. Websites and searches you ask for open in your browser as usual.
 
