@@ -16,6 +16,7 @@ import SwiftUI
     var planWarning: String? { get }
     /// Gemini answers when the Claude plan is used up.
     var usesBackup: Bool { get set }
+    var usesGPT: Bool { get set }
     var keepsWords: Bool { get set }
     var nameOnly: Bool { get set }
     var asks: Bool { get set }
@@ -109,6 +110,7 @@ extension Engine: DiveModel {
     @Published var keepsWords = false
     @Published var planWarning: String?
     @Published var usesBackup = false
+    @Published var usesGPT = false
     @Published var heardLately = [
         Heard(id: 3, words: "go to next month", steps: ["clicked “next month”"], line: "", answered: false, ignored: false, failed: false, stopped: false, cut: ""),
         Heard(id: 2, words: "那你聽日得唔得閒", steps: [], line: "", answered: false, ignored: true, failed: false, stopped: false, cut: ""),

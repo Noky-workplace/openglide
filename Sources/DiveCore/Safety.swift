@@ -98,7 +98,7 @@ public enum Safety {
             guard let exact = saidAddress(site, request) else { return .deny("I only open addresses you say.") }
             named = exact
         } else {
-            named = said.contains(Substring(site)) || (site == "google" && !query.isEmpty) || (site == "x" && said.contains("twitter")) || Han.sites(in: request).contains(site)
+            named = said.contains(Substring(site)) || (site.contains(" ") && (" " + Router.key(request) + " ").contains(" " + site + " ")) || (site == "google" && !query.isEmpty) || (site == "x" && said.contains("twitter")) || Han.sites(in: request).contains(site)
         }
         let all = Han.simple(Router.key(request))
         let spoken = Router.key(query).split(separator: " ").allSatisfy { said.contains($0) || Han.has(String($0)) && all.contains(Han.simple(String($0))) }

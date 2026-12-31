@@ -39,7 +39,8 @@ public final class CodexSession: Brain, @unchecked Sendable {
     /// Long and tangled orders get more thought: at low effort GPT models once skipped steps in those. "Low" for the rest, because medium took 2 to 6 seconds a round.
     static func effort(_ base: String, for turn: String) -> String {
         guard base == "low", let r = turn.range(of: "\nRequest: ", options: .backwards) else { return base }
-        return Advice.needed(String(turn[r.upperBound...].prefix { $0 != "\n" })) ? "medium" : base
+        let order = String(turn[r.upperBound...].prefix { $0 != "\n" })
+        return Advice.needed(order) || Several.removes(order) ? "medium" : base
     }
 
     /// Newer GPT models read the rules more literally than Claude. These lines keep them on the same steps.

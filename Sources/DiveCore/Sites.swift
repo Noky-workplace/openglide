@@ -18,8 +18,14 @@ public enum Sites {
         // Opens inside the Spotify app.
         "spotify": ("spotify:home", "spotify:search:"),
         "maps": ("https://www.google.com/maps", "https://www.google.com/maps/search/"),
+        // Two words, so "open calendar" stays the Calendar app. An empty search address: only its first page.
+        "google calendar": ("https://calendar.google.com/calendar/", "https://calendar.google.com/calendar/r/search?q="),
+        "google drive": ("https://drive.google.com/", "https://drive.google.com/drive/search?q="),
+        "google docs": ("https://docs.google.com/document/", ""),
+        "google sheets": ("https://docs.google.com/spreadsheets/", ""),
+        "google slides": ("https://docs.google.com/presentation/", ""),
     ]
-    private static let alias = ["twitter": "x", "google maps": "maps", "you tube": "youtube", "insta": "instagram", "git hub": "github",
+    private static let alias = ["twitter": "x", "calendar.google.com": "google calendar", "drive.google.com": "google drive", "docs.google.com": "google docs", "sheets.google.com": "google sheets", "slides.google.com": "google slides", "mail.google.com": "gmail", "google maps": "maps", "you tube": "youtube", "insta": "instagram", "git hub": "github",
                                 "linked in": "linkedin", "web": "google", "the web": "google", "internet": "google", "the internet": "google", "online": "google"]
 
     /// A known site name, or a plain domain such as example.com. Never a path or a full link.
@@ -36,6 +42,7 @@ public enum Sites {
         guard let site = name(site) else { return nil }
         guard let entry = table[site] else { return query.isEmpty ? URL(string: "https://\(site)/") : nil }
         if query.isEmpty { return URL(string: entry.home) }
+        if entry.search.isEmpty { return nil }
         let plain = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-._~"))
         return query.addingPercentEncoding(withAllowedCharacters: plain).flatMap { URL(string: entry.search + $0) }
     }
