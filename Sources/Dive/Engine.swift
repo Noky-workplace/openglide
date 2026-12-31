@@ -1218,8 +1218,8 @@ private final class NoBrain: Brain {
             // While it scrolls for reading, new words are for now, not for later.
             if let slow = jobs.first(where: { $0.pace != nil }), let pace = slow.pace {
                 let word = (words ?? text).searchKey
-                if ["faster", "go faster", "a bit faster", "speed up"].contains(word) { slow.pace = min(400, pace * 1.6); return }
-                if ["slower", "go slower", "a bit slower", "slow down"].contains(word) { slow.pace = max(25, pace / 1.6); return }
+                if ["faster", "go faster", "a bit faster", "speed up", "快一點", "快一点", "快點", "快点", "快啲", "快啲啦"].contains(word) { slow.pace = min(400, pace * 1.6); return }
+                if ["slower", "go slower", "a bit slower", "slow down", "慢一點", "慢一点", "慢點", "慢点", "慢啲", "慢啲啦"].contains(word) { slow.pace = max(25, pace / 1.6); return }
             }
             if !running { stepAside() }
             let before = count

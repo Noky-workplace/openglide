@@ -333,6 +333,7 @@ struct ModelPicker<M: DiveModel>: View {
             Text(label).font(.rowTitle).frame(width: 104, alignment: .leading)
             content()
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, Space.m).padding(.vertical, 9)
     }
 
