@@ -15,7 +15,7 @@ It has been tested on GitHub's Windows machines (Windows Server, no microphone, 
 - Windows 10 version 2004 or later, or Windows 11. x64 or ARM64. Nothing else to install for the app itself.
 - An AI, one of:
   - your Claude plan, through [Claude Code](https://claude.com/claude-code): in PowerShell run `irm https://claude.ai/install.ps1 | iex`, then `claude` once to sign in. Haiku 5.5 is the default because it answers fastest.
-  - a key for Gemini, DeepSeek, Qwen, OpenAI, OpenRouter or another https address
+  - a key for Gemini, DeepSeek, Qwen, Kimi, GLM, Doubao, MiniMax, OpenAI, OpenRouter or another https address. Buttons fill in the address and a quick model. The Chinese services follow their official documents and have not been tried with a real key yet
   - a local model with Ollama or LM Studio
 - A microphone that desktop apps may use (Windows Settings, Privacy, Microphone). Typing works without one.
 - A speech model on the PC, set up in the app: English (Parakeet, about 482 MB), or Chinese, Cantonese and English (SenseVoice), or the smaller Whisper. The talk key never downloads anything.
@@ -27,6 +27,7 @@ It has been tested on GitHub's Windows machines (Windows Server, no microphone, 
 - **Talking takes over.** New words stop the work that runs. So do "stop", 停, a click or a key press by you.
 - **Speech stays on the PC** unless you save a Gemini key under Listening. Then Google turns your speech into text, which is more exact, and the model on the PC steps in when Google does not answer.
 - **Chinese orders**: Cantonese and Mandarin, also mixed with English. They go through the AI; only the short instant orders are English.
+- **In your language.** The app and its setup program speak English, Traditional and Simplified Chinese. They follow Windows; the first card in settings changes the app.
 - **Quiet.** It never speaks. The small bar shows only when there is something to say or ask.
 - **Instant without an AI:** open apps, folders and websites, "search Bilibili for lo-fi", scroll, press keys, click a button by its name.
 - **With the AI:** click, type, read and work through several steps in the front window. When an order was about several things, it checks again before it says done.
@@ -113,4 +114,5 @@ Use a Windows PC, or a Windows 11 ARM VM in Parallels or UTM. Check each one:
 25. While a longer request runs in hands-free, say something else. The work stops at once and the new words are done.
 26. With a Gemini key saved under Listening, talk. `timings.jsonl` says `"ear":"gemini"`. Take the network away and talk again: it says `"ear":"local"`.
 27. Choose the Chinese speech model and Cantonese. Say 「打開記事本」. Notepad opens.
-28. Start a recording in another app (Voice Recorder). Hands-free pauses and comes back after it.
+28. In settings choose 繁體中文, then 简体中文, then English. The window comes back in that language each time, and so do the tray menu and the bar.
+29. Start a recording in another app (Voice Recorder). Hands-free pauses and comes back after it.

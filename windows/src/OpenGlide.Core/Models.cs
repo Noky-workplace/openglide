@@ -70,6 +70,10 @@ public sealed record ModelChoice
         ("DeepSeek", ModelKind.Api, "https://api.deepseek.com"),
         ("Qwen (China)", ModelKind.Api, "https://dashscope.aliyuncs.com/compatible-mode/v1"),
         ("Qwen (Singapore)", ModelKind.Api, "https://dashscope-intl.aliyuncs.com/compatible-mode/v1"),
+        ("Kimi", ModelKind.Api, "https://api.moonshot.cn/v1"),
+        ("GLM (Zhipu)", ModelKind.Api, "https://open.bigmodel.cn/api/paas/v4"),
+        ("Doubao", ModelKind.Api, "https://ark.cn-beijing.volces.com/api/v3"),
+        ("MiniMax", ModelKind.Api, "https://api.minimax.cn/v1"),
     };
 
     /// <summary>The models OpenGlide fills in for a server it knows: a quick one and a stronger one. Empty when the owner has to choose.</summary>
@@ -80,8 +84,30 @@ public sealed record ModelChoice
         if (host == "generativelanguage.googleapis.com") return (GeminiSession.QuickModel, GeminiSession.StrongModel);
         if (host == "api.deepseek.com") return ("deepseek-flash", "deepseek-v4-pro");
         if (host.StartsWith("dashscope", StringComparison.Ordinal) && host.EndsWith(".aliyuncs.com", StringComparison.Ordinal)) return ("qwen3.7-flash", "qwen3.7-plus");
-        return ("", "");
+        return host switch
+        {
+            // One model each: their stronger ones think for seconds before the first step.
+            "api.moonshot.cn" => ("kimi-k3.2-flash", ""), "open.bigmodel.cn" => ("glm-5v-turbo", ""),
+            "ark.cn-beijing.volces.com" => ("doubao-seed-2-2-turbo-261215", ""), "api.minimax.cn" => ("MiniMax-M3", ""),
+            _ => ("", ""),
+        };
     }
+
+    /// <summary>The page where the owner of a known server makes a key, or null.</summary>
+    public static string? KeyPage(string address) => !Uri.TryCreate(address.Trim(), UriKind.Absolute, out var u) ? null : u.Host.ToLowerInvariant() switch
+    {
+        "generativelanguage.googleapis.com" => GeminiSession.KeyPage,
+        "api.openai.com" => "https://platform.openai.com/api-keys",
+        "openrouter.ai" => "https://openrouter.ai/settings/keys",
+        "dashscope.aliyuncs.com" => "https://bailian.console.aliyun.com/cn-beijing/model/settings/api-key",
+        "dashscope-intl.aliyuncs.com" => "https://modelstudio.console.alibabacloud.com/ap-southeast-1/settings/api-key",
+        "api.deepseek.com" => "https://platform.deepseek.com/api_keys",
+        "api.moonshot.cn" => "https://platform.kimi.com/console/api-keys",
+        "open.bigmodel.cn" => "https://bigmodel.cn/usercenter/proj-mgmt/apikeys",
+        "ark.cn-beijing.volces.com" => "https://ark.volcengine.com/region:cn-beijing/apiKey",
+        "api.minimax.cn" => "https://platform.minimax.cn/user-center/basic-information/interface-key",
+        _ => null,
+    };
 
     /// <summary>
     /// The server to call. "Local" must be this PC, and any other server must be encrypted,

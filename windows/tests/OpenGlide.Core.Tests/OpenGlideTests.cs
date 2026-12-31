@@ -138,15 +138,31 @@ public class OpenGlideTests
     [Fact]
     public async Task ThinkingIsOffWhereItCanBe()
     {
-        async Task<JsonObject> Asked(string address)
+        async Task<JsonObject> Asked(string address, string model = "m")
         {
             var fake = new Server((_, _) => (200, "data: {\"choices\":[{\"delta\":{\"content\":\"done\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n"));
-            using var s = new ServerSession(new Uri(address), "m", "k", false, handler: fake);
+            using var s = new ServerSession(new Uri(address), model, "k", false, handler: fake);
             Assert.Equal(new[] { "done" }, await All(s.Lines("t")));
             return (JsonObject)JsonNode.Parse(fake.Seen.Single().Body)!;
         }
         Assert.Equal("disabled", (string?)(await Asked("https://api.deepseek.com"))["thinking"]!["type"]);
         Assert.False((bool)(await Asked("https://dashscope-intl.aliyuncs.com/compatible-mode/v1"))["enable_thinking"]!);
+        foreach (var p in ModelChoice.Presets.Where(p => p.Address.Contains(".cn") || p.Address.Contains("volces")))
+        {
+            var (quick, strong) = ModelChoice.Known(p.Address);
+            Assert.True(quick.Length > 0 && strong.Length == 0 && ModelChoice.KeyPage(p.Address) is not null, p.Name);
+            var b = await Asked(p.Address, quick);
+            Assert.Equal(p.Name == "Kimi", b.ContainsKey("reasoning_effort"));
+            Assert.Equal(p.Name != "Kimi", b.ContainsKey("thinking"));
+            Assert.Equal(p.Name == "MiniMax", b.ContainsKey("reasoning_split"));
+        }
+        Assert.True((await Asked("https://open.bigmodel.cn/api/paas/v4", "glm-5.4")).ContainsKey("reasoning_effort"));
+        // A model that does not know the field is asked once more without it, and then always without it.
+        var picky = new Server((_, body) => body.Contains("thinking") ? (400, "") : (200, "data: {\"choices\":[{\"delta\":{\"content\":\"done\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n"));
+        using var again = new ServerSession(new Uri("https://api.deepseek.com"), "m", "k", false, handler: picky);
+        Assert.Equal(new[] { "done" }, await All(again.Lines("t")));
+        Assert.Equal(new[] { "done" }, await All(again.Lines("t")));
+        Assert.Equal(3, picky.Seen.Count);
         var other = await Asked("https://api.openai.com/v1");
         Assert.True(!other.ContainsKey("thinking") && !other.ContainsKey("enable_thinking"));
     }

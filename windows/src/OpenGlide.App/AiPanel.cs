@@ -24,6 +24,7 @@ internal sealed class AiPanel : StackPanel
     private readonly ComboBox model = new() { IsEditable = true };
     private readonly ComboBox strong = new() { IsEditable = true };
     private readonly Button setUp = Plain("Set up Claude Code");
+    private readonly Button getKey = Plain("Get a key");
 
     public AiPanel(Main main)
     {
@@ -57,6 +58,10 @@ internal sealed class AiPanel : StackPanel
         server.Children.Add(address);
         keyRows.Children.Add(Label("API key (saved encrypted on this PC, leave empty to keep the saved one)"));
         keyRows.Children.Add(key);
+        getKey.Click += (_, _) => { if (ModelChoice.KeyPage(address.Text) is { } page) Apps.Shell(page); };
+        address.TextChanged += (_, _) => ShowKeyPage();
+        ShowKeyPage();
+        keyRows.Children.Add(getKey);
         var forget = Plain("Forget the saved key");
         forget.Click += (_, _) => Forget();
         keyRows.Children.Add(forget);
@@ -112,14 +117,19 @@ internal sealed class AiPanel : StackPanel
         keyRows.Visibility = kind == ModelKind.Api ? Visibility.Visible : Visibility.Collapsed;
         problem.Visibility = Visibility.Collapsed;
         presets.Children.Clear();
-        foreach (var p in ModelChoice.Presets.Where(p => p.Kind == kind))
+        // The ones that work in mainland China come first for those who read Simplified Chinese.
+        foreach (var p in ModelChoice.Presets.Where(p => p.Kind == kind).OrderBy(p => Now == Simplified && !Mainland(p.Address)))
         {
-            var b = new Button { Content = p.Name, Margin = new Thickness(0, 0, 6, 6) };
+            var b = new Button { Content = T(p.Name), Margin = new Thickness(0, 0, 6, 6) };
             // A typed key belongs to the server it was typed for, so another server starts empty.
-            b.Click += (_, _) => { address.Text = p.Address; key.Clear(); model.Items.Clear(); strong.Items.Clear(); (model.Text, strong.Text) = ModelChoice.Known(p.Address); };
+            b.Click += (_, _) => { address.Text = p.Address; key.Clear(); model.Items.Clear(); strong.Items.Clear(); (model.Text, strong.Text) = ModelChoice.Known(p.Address); ShowKeyPage(); };
             presets.Children.Add(b);
         }
     }
+
+    private static bool Mainland(string address) => new Uri(address).Host is var h && (h.EndsWith(".cn", StringComparison.Ordinal) || h is "api.deepseek.com" or "dashscope.aliyuncs.com" or "ark.cn-beijing.volces.com");
+
+    private void ShowKeyPage() => getKey.Visibility = ModelChoice.KeyPage(address.Text) is null ? Visibility.Collapsed : Visibility.Visible;
 
     private ModelChoice Form() => new(picked, address.Text.Trim(), model.Text.Trim(), strong.Text.Trim());
 

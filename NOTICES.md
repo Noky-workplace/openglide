@@ -16,6 +16,8 @@ For Mandarin and Cantonese it downloads **SenseVoice Small** by the FunASR team 
 
 Its downloads contain [.NET](https://github.com/dotnet/runtime) and [WPF](https://github.com/dotnet/wpf) (MIT), [FlaUI](https://github.com/FlaUI/FlaUI) (MIT), [NAudio](https://github.com/naudio/NAudio) (MIT), [SharpCompress](https://github.com/adamhathcock/sharpcompress) (MIT), [Whisper.net](https://github.com/sandrohanea/whisper.net) and whisper.cpp (MIT), [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache 2.0) and ONNX Runtime (MIT).
 
+The setup program is made with [Inno Setup](https://jrsoftware.org/isinfo.php). Its Chinese texts in `windows/ci/languages` are by Enfeng Tsao, Samuel Lee and Zhenghan Yang.
+
 Downloaded by the app when the user asks, not part of this repository: NVIDIA Parakeet TDT 0.6B v2, [SenseVoice](https://github.com/FunAudioLLM/SenseVoice) by Alibaba's FunAudioLLM team, and OpenAI Whisper. Each has its own license. The SenseVoice model (SenseVoiceSmall, by FunASR / FunAudioLLM, Alibaba Group) is under the [FunASR Model License 1.1](https://github.com/modelscope/FunASR/blob/main/MODEL_LICENSE); the app downloads the copy that the sherpa-onnx project converted to ONNX.
 
 OpenGlide is an independent project. It is not made or approved by Google, OpenAI, Anthropic, NVIDIA, Alibaba, Microsoft or Apple.

@@ -46,15 +46,15 @@ if (Test-Path $logDir) {
 Stop-Process -Id $p.Id -Force
 # The same window in Chinese, once as the welcome and once as the settings.
 $settings = Join-Path $env:APPDATA "OpenGlide\settings.json"
-foreach ($look in @("zh-Hant", $false), @("zh-Hant", $true), @("zh-Hans", $true)) {
+foreach ($look in @("zh-Hant", $false), @("zh-Hant", $true), @("zh-Hans", $true), @("zh-Hans", $true, "server")) {
   Start-Sleep 2
   New-Item -ItemType Directory -Force (Split-Path $settings) | Out-Null
-  @{ interface = $look[0]; welcomed = $look[1]; engine = "sensevoice"; language = "yue-Hant-HK" } | ConvertTo-Json | Set-Content $settings -Encoding utf8NoBOM
+  @{ interface = $look[0]; welcomed = $look[1]; engine = "sensevoice"; language = "yue-Hant-HK"; model = $look[2] ? @{ kind = "api"; address = "https://api.moonshot.cn/v1"; model = "kimi-k3.2-flash"; strong = "" } : @{ kind = "claude"; address = ""; model = ""; strong = "" } } | ConvertTo-Json | Set-Content $settings -Encoding utf8NoBOM
   $q = Start-Process -FilePath $Exe -PassThru
   Start-Sleep 8
   if ($look[1]) { Start-Process -FilePath $Exe -Wait; Start-Sleep 3 }
   if ($q.HasExited) { throw "OpenGlide exited in $($look[0])" }
-  $name = "$($look[0])-$(if ($look[1]) { "settings" } else { "welcome" })"
+  $name = "$($look[0])-$(if ($look[1]) { "settings" } else { "welcome" })$($look[2])"
   Save-Shot "$name-0"
   1..4 | ForEach-Object { $page = $_; 1..28 | ForEach-Object { [Smoke.Wheel]::mouse_event(0x800, 0, 0, -120, 0) }; Start-Sleep -Milliseconds 700; Save-Shot "$name-$page" }
   Stop-Process -Id $q.Id -Force

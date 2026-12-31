@@ -328,7 +328,7 @@ internal sealed class Engine
         Phase = Phase.Listening;
         hide?.Cancel();
         Visible = true;
-        Status = Question ?? "Listening";
+        Status = Question ?? "Listening…";
         Changed?.Invoke();
     }
 
