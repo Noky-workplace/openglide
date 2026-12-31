@@ -156,3 +156,10 @@ import Testing
         #expect(Han.order(Han.traditional(s)) == order, "\(Han.traditional(s)): \(Han.order(Han.traditional(s)) ?? "nil")")
     }
 }
+
+@Test func smallSlipsOfTheChineseModelAreMended() {
+    #expect(Han.mend("穩下聽日香港嘅天氣。") == "搵下聽日香港嘅天氣。" && Han.mend("幫我穩下機票") == "幫我搵下機票" && Han.mend("企穩下先") == "企穩下先")
+    #expect(Han.order(Han.mend("閂咗，呢個視窗。")) == Han.order("閂咗呢個視窗"))
+    #expect(Han.mend("幫我打開 sa three ，然後搜尋香港天氣。").contains("打開 Safari") && Han.mend("sa three") == "sa three")
+    #expect(Han.order("把聲音調小一點。") == "volume down" && Han.order("小一點") == nil)
+}

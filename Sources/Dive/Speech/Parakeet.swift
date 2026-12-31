@@ -97,7 +97,9 @@ import Foundation
         guard let id = row["id"] as? Int, let waiting, Int(waiting.id) == id else { return }
         self.waiting = nil
         let text = row["text"] as? String
-        waiting.reply.resume(returning: model == .sense && SpeechLanguage.current.wantsTraditional(Locale.preferredLanguages) ? text.map(Han.traditional) : text)
+        guard model == .sense else { return waiting.reply.resume(returning: text) }
+        let full = SpeechLanguage.current.wantsTraditional(Locale.preferredLanguages)
+        waiting.reply.resume(returning: text.map { Han.mend(full ? Han.traditional($0) : $0) })
     }
 
     private func ended() {
