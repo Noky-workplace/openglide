@@ -33,7 +33,10 @@ Start-Sleep -Seconds 3
 Save-Shot "after-second-launch"
 # The rest of the window, page by page.
 Add-Type -AssemblyName System.Windows.Forms
-1..4 | ForEach-Object { [System.Windows.Forms.SendKeys]::SendWait("{PGDN}"); Start-Sleep -Milliseconds 700; Save-Shot "settings-$_" }
+Add-Type -Name Wheel -Namespace Smoke -MemberDefinition '[DllImport("user32.dll")] public static extern void mouse_event(uint flags, uint x, uint y, int data, nuint extra);'
+$screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+[System.Windows.Forms.Cursor]::Position = [System.Drawing.Point]::new($screen.Width / 2, $screen.Height / 2)
+1..6 | ForEach-Object { $page = $_; 1..8 | ForEach-Object { [Smoke.Wheel]::mouse_event(0x800, 0, 0, -120, 0) }; Start-Sleep -Milliseconds 700; Save-Shot "settings-$page" }
 
 $crash = $false
 if (Test-Path $logDir) {
