@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/OpenGlide.App/OpenGlide.App.csproj" />
+    <Project Path="src/OpenGlide.Core/OpenGlide.Core.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/OpenGlide.Core.Tests/OpenGlide.Core.Tests.csproj" />
+    <Project Path="tests/OpenGlide.StandIn/OpenGlide.StandIn.csproj" />
+    <Project Path="tests/OpenGlide.WindowsCheck/OpenGlide.WindowsCheck.csproj" />
+  </Folder>
+</Solution>

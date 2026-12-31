@@ -1,0 +1,180 @@
+# The Windows app: build, tests, downloads, and checks on a real Windows desktop.
+# When all of it passed, a run by hand puts the downloads on a draft release. Nothing here publishes one.
+name: Windows
+on:
+  push:
+    branches: [windows, main]
+    paths: ['windows/**', 'VERSION', '.github/workflows/windows.yml']
+  workflow_dispatch:
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: pwsh
+    working-directory: windows
+jobs:
+  build:
+    name: Build and test
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: windows/global.json
+      - name: Tests
+        run: dotnet test tests/OpenGlide.Core.Tests -c Release
+      - name: Publish the app and the checks
+        run: |
+          foreach ($arch in "x64", "arm64") {
+            dotnet publish src/OpenGlide.App -c Release -r "win-$arch" --self-contained true -p:DebugType=none -o "out/win-$arch"
+            if ($LASTEXITCODE -ne 0) { exit 1 }
+            Copy-Item ../LICENSE, ../NOTICES.md "out/win-$arch"
+          }
+          dotnet publish tests/OpenGlide.WindowsCheck -c Release -r win-x64 --self-contained false -o out/check-bin
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          dotnet publish tests/OpenGlide.StandIn -c Release -r win-x64 --self-contained false -o out/stand-in
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+      # The updater picks the zips by exact name (Updates.AssetName).
+      - name: Zips and installers
+        run: |
+          New-Item -ItemType Directory -Force -Path out/release | Out-Null
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress | Out-Null }
+          $version = (Get-Content ../VERSION).Trim()
+          foreach ($arch in "x64", "arm64") {
+            [IO.Compression.ZipFile]::CreateFromDirectory((Resolve-Path "out/win-$arch"), (Join-Path (Resolve-Path out/release) "OpenGlide-win-$arch.zip"))
+            & $iscc /Qp "/DVersion=$version" "/DSource=out\win-$arch" "/DArch=$arch" ci\OpenGlide.iss
+            if ($LASTEXITCODE -ne 0) { exit 1 }
+          }
+          Get-ChildItem out/release | ForEach-Object { "{0}  {1:N1} MB  {2}" -f $_.Name, ($_.Length / 1MB), (Get-FileHash $_).Hash.ToLower() }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OpenGlide-windows
+          path: windows/out/release
+          compression-level: 0
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        with:
+          name: checks
+          path: |
+            windows/out/check-bin
+            windows/out/stand-in
+          retention-days: 3
+
+  app:
+    name: Install, start, update
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: OpenGlide-windows, path: windows/out/release }
+      - name: Install for one user, without .NET
+        run: |
+          $setup = (Resolve-Path out/release/OpenGlide-Windows-Setup.exe).Path
+          $p = Start-Process $setup -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/LOG=$env:RUNNER_TEMP\setup.log" -PassThru
+          if (-not $p.WaitForExit(180000)) { Get-Content "$env:RUNNER_TEMP\setup.log" -Tail 40; throw "Setup did not end" }
+          if ($p.ExitCode -ne 0) { Get-Content "$env:RUNNER_TEMP\setup.log" -Tail 40; throw "Setup failed with $($p.ExitCode)" }
+          $dir = "$env:LOCALAPPDATA\Programs\OpenGlide"
+          if (-not (Test-Path "$dir\coreclr.dll")) { throw "The app does not carry .NET" }
+          if (-not (Test-Path "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\OpenGlide.lnk")) { throw "No Start menu entry" }
+          "Installed: {0:N0} MB" -f ((Get-ChildItem $dir -Recurse | Measure-Object Length -Sum).Sum / 1MB)
+      - name: Smoke test
+        run: ./ci/smoke.ps1 -Exe "$env:LOCALAPPDATA\Programs\OpenGlide\OpenGlide.exe" -Shots out/smoke
+      - name: Update swap
+        run: |
+          Expand-Archive out/release/OpenGlide-win-x64.zip out/win-x64
+          ./ci/update-swap.ps1 -Zip out/release/OpenGlide-win-x64.zip -Out out/win-x64
+      - name: Uninstall
+        run: |
+          Start-Process "$env:LOCALAPPDATA\Programs\OpenGlide\unins000.exe" -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART" -Wait
+          Start-Sleep 5
+          if (Test-Path "$env:LOCALAPPDATA\Programs\OpenGlide\OpenGlide.exe") { throw "The app is still there after uninstalling" }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: smoke, path: windows/out/smoke, retention-days: 14 }
+
+  orders:
+    name: Whole orders with a stand-in AI
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { global-json-file: windows/global.json }
+      - uses: actions/download-artifact@v4
+        with: { name: checks, path: windows/out }
+      # Signed out, the real one must complain about the login and not about our flags.
+      - name: The real Claude Code takes the flags OpenGlide gives it
+        continue-on-error: true
+        run: ./ci/real-claude.ps1
+      - name: Orders
+        run: |
+          $bin = "$env:USERPROFILE\.local\bin"
+          Remove-Item -Recurse -Force $bin -ErrorAction SilentlyContinue
+          New-Item -ItemType Directory -Force $bin | Out-Null
+          Copy-Item out/stand-in/* $bin -Recurse
+          & out/check-bin/OpenGlide.WindowsCheck.exe --out out/orders --orders "$bin\claude.exe"
+          exit $LASTEXITCODE
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: orders, path: windows/out/orders, retention-days: 14 }
+
+  speech:
+    name: Notepad, typing and speech models
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { global-json-file: windows/global.json }
+      - uses: actions/download-artifact@v4
+        with: { name: checks, path: windows/out }
+      - name: Check
+        run: |
+          # Two recordings of people come with the Chinese model.
+          $url = [regex]::Match((Get-Content -Raw src/OpenGlide.Core/SpeechModels.cs), '"(https://github\.com/k2-fsa/[^"]+sense-voice[^"]+\.tar\.bz2)"').Groups[1].Value
+          $dir = Join-Path $env:RUNNER_TEMP sense; New-Item -ItemType Directory -Force $dir | Out-Null
+          curl.exe -fsSL --retry 3 -o "$dir\model.tar.bz2" $url
+          & "$env:SystemRoot\System32\tar.exe" -xjf "$dir\model.tar.bz2" -C $dir
+          $wavs = (Get-ChildItem $dir -Recurse -Filter yue.wav | Select-Object -First 1).DirectoryName
+          & out/check-bin/OpenGlide.WindowsCheck.exe --out out/check --chinese "$wavs"
+          exit $LASTEXITCODE
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: check, path: windows/out/check, retention-days: 14 }
+
+  draft:
+    name: Put the downloads on a draft release
+    needs: [build, app, orders, speech]
+    if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/windows'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    defaults:
+      run:
+        shell: bash
+        working-directory: .
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: art }
+      - name: Draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="$(tr -d '[:space:]' < VERSION)"; tag="windows-beta-$version"
+          cd art/OpenGlide-windows
+          sha256sum OpenGlide* | tee OpenGlide-Windows.sha256
+          (cd .. && zip -qr OpenGlide-windows/windows-check-pictures.zip smoke orders check)
+          printf 'Windows beta %s, built from %s. The files for the public release; this draft itself is not to be published.\n' "$version" "$GITHUB_SHA" > ../notes.md
+          gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create "$tag" --draft --prerelease --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Windows beta files $version"
+          gh release edit "$tag" --draft --target "$GITHUB_SHA" --notes-file ../notes.md --repo "$GITHUB_REPOSITORY"
+          gh release upload "$tag" ./* --clobber --repo "$GITHUB_REPOSITORY"
