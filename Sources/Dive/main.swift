@@ -765,7 +765,7 @@ extension HUDState {
         var rows: [[String: Any]] = []
         engine.asks = false; engine.reflexOff = true
         try? await sleepMS(3000)
-        for order in ["打开计算器，按七，再按八", "打开系统设置，点击 Displays", "打开 Safari", "打开 GitHub", "往下滚动", "滚动到底部", "滚动到顶部", "打开新标签页", "关闭这个标签页", "打开日历"] {
+        for order in ["打开计算器，按七，再按八", "打开系统设置，点击 Appearance", "打开 Safari", "往下滚动", "往下滚动", "滚动到底部", "滚动到顶部", "打开新标签页", "关闭这个标签页", "打开日历", "点击 Year", "点击 Month"] {
             let from = Date().timeIntervalSince1970
             engine.order(order)
             for _ in 0..<800 where engine.running { try? await sleepMS(25) }
