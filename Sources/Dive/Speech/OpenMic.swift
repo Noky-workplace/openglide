@@ -38,6 +38,10 @@ final class Mono16 {
     /// The words so far, and whether the owner has paused.
     var onPartial: (String, Bool) -> Void = { _, _ in }
     var onMissed: () -> Void = {}
+    /// Another ear that is ready now, for words the first one missed.
+    var spare: () -> Ear? = { nil }
+    /// Quieter than this is mostly noise: five of the seven missed talks of 2026-12-31 were at 0.014 or less.
+    private static let voice: Float = 0.016
     /// Talk ended with no words: noise, a click or silence. Parts started from it must stop.
     var onCleared: () -> Void = {}
     var onError: (String) -> Void = { _ in }
@@ -227,7 +231,19 @@ final class Mono16 {
                 if OpenTalk.kind(text) == .stop { self.clear(); return self.onWords(text, self.boundary.quiet) }
                 self.words = text
                 if !text.isEmpty { self.onPartial(text, true) }
-            } else if self.tries < 2 { self.asked = false } else { self.drop("not heard"); self.clear(); self.onMissed() }
+            } else if self.tries < 2 { self.asked = false } else {
+                // Gemini gave nothing twice. A real voice gets one more chance with the speech model on this Mac.
+                let loud = self.top >= Self.voice, samples = self.samples
+                if loud, let other = self.spare(), let text = await other.hear(samples, last: true), !text.isEmpty {
+                    guard id == self.turn, self.open else { return }
+                    self.words = text; self.onPartial(text, true)
+                    return
+                }
+                guard id == self.turn, self.open else { return }
+                self.drop("not heard"); self.clear()
+                // Steps, a chair or the television far away: nobody has to say it again.
+                if loud { self.onMissed() } else { self.onCleared() }
+            }
         }
     }
 

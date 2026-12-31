@@ -787,7 +787,28 @@ extension HUDState {
             if row["right"] as? Bool != true || (row["ai"] as? Int ?? 0) > 0 { row["targets"] = shot?.targets.prefix(40).map { "\($0.role):\($0.label.prefix(30))" }; row["shows"] = words.prefix(15).map { String($0.prefix(40)) } }
             rows.append(row)
         }
-        return rows + (await scrolling(engine))
+        return rows + (await scrolling(engine)) + (await several(engine))
+    }
+
+    /// "Take them off" with three things on a page. The stand-in does one and writes done each time, so the app itself has to notice that some are left.
+    private static func several(_ engine: Engine) async -> [[String: Any]] {
+        var rows: [[String: Any]] = []
+        let page = FileManager.default.temporaryDirectory.appendingPathComponent("openglide-several.html"), screen = Screen()
+        try? ("<title>Lessons</title><h1>Lessons</h1>" + ["Yoga", "Lunch", "Chess"].map { "<p><button onclick='this.remove()'>Take off \($0)</button></p>" }.joined()).write(to: page, atomically: true, encoding: .utf8)
+        guard let safari = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.Safari") else { return [] }
+        for order in ["take them off", "delete them", "take off yoga"] {
+            _ = try? await NSWorkspace.shared.open([page], withApplicationAt: safari, configuration: .init()); try? await sleepMS(2500)
+            engine.order(order)
+            for _ in 0..<2400 where engine.running { try? await sleepMS(25) }
+            try? await sleepMS(500)
+            guard let f = Front.current() else { continue }
+            let left = (await screen.scan(f)?.targets ?? []).filter { $0.label.hasPrefix("Take off") }.map(\.label)
+            let want = order == "take off yoga" ? 2 : 0
+            var row: [String: Any] = ["mode": "several, " + order, "right": left.count == want && f.bundle == "com.apple.Safari", "left": left, "status": engine.status, "ai": engine.lastTiming["rounds"] ?? 0, "clicked": engine.clicked, "plan": engine.planned]
+            for k in ["lane", "first_action_ms", "total_ms", "rounds", "checks", "careful"] { row[k] = engine.lastTiming[k] }
+            rows.append(row)
+        }
+        return rows
     }
 
     /// Scrolling in a long page of its own, with the pointer in the page, outside the window and over a part that does not move.

@@ -96,8 +96,15 @@ private final class NoBrain: Brain {
     private var slow: Bool { relief != nil && slowUntil > .now }
     /// Gemini answers when the Claude plan is used up, with the key saved for listening. Off until the owner wants it, because Gemini then gets what is on the screen, not only the voice.
     @Published var usesBackup = !testing && UserDefaults.standard.bool(forKey: "usesBackup") { didSet { if !testing { UserDefaults.standard.set(usesBackup, forKey: "usesBackup") }; backupMade = nil } }
+    /// The same with the owner's ChatGPT plan, through Codex. It goes before Gemini when both are on.
+    @Published var usesGPT = !testing && UserDefaults.standard.bool(forKey: "usesGPT") { didSet { if !testing { UserDefaults.standard.set(usesGPT, forKey: "usesGPT") }; backupMade?.stop(); backupMade = nil } }
     private var backupMade: Brain?
     private var backup: Brain? {
+        if usesGPT, ai.kind == .claude {
+            // Starting Codex uses none of the plan.
+            if backupMade == nil { backupMade = try? ModelChoice(.chatgpt, model: ModelChoice.smallGPT).brains(folder: Self.folder, apps: apps.names, key: nil).fast; backupMade?.warm() }
+            return backupMade
+        }
         guard usesBackup, ai.kind == .claude, let key = cloud.key, !key.isEmpty else { return nil }
         if backupMade == nil { backupMade = try? ModelChoice.gemini().brains(folder: Self.folder, apps: apps.names, key: key).fast }
         return backupMade
@@ -569,6 +576,7 @@ private final class NoBrain: Brain {
         mic.onPartial = { [weak self] text, paused in guard let self else { return }; self.makeWay(text); self.partial(self.whole(text), paused: paused) }
         mic.onWords = { [weak self] text, quiet in self?.heard(text, quiet: quiet) }
         mic.onCleared = { [weak self] in self?.goOn(); self?.dropLive() }
+        mic.spare = { [weak self] in self.flatMap { $0.ear is LiveEar && $0.parakeet.ready ? $0.parakeet : nil } }
         mic.onMissed = { [weak self] in self?.goOn(); self?.dropLive(); if let self, !self.running, !self.nameOnly { self.finish("I missed that. Say it again.") } }
         mic.onHeld = { [weak self] other in
             guard let self, self.handsFree else { return }
@@ -848,6 +856,9 @@ private final class NoBrain: Brain {
         extra = try? ai.brains(folder: Self.folder, apps: apps.names, key: nil).fast; extra?.warm()
     }
 
+    /// The chosen Claude model is a quick one. It leaves orders that take something away to the strong one.
+    private var weak: Bool { ai.kind == .claude && !ai.thinksFirst }
+
     private func readyRelief() {
         guard relief == nil, ai.kind == .claude, ai.thinksFirst else { return }
         relief = ClaudeSession(model: ClaudeSession.quickModel, quick: true, folder: Self.folder, apps: apps.names); relief?.warm()
@@ -855,6 +866,7 @@ private final class NoBrain: Brain {
 
     /// Early thoughts, on words that may still grow. A second try only when many words came after the first.
     private func takeCounsel(_ text: String, _ shot: Shot) {
+        if weak, Several.removes(text) { strong.warm() }
         guard Advice.needed(text), ahead.counsels < 2 else { return }
         if let c = ahead.counsel, !c.done || Self.size(text) <= c.words + 4 { return }
         ahead.counsels += 1; ahead.counsel = counsel(on: text, shot)
@@ -1317,7 +1329,7 @@ private final class NoBrain: Brain {
         readyScout()
     }
 
-    func shutdown() { gaze.stop(); mic.stop(); stop(); fast.stop(); spare.stop(); strong.stop(); extra?.stop(); relief?.stop(); scout?.stop(); nerve?.stop(); nerve2?.stop(); seeker?.stop(); thinker?.stop(); parakeet.stop(); cloud.stop(); eye.stop() }
+    func shutdown() { gaze.stop(); mic.stop(); stop(); fast.stop(); spare.stop(); strong.stop(); extra?.stop(); relief?.stop(); scout?.stop(); nerve?.stop(); nerve2?.stop(); seeker?.stop(); thinker?.stop(); backupMade?.stop(); parakeet.stop(); cloud.stop(); eye.stop() }
 
     // MARK: connected voice model (VoiceLink)
 
@@ -2120,9 +2132,15 @@ private final class NoBrain: Brain {
         trail = did
         var shot = first, text: [String] = [], brain = guess?.brain ?? job.brain ?? fast, ready = guess, pointing = pointing, lastMiss: String?, finished = false
         var written: [String] = [], before: [String] = [], listed: [Target] = [], repeats = 0, slips = 0
-        var wordsOnly = false
+        var wordsOnly = false, checkedAt = 0, modest = false
+        let question = talk.last.flatMap { $0.at.duration(to: .now).ms < Several.recent * 1000 ? $0.done.answer : nil }
+        // Never for messages: a second look could send one twice.
+        let several = Several.meant(saidAll, question: question) && !Safety.askedToSend(saidAll)
         var windows = guess == nil ? places(job.earlier + " " + request) : nil
         job.places = guess?.places ?? []; job.picture = guess?.seen?.picture; job.seen = guess?.seen?.windows ?? []; job.looks = 0
+        // Taking something away is left to the stronger AI. The quick one answers only when that one hangs.
+        let careful = weak && job.owner == nil && Several.removes(saidAll, question: question)
+        if careful { brain = strong; ready = nil; mark.lane = ai.kind.rawValue + "-strong"; mark.careful = true }
         if let route = guess?.route {
             let j = job
             func take(_ s: Seen?) { j.picture = s?.picture; j.seen = s?.windows ?? [] }
@@ -2196,8 +2214,8 @@ private final class NoBrain: Brain {
             let sentence = Prompt.add(picture, to: turn), asked = brain
             var answer = ready?.lines ?? begun ?? brain.lines(for: sentence, picture: picture)
             // Only on the owner's Claude plan, which has more warm sessions of the same model. An early plan can hang as well, and its time counts from when it was asked.
-            if begun == nil, ai.hasSmall, brain !== strong, ready == nil || (ready?.route == nil && !guessAlways) {
-                answer = Hedge.race(answer, after: slow ? 0.3 : Hedge.rest(since: ready.map { $0.sent.duration(to: sent).ms / 1000 } ?? 0), second: { [weak self] in
+            if begun == nil, ai.hasSmall, brain !== strong || careful, ready == nil || (ready?.route == nil && !guessAlways) {
+                answer = Hedge.race(answer, after: careful && brain === strong ? 4 : slow ? 0.3 : Hedge.rest(since: ready.map { $0.sent.duration(to: sent).ms / 1000 } ?? 0), second: { [weak self] in
                     guard let self else { return nil }
                 // Codex answers several at once, each in a conversation of its own.
                 if self.ai.kind == .chatgpt { other = asked; self.mark.hedges += 1; return asked.lines(for: sentence, picture: picture) }
@@ -2212,7 +2230,7 @@ private final class NoBrain: Brain {
                     return b.lines(for: sentence, picture: picture)
                 }, refused: { [weak self] in
                     guard let self, let b = self.backup else { return nil }
-                    other = b; self.mark.hedges += 1; self.show("Claude refused, asking Gemini")
+                    other = b; self.mark.hedges += 1; self.show("Claude refused, asking \(self.usesGPT ? "GPT" : "Gemini")")
                     return b.lines(for: sentence, picture: picture)
                 }, won: { otherLeads = $0 })
             }
@@ -2314,6 +2332,10 @@ private final class NoBrain: Brain {
                         if job.doubted { throw DiveError("I clicked “\(row.label.prefix(40))”, but nothing opened.") }
                         job.doubted = true; again = true
                         history.append("the click on row \(Prompt.quote(row.label, 40)) changed nothing: it may only be selected. If it is open already, write done. Else open it another way, such as a link of that name or key return")
+                    } else if several, mark.checks < Several.most, mark.steps > checkedAt, history.contains(where: { $0.hasPrefix("clicked") || $0.hasPrefix("pressed") }) {
+                        // Something changed since the last look, so this done is only a claim.
+                        mark.checks += 1; checkedAt = mark.steps; again = true; moved = true
+                        history.append(Several.note); show("Checking that nothing is left")
                     } else { ended = true }
                 case .look: again = true
                 case .take where job.owner != nil:
@@ -2328,7 +2350,12 @@ private final class NoBrain: Brain {
                 case .windows: again = true; listing = true
                 case .see(let whole): again = true; seeing = whole
                 case .hard:
-                    if brain === strong { throw DiveError("That one is too hard for now.") }
+                    if brain === strong {
+                        // The stronger AI had it from the start and is only being modest.
+                        guard careful, !modest else { throw DiveError("That one is too hard for now.") }
+                        modest = true; again = true; history.append("note: \"you are the stronger AI already, so give the steps\"")
+                        continue
+                    }
                     brain = strong; mark.lane = ai.kind.rawValue + "-strong"; again = true; show("Thinking harder")
                 case .note(let words): history.append("note: \(Prompt.quote(words, 600))")
                 case .say(let words):
@@ -2803,6 +2830,8 @@ private final class NoBrain: Brain {
         var quick = 0
         /// Turns that were asked twice because the first answer hung, and how often the second one led.
         var hedges = 0, hedgeWins = 0
+        /// Looks after a done, for orders about several things, and whether the strong AI had the order from the start.
+        var checks = 0, careful = false
         /// Before the first step: ms it waited because the owner talked or other work had the hands.
         var held = 0.0
         /// Turns that went to another session because the first was busy.
@@ -2852,6 +2881,7 @@ private final class NoBrain: Brain {
         if let a = mark.ahead { row["live_open_ms"] = Int(a) }
         if mark.hedges > 0 { row["asked_twice"] = mark.hedges; row["second_led"] = mark.hedgeWins; if mark.backed { row["backup_led"] = true }; if mark.relieved > 0 { row["relief_led"] = mark.relieved }; if let c = mark.hung as? ClaudeSession { row["hung_turn"] = c.lastFacts } }
         if let c = job.brain as? ClaudeSession, mark.brain != nil { row["last_turn"] = c.lastFacts }
+        if mark.checks > 0 { row["checks"] = mark.checks }; if mark.careful { row["careful"] = true }
         if mark.held >= 20 { row["held_ms"] = Int(mark.held) }
         if mark.moved > 0 { row["session_busy"] = mark.moved }
         if !mark.reflexes.isEmpty {
@@ -2867,6 +2897,8 @@ private final class NoBrain: Brain {
         if mark.split > 0 { row["split"] = mark.split }
         if ai.kind == .claude, let f = PlanUse.claude.fullest() { row["plan_used"] = f.percent }
         let warning = ai.kind == .claude ? PlanUse.claude.warning() : nil
+        // Nearly used up: have it ready.
+        if warning != nil, usesGPT { _ = backup }
         if warning != nil, planWarning == nil { tell(warning!) }
         if warning != planWarning { planWarning = warning }
         lastTiming = row
