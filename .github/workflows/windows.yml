@@ -90,6 +90,18 @@ jobs:
         run: |
           Expand-Archive out/release/OpenGlide-win-x64.zip out/win-x64
           ./ci/update-swap.ps1 -Zip out/release/OpenGlide-win-x64.zip -Out out/win-x64
+      - name: Pictures of the setup program in Chinese
+        run: |
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          foreach ($lang in "zhhant", "zhhans") {
+            Start-Process (Resolve-Path out/release/OpenGlide-Windows-Setup.exe).Path -ArgumentList "/LANG=$lang"
+            Start-Sleep 8
+            $b = [System.Windows.Forms.SystemInformation]::VirtualScreen
+            $bmp = [System.Drawing.Bitmap]::new($b.Width, $b.Height)
+            [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Left, $b.Top, 0, 0, $bmp.Size)
+            $bmp.Save("$PWD\out\smoke\setup-$lang.png")
+            Get-Process OpenGlide-Windows-Setup* | Stop-Process -Force
+          }
       - name: Uninstall
         run: |
           Start-Process "$env:LOCALAPPDATA\Programs\OpenGlide\unins000.exe" -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART" -Wait
@@ -171,10 +183,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           version="$(tr -d '[:space:]' < VERSION)"; tag="windows-beta-$version"
+          # A branch never touches the files of a release.
+          case "$GITHUB_REF" in refs/heads/main|refs/heads/release-*) ;; *) tag="windows-try" ;; esac
           cd art/OpenGlide-windows
           sha256sum OpenGlide* | tee OpenGlide-Windows.sha256
           (cd .. && zip -qr OpenGlide-windows/windows-check-pictures.zip smoke orders check)
           printf 'Windows beta %s, built from %s. The files for the public release; this draft itself is not to be published.\n' "$version" "$GITHUB_SHA" > ../notes.md
-          gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create "$tag" --draft --prerelease --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Windows beta files $version"
+          gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create "$tag" --draft --prerelease --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "$([ "$tag" = windows-try ] && echo "Windows try-out (not a release)" || echo "Windows beta files $version")"
           gh release edit "$tag" --draft --target "$GITHUB_SHA" --notes-file ../notes.md --repo "$GITHUB_REPOSITORY"
           gh release upload "$tag" ./* --clobber --repo "$GITHUB_REPOSITORY"

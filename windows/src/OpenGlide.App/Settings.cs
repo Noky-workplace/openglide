@@ -41,6 +41,8 @@ internal sealed class Settings
     /// <summary>The language the owner speaks, and a second one they mix in (or empty). From <see cref="Languages.All"/>.</summary>
     [JsonPropertyName("language")] public string Language { get; set; } = Languages.Default;
     [JsonPropertyName("also")] public string Also { get; set; } = Languages.Default.StartsWith("en", StringComparison.Ordinal) ? "" : "en-US";
+    /// <summary>The language of OpenGlide's own texts: an id from <see cref="Tongue.Choices"/>. Empty: the same as Windows.</summary>
+    [JsonPropertyName("interface")] public string Interface { get; set; } = "";
     /// <summary>The bar at the bottom shows only while the owner talks, for answers, questions and problems, not for every step.</summary>
     [JsonPropertyName("quiet")] public bool Quiet { get; set; } = true;
     /// <summary>New words end the work that runs. Off: they wait until it is done.</summary>
@@ -72,6 +74,7 @@ internal sealed class Settings
                 s.Engine = SpeechModels.Word(SpeechModels.Engine(s.Engine));
                 if (!Languages.All.Any(l => l.Id == s.Language)) s.Language = Languages.Default;
                 if (s.Also is null || s.Also.Length > 0 && !Languages.All.Any(l => l.Id == s.Also)) s.Also = "";
+                if (!Tongue.Choices.Any(c => c.Id == s.Interface)) s.Interface = "";
                 if (s.Speech is not ("base.en" or "small.en")) s.Speech = "base.en";
                 // ChatGPT is not ported, so a saved choice of it falls back to the Claude plan.
                 if (s.Model is null || s.Model.Kind == ModelKind.ChatGpt) s.Model = new ModelChoice(ModelKind.Claude);

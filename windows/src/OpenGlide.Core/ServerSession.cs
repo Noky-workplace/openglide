@@ -177,11 +177,32 @@ public sealed class ServerSession : IBrain, IDisposable
                 new JsonObject { ["role"] = "user", ["content"] = content }),
         };
         if (local) body["max_tokens"] = LocalAnswer;
-        // These think first unless told not to, which makes a short order wait for seconds.
-        if (url.Host.Equals("api.deepseek.com", StringComparison.OrdinalIgnoreCase)) body["thinking"] = new JsonObject { ["type"] = "disabled" };
-        if (url.Host.Contains("dashscope", StringComparison.OrdinalIgnoreCase) && url.Host.EndsWith(".aliyuncs.com", StringComparison.OrdinalIgnoreCase)) body["enable_thinking"] = false;
+        if (!plain) foreach (var (name, value) in Thinks(url.Host, model)) body[name] = value;
+        // Without this MiniMax can write its thoughts into the answer.
+        if (Same("api.minimax.cn")) body["reasoning_split"] = true;
         return body;
     }
+
+    private bool Same(string host) => url.Host.Equals(host, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>These think first unless told not to, which makes a short order wait for seconds. Some models cannot stop, so they think as little as they can.</summary>
+    private static List<(string, JsonNode)> Thinks(string host, string model)
+    {
+        var off = new List<(string, JsonNode)> { ("thinking", new JsonObject { ["type"] = "disabled" }) };
+        var low = new List<(string, JsonNode)> { ("reasoning_effort", JsonValue.Create("low")) };
+        host = host.ToLowerInvariant();
+        if (host.StartsWith("dashscope", StringComparison.Ordinal) && host.EndsWith(".aliyuncs.com", StringComparison.Ordinal)) return new() { ("enable_thinking", JsonValue.Create(false)) };
+        return host switch
+        {
+            "api.deepseek.com" or "ark.cn-beijing.volces.com" or "api.minimax.cn" => off,
+            "api.moonshot.cn" => low,
+            "open.bigmodel.cn" => model.StartsWith("glm-5.3", StringComparison.OrdinalIgnoreCase) || model.StartsWith("glm-5.4", StringComparison.OrdinalIgnoreCase) ? low : off,
+            _ => new(),
+        };
+    }
+
+    /// <summary>The server did not take our word on thinking, so it is not said again.</summary>
+    private volatile bool plain;
 
     private async Task Ask(string turn, Glimpse? picture, Action<string> say, CancellationToken ct, bool warm = false)
     {
@@ -190,11 +211,23 @@ public sealed class ServerSession : IBrain, IDisposable
         var kind = local ? await Kind(all.Token).ConfigureAwait(false) : new Ollama(false);
         var native = kind.Found;
         var body = Body(turn, picture, kind, warm);
-        using var request = new HttpRequestMessage(HttpMethod.Post, native ? new Uri(root, "api/chat") : url) { Content = new StringContent(body.ToJsonString(Json), new UTF8Encoding(false), "application/json") };
-        if (!string.IsNullOrEmpty(key)) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key);
         using var first = CancellationTokenSource.CreateLinkedTokenSource(all.Token);
         first.CancelAfter(idle);
-        using var response = await net.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, first.Token).ConfigureAwait(false);
+        async Task<HttpResponseMessage> Send()
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, native ? new Uri(root, "api/chat") : url) { Content = new StringContent(body.ToJsonString(Json), new UTF8Encoding(false), "application/json") };
+            if (!string.IsNullOrEmpty(key)) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key);
+            return await net.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, first.Token).ConfigureAwait(false);
+        }
+        var got = await Send().ConfigureAwait(false);
+        if ((int)got.StatusCode == 400 && !native && !plain && Thinks(url.Host, model).Count > 0)
+        {
+            // Another model of the same server may not know the field.
+            got.Dispose(); plain = true;
+            body = Body(turn, picture, kind, warm);
+            got = await Send().ConfigureAwait(false);
+        }
+        using var response = got;
         // The server's own words are not shown: they can repeat part of a key.
         switch ((int)response.StatusCode)
         {

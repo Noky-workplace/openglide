@@ -138,15 +138,31 @@ public class OpenGlideTests
     [Fact]
     public async Task ThinkingIsOffWhereItCanBe()
     {
-        async Task<JsonObject> Asked(string address)
+        async Task<JsonObject> Asked(string address, string model = "m")
         {
             var fake = new Server((_, _) => (200, "data: {\"choices\":[{\"delta\":{\"content\":\"done\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n"));
-            using var s = new ServerSession(new Uri(address), "m", "k", false, handler: fake);
+            using var s = new ServerSession(new Uri(address), model, "k", false, handler: fake);
             Assert.Equal(new[] { "done" }, await All(s.Lines("t")));
             return (JsonObject)JsonNode.Parse(fake.Seen.Single().Body)!;
         }
         Assert.Equal("disabled", (string?)(await Asked("https://api.deepseek.com"))["thinking"]!["type"]);
         Assert.False((bool)(await Asked("https://dashscope-intl.aliyuncs.com/compatible-mode/v1"))["enable_thinking"]!);
+        foreach (var p in ModelChoice.Presets.Where(p => p.Address.Contains(".cn") || p.Address.Contains("volces")))
+        {
+            var (quick, strong) = ModelChoice.Known(p.Address);
+            Assert.True(quick.Length > 0 && strong.Length == 0 && ModelChoice.KeyPage(p.Address) is not null, p.Name);
+            var b = await Asked(p.Address, quick);
+            Assert.Equal(p.Name == "Kimi", b.ContainsKey("reasoning_effort"));
+            Assert.Equal(p.Name != "Kimi", b.ContainsKey("thinking"));
+            Assert.Equal(p.Name == "MiniMax", b.ContainsKey("reasoning_split"));
+        }
+        Assert.True((await Asked("https://open.bigmodel.cn/api/paas/v4", "glm-5.4")).ContainsKey("reasoning_effort"));
+        // A model that does not know the field is asked once more without it, and then always without it.
+        var picky = new Server((_, body) => body.Contains("thinking") ? (400, "") : (200, "data: {\"choices\":[{\"delta\":{\"content\":\"done\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n"));
+        using var again = new ServerSession(new Uri("https://api.deepseek.com"), "m", "k", false, handler: picky);
+        Assert.Equal(new[] { "done" }, await All(again.Lines("t")));
+        Assert.Equal(new[] { "done" }, await All(again.Lines("t")));
+        Assert.Equal(3, picky.Seen.Count);
         var other = await Asked("https://api.openai.com/v1");
         Assert.True(!other.ContainsKey("thinking") && !other.ContainsKey("enable_thinking"));
     }
@@ -352,6 +368,61 @@ public class OpenGlideTests
     [InlineData("企穩啲", "企穩啲")]
     [InlineData("sa three", "sa three")]
     public void SenseVoiceSlipsAreMended(string heard, string meant) => Assert.Equal(meant, Han.Mend(heard));
+
+    [Theory]
+    [InlineData("zh-HK", "zh-Hant")] [InlineData("zh-MO", "zh-Hant")] [InlineData("zh-TW", "zh-Hant")] [InlineData("zh-Hant-HK", "zh-Hant")]
+    [InlineData("zh-CN", "zh-Hans")] [InlineData("zh-SG", "zh-Hans")] [InlineData("zh-Hans-HK", "zh-Hans")] [InlineData("en-HK", "en")] [InlineData("ja-JP", "en")]
+    public void TheInterfaceFollowsWindows(string windows, string tongue) => Assert.Equal(tongue, Tongue.From(windows));
+
+    [Fact]
+    public void EveryTextHasBothScripts()
+    {
+        static string Slots(string s) => string.Concat(System.Text.RegularExpressions.Regex.Matches(s, @"\{~?(\d)}").Select(m => m.Groups[1].Value).Order().Distinct());
+        foreach (var r in TongueWords.All)
+        {
+            // A translation may leave out what the owner does not need, but never asks for more than there is.
+            Assert.True(Slots(r.Traditional).All(Slots(r.English).Contains) && Slots(r.Traditional) == Slots(r.Simplified), r.English);
+            Assert.DoesNotContain("“", r.Traditional);
+            Assert.DoesNotContain("「", r.Simplified);
+            // Common characters that differ, to catch a text in the wrong script.
+            Assert.DoesNotContain(r.Traditional, c => "这个们说话语键网络设开关闭输显错误请选择项应击页听时无还没为与对户连".Contains(c) && !"個話語鍵說網設開關閉輸顯錯請選擇項應擊頁聽時無還為與對戶連沒".Contains(c));
+            Assert.DoesNotContain(r.Simplified, c => "這個們說話語鍵網絡設開關閉輸顯錯誤請選擇項應擊頁聽時無還沒為與對戶連麥".Contains(c));
+        }
+    }
+
+    [Theory]
+    [InlineData("Click “Delete all”?", "要點按「Delete all」嗎？")]
+    [InlineData("Open cmd? You did not name it.", "要開啟 cmd 嗎？你沒有提到它。")]
+    [InlineData("In use now: Ready to use qwen3:8b on localhost.", "目前使用：可以使用 localhost 上的 qwen3:8b。")]
+    [InlineData("Claude Code for Windows is not installed. Open PowerShell and run: irm https://claude.ai/install.ps1 | iex. Then run claude and sign in.", null)]
+    [InlineData("Paused, because another app uses the microphone.", "已暫停，因為另一個應用程式正在使用麥克風。")]
+    [InlineData("Hold right Ctrl and speak", "按住右 Ctrl 鍵說話")]
+    [InlineData("Gemini could not listen: quota. Using this PC's speech for now.", "Gemini 無法聆聽：quota。暫時改用這部電腦的語音模型。")]
+    public void TextsWithNamesInside(string english, string? chinese)
+    {
+        var got = Tongue.In(english, Tongue.Traditional);
+        Assert.NotNull(got);
+        if (chinese is not null) Assert.Equal(chinese, got);
+    }
+
+    /// <summary>Reads the source: every text that a person can see is in the list.</summary>
+    [Fact]
+    public void NoTextIsForgotten()
+    {
+        var root = new DirectoryInfo(AppContext.BaseDirectory);
+        while (root is not null && !File.Exists(Path.Combine(root.FullName, "OpenGlide.Windows.slnx"))) root = root.Parent;
+        var missing = new List<string>();
+        var call = new System.Text.RegularExpressions.Regex(@"(?:DiveError|BrainError|Miss|Verdict\.Confirm|Verdict\.Deny|Finish|EndListening|SetAi|Note|Card|Head|Label|Plain|Say|Switch|\bT)\((\$?)""((?:[^""\\]|\\.)*)""(?=[,)])");
+        foreach (var file in Directory.EnumerateFiles(Path.Combine(root!.FullName, "src"), "*.cs", SearchOption.AllDirectories).Where(f => !f.Contains("obj")))
+            foreach (System.Text.RegularExpressions.Match m in call.Matches(string.Join("\n", File.ReadLines(file).Where(l => !l.TrimStart().StartsWith("//")))))
+            {
+                // A name inside becomes a word that nothing else has.
+                var text = m.Groups[2].Value.Replace("\\\"", "\"");
+                if (m.Groups[1].Length > 0) text = System.Text.RegularExpressions.Regex.Replace(text, @"\{(?:[^{}""]|\{[^}]*})*}", "7");
+                if (text.Length > 1 && text != "OpenGlide" && Tongue.In(text, Tongue.Simplified) is null) missing.Add(Path.GetFileName(file) + ": " + text);
+            }
+        Assert.True(missing.Count == 0, string.Join("\n", missing.Distinct()));
+    }
 
     [Fact]
     public void AMacReleaseIsNoUpdate()

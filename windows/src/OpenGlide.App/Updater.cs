@@ -6,6 +6,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
 using OpenGlide.Core;
+using static OpenGlide.Core.Tongue;
 using static OpenGlide.App.Native;
 
 namespace OpenGlide.App;
@@ -128,16 +129,16 @@ internal static class UpdateCard
     public static UIElement Build(Updater? updater)
     {
         var inner = new StackPanel();
-        inner.Children.Add(new TextBlock { Text = "Updates", FontWeight = FontWeights.SemiBold, FontSize = 14, Margin = new Thickness(0, 0, 0, 8) });
+        inner.Children.Add(new TextBlock { Text = T("Updates"), FontWeight = FontWeights.SemiBold, FontSize = 14, Margin = new Thickness(0, 0, 0, 8) });
         var state = new TextBlock { TextWrapping = TextWrapping.Wrap };
-        var update = new Button { Content = "Update", HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 8, 0, 0), BorderBrush = Look.Accent };
-        var check = new CheckBox { Content = "Check for updates once a day", Foreground = Look.Ink, Margin = new Thickness(0, 10, 0, 0), IsChecked = updater?.Enabled ?? false, IsEnabled = updater is not null };
+        var update = new Button { Content = T("Update"), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 8, 0, 0), BorderBrush = Look.Accent };
+        var check = new CheckBox { Content = T("Check for updates once a day"), Foreground = Look.Ink, Margin = new Thickness(0, 10, 0, 0), IsChecked = updater?.Enabled ?? false, IsEnabled = updater is not null };
         inner.Children.Add(state); inner.Children.Add(update); inner.Children.Add(check);
         inner.Children.Add(SettingsWindow.Note("OpenGlide asks GitHub for the newest version. Nothing about you or this PC is sent."));
         void Refresh()
         {
             var r = updater?.Available;
-            state.Text = r is null ? $"OpenGlide {Updater.Current}." : updater!.Working ? $"Downloading {r.Tag}. OpenGlide restarts when it is ready." : $"Update available: {r.Tag}. You have {Updater.Current}.";
+            state.Text = T(r is null ? $"OpenGlide {Updater.Current}." : updater!.Working ? $"Downloading {r.Tag}. OpenGlide restarts when it is ready." : $"Update available: {r.Tag}. You have {Updater.Current}.");
             state.Foreground = r is null ? Look.Soft : Look.Good;
             update.Visibility = r is null ? Visibility.Collapsed : Visibility.Visible;
             update.IsEnabled = updater?.Working != true;

@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using OpenGlide.Core;
+using static OpenGlide.Core.Tongue;
 
 namespace OpenGlide.App;
 
@@ -23,6 +24,7 @@ internal sealed class AiPanel : StackPanel
     private readonly ComboBox model = new() { IsEditable = true };
     private readonly ComboBox strong = new() { IsEditable = true };
     private readonly Button setUp = Plain("Set up Claude Code");
+    private readonly Button getKey = Plain("Get a key");
 
     public AiPanel(Main main)
     {
@@ -44,7 +46,7 @@ internal sealed class AiPanel : StackPanel
         claude.Children.Add(SettingsWindow.Note("Opus helps with hard requests and chooses what to delete, whichever one is picked."));
 
         var link = new TextBlock { Margin = new Thickness(0, 6, 0, 0) };
-        var h = new System.Windows.Documents.Hyperlink(new System.Windows.Documents.Run("How to install Claude Code for Windows")) { Foreground = Look.Accent };
+        var h = new System.Windows.Documents.Hyperlink(new System.Windows.Documents.Run(T("How to install Claude Code for Windows"))) { Foreground = Look.Accent };
         h.Click += (_, _) => Apps.Shell("https://code.claude.com/docs/en/setup");
         link.Inlines.Add(h);
         claude.Children.Add(link);
@@ -56,6 +58,10 @@ internal sealed class AiPanel : StackPanel
         server.Children.Add(address);
         keyRows.Children.Add(Label("API key (saved encrypted on this PC, leave empty to keep the saved one)"));
         keyRows.Children.Add(key);
+        getKey.Click += (_, _) => { if (ModelChoice.KeyPage(address.Text) is { } page) Apps.Shell(page); };
+        address.TextChanged += (_, _) => ShowKeyPage();
+        ShowKeyPage();
+        keyRows.Children.Add(getKey);
         var forget = Plain("Forget the saved key");
         forget.Click += (_, _) => Forget();
         keyRows.Children.Add(forget);
@@ -85,9 +91,9 @@ internal sealed class AiPanel : StackPanel
         Show(picked);
     }
 
-    private static Button Plain(string text) => new() { Content = text, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 8, 0, 0) };
+    private static Button Plain(string text) => new() { Content = T(text), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 8, 0, 0) };
 
-    private static TextBlock Label(string text) => new() { Text = text, Foreground = Look.Soft, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 4) };
+    private static TextBlock Label(string text) => new() { Text = T(text), Foreground = Look.Soft, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 4) };
 
     private void Pick(ModelKind kind)
     {
@@ -111,20 +117,25 @@ internal sealed class AiPanel : StackPanel
         keyRows.Visibility = kind == ModelKind.Api ? Visibility.Visible : Visibility.Collapsed;
         problem.Visibility = Visibility.Collapsed;
         presets.Children.Clear();
-        foreach (var p in ModelChoice.Presets.Where(p => p.Kind == kind))
+        // The ones that work in mainland China come first for those who read Simplified Chinese.
+        foreach (var p in ModelChoice.Presets.Where(p => p.Kind == kind).OrderBy(p => Now == Simplified && !Mainland(p.Address)))
         {
-            var b = new Button { Content = p.Name, Margin = new Thickness(0, 0, 6, 6) };
+            var b = new Button { Content = T(p.Name), Margin = new Thickness(0, 0, 6, 6) };
             // A typed key belongs to the server it was typed for, so another server starts empty.
-            b.Click += (_, _) => { address.Text = p.Address; key.Clear(); model.Items.Clear(); strong.Items.Clear(); (model.Text, strong.Text) = ModelChoice.Known(p.Address); };
+            b.Click += (_, _) => { address.Text = p.Address; key.Clear(); model.Items.Clear(); strong.Items.Clear(); (model.Text, strong.Text) = ModelChoice.Known(p.Address); ShowKeyPage(); };
             presets.Children.Add(b);
         }
     }
+
+    private static bool Mainland(string address) => new Uri(address).Host is var h && (h.EndsWith(".cn", StringComparison.Ordinal) || h is "api.deepseek.com" or "dashscope.aliyuncs.com" or "ark.cn-beijing.volces.com");
+
+    private void ShowKeyPage() => getKey.Visibility = ModelChoice.KeyPage(address.Text) is null ? Visibility.Collapsed : Visibility.Visible;
 
     private ModelChoice Form() => new(picked, address.Text.Trim(), model.Text.Trim(), strong.Text.Trim());
 
     private void Say(string? text)
     {
-        problem.Text = text ?? "";
+        problem.Text = T(text ?? "");
         problem.Visibility = text is null ? Visibility.Collapsed : Visibility.Visible;
     }
 
@@ -196,7 +207,7 @@ internal sealed class AiPanel : StackPanel
         var e = main.Engine;
         var checking = e.AiStatus.StartsWith("Checking", StringComparison.Ordinal);
         var inUse = picked == main.Settings.Model.Kind;
-        state.Text = inUse ? e.AiStatus : "In use now: " + e.AiStatus;
+        state.Text = T(inUse ? e.AiStatus : "In use now: " + e.AiStatus);
         state.Foreground = !inUse || checking ? Look.Soft : e.AiReady ? Look.Good : Look.Warn;
         setUp.Visibility = !inUse || e.AiReady || checking ? Visibility.Collapsed : Visibility.Visible;
     }
