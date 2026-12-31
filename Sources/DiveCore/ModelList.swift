@@ -62,4 +62,12 @@ public enum SetupPrompt {
 
     Important: never ask me to paste my API key into this chat, and never put it in a file or a command. I paste the key only into the "API key" field in OpenGlide, which keeps it in my macOS keychain.
     """
+
+    /// The window's own language decides what the buttons are called and what the owner likes to read.
+    public static func text(in language: Interface) -> String {
+        guard language == .traditional || language == .simplified else { return text }
+        let names = ["Show OpenGlide", "AI Model", "Provider", "API key", "Local model", "Address", "Presets", "Model", "Models", "Hard requests", "Get a Key", "Paste", "Test", "Set Up", "Use This AI"]
+        return text + "\n\nAnswer me in \(language == .traditional ? "Traditional" : "Simplified") Chinese. My OpenGlide window is in Chinese too, so these are its names: "
+            + names.map { "\"\($0)\" is \"\(Chinese.shared.text($0, language))\"" }.joined(separator: ", ") + "."
+    }
 }

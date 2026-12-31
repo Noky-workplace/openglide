@@ -47,6 +47,8 @@ struct HomeWindow<M: DiveModel>: View {
     private let frozen: Bool
     private let phone: PhoneLink
     @StateObject private var form: PickerForm
+    /// Another language draws every text again and stays on the page.
+    @AppStorage(Interface.key) private var tongue = ""
 
     /// `form` is only given by --render-ui pictures, to show a filled-in AI Model page.
     init(engine: M, page: Page = .home, permissions: Permissions? = nil, connections: Connections? = nil, form: PickerForm? = nil, phone: PhoneLink? = nil) {
@@ -79,6 +81,7 @@ struct HomeWindow<M: DiveModel>: View {
             }
             .background(Color(nsColor: .windowBackgroundColor))
         }
+        .id(tongue)
         // The title bar is see-through: the sidebar's own top space clears the window buttons.
         .ignoresSafeArea(.container, edges: .top)
         .frame(minWidth: 720, idealWidth: 780, minHeight: 540, idealHeight: 620)
@@ -350,8 +353,9 @@ private struct HeardRow: View {
         case .failed: ("exclamationmark.triangle.fill", .orange)
         }
     }
+    private var pace: String { let p = tr(heard.pace); return p.prefix(1).uppercased() + p.dropFirst() }
     var body: some View {
-        SettingRow("“\(heard.words)”", symbol: look.symbol, tint: look.tint, detail: heard.line + (heard.pace.isEmpty ? "" : "\n" + heard.pace.prefix(1).uppercased() + heard.pace.dropFirst())) {
+        SettingRow("“\(heard.words)”", own: false, symbol: look.symbol, tint: look.tint, detail: tr(heard.line) + (heard.pace.isEmpty ? "" : "\n" + pace)) {
             if heard.end == .left || heard.end == .failed { Button(heard.end == .left ? "Do It" : "Try Again", action: again) }
         }
     }
@@ -580,7 +584,8 @@ private struct GeneralPage: View {
     let trusted: Bool
     @AppStorage(MenuBarOnly.key) private var menuBarOnly = false
     var body: some View {
-        PageHeader(title: "General", line: "Menu bar, updates, privacy and permissions.")
+        PageHeader(title: "General", line: "Language, menu bar, updates, privacy and permissions.")
+        SettingsSection("Language") { InterfaceRow() }
         SettingsSection("Menu bar") {
             ToggleRow(title: MenuBarOnly.title, symbol: "menubar.rectangle", tint: .dive, detail: MenuBarOnly.note, isOn: $menuBarOnly)
         }

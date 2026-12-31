@@ -1,0 +1,3 @@
+NSMicrophoneUsageDescription = "你按住说话键或持续聆听时，OpenGlide 会听你说话。语音会在这台 Mac 上转成文字；如果开启 AI 聆听，则由 Google Gemini 处理。";
+NSCameraUsageDescription = "只用于眼动追踪，在你开启之前一直关闭。画面只在这台 Mac 上分析，不会保存或发送。";
+NSSpeechRecognitionUsageDescription = "OpenGlide 在这台 Mac 上把你的指令转成文字。";

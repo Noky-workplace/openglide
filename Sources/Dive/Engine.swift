@@ -1541,7 +1541,7 @@ private final class NoBrain: Brain {
     /// Starts what was said while three were running. While a question is open, words would count as the answer.
     private func next() { while question == nil, !waiting.isEmpty, jobs.count < Self.most { handle(waiting.removeFirst(), queued: true) } }
 
-    private func refresh() { rows = jobs.count > 1 ? jobs.map { Row(id: $0.id, text: $0.line == $0.text ? $0.text : "\($0.text.prefix(44)): \($0.line)") } : [] }
+    private func refresh() { rows = jobs.count > 1 ? jobs.map { Row(id: $0.id, text: $0.line == $0.text ? $0.text : "\($0.text.prefix(44)): \(tr($0.line))") } : [] }
 
     // MARK: several at once
 
@@ -2377,7 +2377,7 @@ private final class NoBrain: Brain {
                     brain = strong; mark.lane = ai.kind.rawValue + "-strong"; again = true; show("Thinking harder")
                 case .note(let words): history.append("note: \(Prompt.quote(words, 600))")
                 case .say(let words):
-                    show(words); tell(words); mark.said = true
+                    Chinese.shared.keep(words); show(words); tell(words); mark.said = true
                     if speaker.settings.when.speaks(handsFree: handsFree) { speaker.say(words, language: language.id) }
                 default:
                     // Opening something does not use the control list, so a change of app must not skip it.
@@ -2519,7 +2519,7 @@ private final class NoBrain: Brain {
             show("Waiting for your yes")
             askedBy = job.id
             question = ask; hide?.cancel(); visible = true
-            status = jobs.count > 1 ? "\(request.prefix(40)): \(ask)" : ask
+            status = jobs.count > 1 ? "\(request.prefix(40)): \(tr(ask))" : ask
             let slow = job.phone
             let timer = Task { [weak self] in try? await sleepMS(slow ? 180_000 : 30_000); if !Task.isCancelled { self?.reply(false) } }
             let yes = await withCheckedContinuation { answer = $0 }
@@ -2964,7 +2964,7 @@ private final class NoBrain: Brain {
     /// A line for the quiet bar. It goes away by itself.
     private func tell(_ text: String) {
         noticeEnd?.cancel(); notice = text
-        noticeEnd = Task { [weak self] in try? await sleepMS(Int(HUDState.seconds(for: text) * 1000)); if !Task.isCancelled { self?.notice = nil } }
+        noticeEnd = Task { [weak self] in try? await sleepMS(Int(HUDState.seconds(for: tr(text)) * 1000)); if !Task.isCancelled { self?.notice = nil } }
     }
 
     private func show(_ text: String) {

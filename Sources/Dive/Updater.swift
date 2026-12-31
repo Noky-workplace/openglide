@@ -64,8 +64,9 @@ import SwiftUI
         menu.insertItem(gap, at: 1)
         $available.sink { release in
             item.isHidden = release == nil; gap.isHidden = release == nil
-            item.title = release.map { "Update available: \($0.tag)" } ?? ""
+            item.title = tr(release.map { "Update available: \($0.tag)" } ?? "")
         }.store(in: &bag)
+        MenuWords.add { [weak self] in item.title = tr(self?.available.map { "Update available: \($0.tag)" } ?? "") }
     }
 
     /// Pulls the clone and runs Support/install in Terminal, so the owner sees it work. When the clone is missing,
@@ -94,7 +95,7 @@ import SwiftUI
         let text = Updates.terminalScript(clone: clone, page: page)
         do {
             try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-            try text.write(to: file, atomically: true, encoding: .utf8)
+            try Chinese.script(text).write(to: file, atomically: true, encoding: .utf8)
             try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: file.path)
             return file
         } catch { return nil }

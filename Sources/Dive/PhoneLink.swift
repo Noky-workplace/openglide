@@ -173,7 +173,7 @@ import SwiftUI
 
     private func tell(_ text: String, _ buttons: [(String, String)] = []) async {
         guard let chat = gate.owner else { return }
-        let body = PhoneWire.message(text, chat: chat, buttons: buttons)
+        let body = PhoneWire.message(tr(text), chat: chat, buttons: buttons.map { (tr($0.0), $0.1) })
         // One more try, so a result is not lost in a short gap.
         if await call("sendMessage", body).result == nil { try? await sleepMS(2000); await call("sendMessage", body) }
     }
@@ -194,14 +194,14 @@ import SwiftUI
             if n == asked, engine.question != nil, let by = engine.askedBy, mine.contains(by) { engine.reply(yes); toast = yes ? "Yes" : "No, not done" }
             else { toast = "That question is over." }
         }
-        if let id = seen.button { Task { await call("answerCallbackQuery", toast.isEmpty ? ["callback_query_id": id] : ["callback_query_id": id, "text": toast]) } }
+        if let id = seen.button { Task { await call("answerCallbackQuery", toast.isEmpty ? ["callback_query_id": id] : ["callback_query_id": id, "text": tr(toast)]) } }
         switch seen.act {
         case nil, .answer?: return
         case .paired(let who)?:
             name = who
             do { try keep() } catch { problem = error.localizedDescription }
             state = .linked(bot: bot, name: who); power()
-            await call("setMyCommands", ["commands": [["command": "screen", "description": "Picture of the screen"], ["command": "status", "description": "What is running"], ["command": "stop", "description": "Stop everything"]]])
+            await call("setMyCommands", ["commands": [["command": "screen", "description": tr("Picture of the screen")], ["command": "status", "description": tr("What is running")], ["command": "stop", "description": tr("Stop everything")]]])
             await tell("Your phone is linked to this Mac. Nobody else can give it orders.\n\n" + Self.help)
         case .help?: await tell(Self.help)
         case .unreadable(let why)?: await tell(why)

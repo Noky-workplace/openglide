@@ -18,9 +18,13 @@ import SwiftUI
 
     static func run() {
         guard let name = name() else { refuse("Use --render-ui=<name> with letters, digits, dot, dash or underscore.") }
+        // --language=zh-Hant draws them in Traditional Chinese.
+        let language = CommandLine.arguments.first { $0.hasPrefix("--language=") }.flatMap { Interface(rawValue: String($0.dropFirst(11))) } ?? .english
+        Interface.forced.set(language)
         let folder: URL
         do { folder = try RenderName.prepare(base: base, name: name) } catch { refuse("\(error)") }
-        for dark in [false, true] {
+        // One look is enough to find a text that does not fit.
+        for dark in language == .english ? [false, true] : [false] {
             for (title, view) in Gallery.screens() {
                 shot(view, to: folder.appendingPathComponent("\(title)-\(dark ? "dark" : "light").png"), dark: dark)
             }
@@ -36,6 +40,7 @@ import SwiftUI
             }
             window.orderOut(nil); window.close()
         }
+        for text in Chinese.shared.missing { print("NOT TRANSLATED: \(text.replacingOccurrences(of: "\n", with: "⏎"))") }
         print("Wrote \((try? FileManager.default.contentsOfDirectory(atPath: folder.path).count) ?? 0) pictures to \(folder.path)")
         exit(0)
     }

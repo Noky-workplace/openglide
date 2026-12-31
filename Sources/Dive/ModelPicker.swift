@@ -370,7 +370,7 @@ struct ModelPicker<M: DiveModel>: View {
     private func setUp(_ script: String) {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("OpenGlide setup \(draft.kind.rawValue).command")
         do {
-            try script.write(to: file, atomically: true, encoding: .utf8)
+            try Chinese.script(script).write(to: file, atomically: true, encoding: .utf8)
             try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: file.path)
             NSWorkspace.shared.open(file)
             message = "Finish the steps in Terminal. OpenGlide switches over when it is ready."
@@ -472,7 +472,7 @@ struct ModelPicker<M: DiveModel>: View {
 
     private func copyPrompt() {
         NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(SetupPrompt.text, forType: .string)
+        NSPasteboard.general.setString(SetupPrompt.text(in: .current), forType: .string)
         form.copied = true
         Task { try? await Task.sleep(nanoseconds: 2_000_000_000); form.copied = false }
     }

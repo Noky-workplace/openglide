@@ -40,6 +40,10 @@ jobs:
         run: |
           .build/OpenGlide.app/Contents/MacOS/Dive --render-ui=ci
           mkdir -p shots && cp "$TMPDIR"/openglide-ui/ci/*.png shots/
+          for l in zh-Hant zh-Hans; do
+            .build/OpenGlide.app/Contents/MacOS/Dive --render-ui=$l --language=$l
+            mkdir -p shots/$l && cp "$TMPDIR"/openglide-ui/$l/*.png shots/$l/
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: screens
