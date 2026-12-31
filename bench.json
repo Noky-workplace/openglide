@@ -1,0 +1,133 @@
+[
+  {
+    "ai" : 0,
+    "first_action_ms" : 238,
+    "from" : 1798713224.2725968,
+    "front" : "Calculator",
+    "lane" : "instant",
+    "mode" : "打开计算器，按七，再按八",
+    "status" : "打开计算器，按七，再按八",
+    "to" : 1798713228.029614,
+    "total_ms" : 3500
+  },
+  {
+    "ai" : 0,
+    "first_action_ms" : 47,
+    "from" : 1798713231.641279,
+    "front" : "System Settings",
+    "lane" : "instant",
+    "mode" : "打开系统设置，点击 Appearance",
+    "status" : "打开系统设置，点击 Appearance",
+    "to" : 1798713237.836257,
+    "total_ms" : 5115
+  },
+  {
+    "ai" : 0,
+    "first_action_ms" : 41,
+    "from" : 1798713241.6262798,
+    "front" : "Safari",
+    "lane" : "instant",
+    "mode" : "打开 Safari",
+    "status" : "打开 Safari",
+    "to" : 1798713242.0145431,
+    "total_ms" : 315
+  },
+  {
+    "ai" : 0,
+    "first_action_ms" : 377,
+    "from" : 1798713245.6400919,
+    "front" : "Safari",
+    "lane" : "instant",
+    "mode" : "往下滚动",
+    "status" : "往下滚动",
+    "to" : 1798713246.5198941,
+    "total_ms" : 803
+  },
+  {
+    "ai" : 0,
+    "first_action_ms" : 183,
+    "from" : 1798713250.1411009,
+    "front" : "Safari",
+    "lane" : "instant",
+    "mode" : "往下滚动",
+    "status" : "往下滚动",
+    "to" : 1798713250.6382899,
+    "total_ms" : 471
+  },
+  {
+    "ai" : 0,
+    "first_action_ms" : 29,
+    "from" : 1798713254.4125969,
+    "front" : "Safari",
+    "lane" : "instant",
+    "mode" : "滚动到底部",
+    "status" : "滚动到底部",
+    "to" : 1798713255.9687829,
+    "total_ms" : 1508
+  },
+  {
+    "ai" : 0,
+    "first_action_ms" : 28,
+    "from" : 1798713259.7392201,
+    "front" : "Safari",
+    "lane" : "instant",
+    "mode" : "滚动到顶部",
+    "status" : "滚动到顶部",
+    "to" : 1798713262.599854,
+    "total_ms" : 2750
+  },
+  {
+    "ai" : 0,
+    "first_action_ms" : 43,
+    "from" : 1798713266.4120369,
+    "front" : "Safari",
+    "lane" : "instant",
+    "mode" : "打开新标签页",
+    "status" : "打开新标签页",
+    "to" : 1798713266.4784379,
+    "total_ms" : 44
+  },
+  {
+    "ai" : 0,
+    "first_action_ms" : 147,
+    "from" : 1798713270.3380241,
+    "front" : "Safari",
+    "lane" : "instant",
+    "mode" : "关闭这个标签页",
+    "status" : "关闭这个标签页",
+    "to" : 1798713271.0609851,
+    "total_ms" : 466
+  },
+  {
+    "ai" : 0,
+    "first_action_ms" : 36,
+    "from" : 1798713274.7709122,
+    "front" : "Calendar",
+    "lane" : "instant",
+    "mode" : "打开日历",
+    "status" : "打开日历",
+    "to" : 1798713275.533422,
+    "total_ms" : 690
+  },
+  {
+    "ai" : 1,
+    "from" : 1798713279.191649,
+    "front" : "Calendar",
+    "lane" : "claude",
+    "mode" : "点击 Year",
+    "status" : "Heard, not done: “点击 Year”",
+    "to" : 1798713281.2372041,
+    "total_ms" : 1988
+  },
+  {
+    "ai" : 0,
+    "first_action_ms" : 112,
+    "from" : 1798713284.996407,
+    "front" : "Calendar",
+    "lane" : "instant",
+    "mode" : "点击 Month",
+    "status" : "点击 Month",
+    "to" : 1798713285.1961889,
+    "total_ms" : 158
+  }
+]
