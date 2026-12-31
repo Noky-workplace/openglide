@@ -75,7 +75,7 @@ jobs:
         with: { name: OpenGlide-windows, path: windows/out/release }
       - name: Install for one user, without .NET
         run: |
-          $setup = (Get-ChildItem out/release/*-setup-x64.exe).FullName
+          $setup = (Resolve-Path out/release/OpenGlide-Windows-Setup.exe).Path
           $p = Start-Process $setup -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/LOG=$env:RUNNER_TEMP\setup.log" -PassThru -Wait
           if ($p.ExitCode -ne 0) { Get-Content "$env:RUNNER_TEMP\setup.log" -Tail 40; throw "Setup failed with $($p.ExitCode)" }
           $dir = "$env:LOCALAPPDATA\Programs\OpenGlide"

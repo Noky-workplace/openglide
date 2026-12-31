@@ -22,7 +22,12 @@ ArchitecturesInstallIn64BitMode=x64compatible
 #endif
 MinVersion=10.0.19041
 OutputDir=..\out\release
-OutputBaseFilename=OpenGlide-{#Version}-setup-{#Arch}
+; Fixed names, so that links to the newest release stay valid.
+#if Arch == "arm64"
+OutputBaseFilename=OpenGlide-Windows-Setup-arm64
+#else
+OutputBaseFilename=OpenGlide-Windows-Setup
+#endif
 SetupIconFile=..\src\OpenGlide.App\OpenGlide.ico
 UninstallDisplayIcon={app}\OpenGlide.exe
 LicenseFile=..\..\LICENSE
@@ -38,7 +43,7 @@ Source: "..\{#Source}\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
 Name: "{userprograms}\OpenGlide"; Filename: "{app}\OpenGlide.exe"
 
 [Run]
-Filename: "{app}\OpenGlide.exe"; Description: "Start OpenGlide"; Flags: nowait postinstall
+Filename: "{app}\OpenGlide.exe"; Description: "Start OpenGlide"; Flags: nowait postinstall skipifsilent
 
 [UninstallRun]
 Filename: "{sys}\taskkill.exe"; Parameters: "/im OpenGlide.exe /f"; Flags: runhidden; RunOnceId: "StopOpenGlide"

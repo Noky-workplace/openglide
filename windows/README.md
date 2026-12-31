@@ -6,7 +6,7 @@ It has been tested on GitHub's Windows machines (Windows Server, no microphone, 
 
 ## Install
 
-1. Download `OpenGlide-<version>-setup-x64.exe` (most PCs) or `-setup-arm64.exe` (Snapdragon and other ARM PCs) from the [releases page](https://github.com/Noky-workplace/openglide/releases).
+1. Download `OpenGlide-Windows-Setup.exe` (most PCs) or `OpenGlide-Windows-Setup-arm64.exe` (Snapdragon and other ARM PCs) from the [releases page](https://github.com/Noky-workplace/openglide/releases).
 2. Run it. It needs no administrator. The app is not signed with a paid certificate, so Windows may show "Windows protected your PC". Choose More info, then Run anyway, only if you downloaded it from this page.
 3. The welcome window opens. Choose your AI, set up a speech model, and check the microphone.
 

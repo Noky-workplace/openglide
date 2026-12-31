@@ -21,3 +21,4 @@ foreach ($more in @(@("claude-haiku-5-5"), @("claude-opus-5-6", "--effort", "low
   if ($said -notmatch "(?i)log ?in") { throw "Expected a login problem" }
 }
 "The real Claude Code takes the flags"
+exit 0
