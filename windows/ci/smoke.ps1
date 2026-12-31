@@ -36,7 +36,7 @@ Add-Type -AssemblyName System.Windows.Forms
 Add-Type -Name Wheel -Namespace Smoke -MemberDefinition '[DllImport("user32.dll")] public static extern void mouse_event(uint flags, uint x, uint y, int data, nuint extra);'
 $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
 [System.Windows.Forms.Cursor]::Position = [System.Drawing.Point]::new($screen.Width / 2, $screen.Height / 2)
-1..6 | ForEach-Object { $page = $_; 1..8 | ForEach-Object { [Smoke.Wheel]::mouse_event(0x800, 0, 0, -120, 0) }; Start-Sleep -Milliseconds 700; Save-Shot "settings-$page" }
+1..3 | ForEach-Object { $page = $_; 1..28 | ForEach-Object { [Smoke.Wheel]::mouse_event(0x800, 0, 0, -120, 0) }; Start-Sleep -Milliseconds 700; Save-Shot "settings-$page" }
 
 $crash = $false
 if (Test-Path $logDir) {
@@ -44,5 +44,21 @@ if (Test-Path $logDir) {
   $crash = Select-String -Path (Join-Path $logDir "*") -Pattern "Unhandled|FATAL|crash" -Quiet
 }
 Stop-Process -Id $p.Id -Force
+# The same window in Chinese, once as the welcome and once as the settings.
+$settings = Join-Path $env:APPDATA "OpenGlide\settings.json"
+foreach ($look in @("zh-Hant", $false), @("zh-Hant", $true), @("zh-Hans", $true)) {
+  Start-Sleep 2
+  New-Item -ItemType Directory -Force (Split-Path $settings) | Out-Null
+  @{ interface = $look[0]; welcomed = $look[1]; engine = "sensevoice"; language = "yue-Hant-HK" } | ConvertTo-Json | Set-Content $settings -Encoding utf8NoBOM
+  $q = Start-Process -FilePath $Exe -PassThru
+  Start-Sleep 8
+  if ($look[1]) { Start-Process -FilePath $Exe -Wait; Start-Sleep 3 }
+  if ($q.HasExited) { throw "OpenGlide exited in $($look[0])" }
+  $name = "$($look[0])-$(if ($look[1]) { "settings" } else { "welcome" })"
+  Save-Shot "$name-0"
+  1..4 | ForEach-Object { $page = $_; 1..28 | ForEach-Object { [Smoke.Wheel]::mouse_event(0x800, 0, 0, -120, 0) }; Start-Sleep -Milliseconds 700; Save-Shot "$name-$page" }
+  Stop-Process -Id $q.Id -Force
+}
+Remove-Item $settings
 if ($crash) { throw "The log records an unhandled error. See the logs artifact." }
 "Smoke test passed"

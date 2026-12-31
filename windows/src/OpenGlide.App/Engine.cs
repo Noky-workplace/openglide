@@ -160,6 +160,10 @@ internal sealed class Engine
 
     // ---- the AI ------------------------------------------------------------------------------------------------
 
+    /// <summary>What the bar shows: OpenGlide's own texts in the owner's language, the words of the owner and of the AI as they are.</summary>
+    public string Shown => Status == verbatim ? Status : Tongue.T(Status);
+    private string? verbatim;
+
     private void SetAi(string text, bool ready) { AiStatus = text; AiReady = ready; Changed?.Invoke(); }
 
     /// <summary>The app names the AI was last started with. Null until they are known.</summary>
@@ -484,6 +488,7 @@ internal sealed class Engine
         job = j;
         var scan = early; early = null;
         // The words that were heard stay until the first step, so a wrong word shows at once. Hands-free they would flash all day.
+        verbatim = text;
         Show(j, text, from != From.Open);
         _ = Run(j, scan);
     }
@@ -792,7 +797,7 @@ internal sealed class Engine
                             brain = strong ?? throw new OperationCanceledException(); j.Mark.Lane = "claude-strong"; again = true; Show(j, "Thinking harder");
                             break;
                         case Step.Note n: history.Add("note: " + Prompt.Quote(n.Text, 600)); break;
-                        case Step.Say s: Show(j, s.Text, true); j.Mark.Said = true; break;
+                        case Step.Say s: verbatim = s.Text; Show(j, s.Text, true); j.Mark.Said = true; break;
                         default:
                             // Opening something does not use the control list, so a change of app must not skip it.
                             var free = step is Step.Open or Step.Web or Step.Notifications or Step.Back or Step.Window;

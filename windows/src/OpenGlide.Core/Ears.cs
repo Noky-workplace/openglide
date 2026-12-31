@@ -297,7 +297,7 @@ public sealed class LiveEar : IEar, IDisposable
         told = true;
         // Google's words may repeat the key.
         var reason = key is { } k && why.Contains(k, StringComparison.Ordinal) ? "" : Core.Text.Prefix(why, 120);
-        Problem?.Invoke("Gemini could not listen" + (reason.Length == 0 ? "." : ": " + reason));
+        Problem?.Invoke("Gemini could not listen" + (reason.Length == 0 ? "." : ": " + reason.TrimEnd('.', ' ') + "."));
     }
 
     private void Close()

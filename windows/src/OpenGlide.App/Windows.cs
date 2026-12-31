@@ -8,6 +8,7 @@ using System.Windows.Media;
 using System.Windows.Shapes;
 using OpenGlide.Core;
 using static OpenGlide.App.Native;
+using static OpenGlide.Core.Tongue;
 using Forms = System.Windows.Forms;
 using Drawing = System.Drawing;
 
@@ -24,7 +25,9 @@ internal static class Look
     public static readonly Brush Accent = Frozen(Color.FromRgb(0xE8, 0x8A, 0x3C));
     public static readonly Brush Good = Frozen(Color.FromRgb(0x6F, 0xCF, 0x97));
     public static readonly Brush Warn = Frozen(Color.FromRgb(0xF0, 0xB4, 0x6A));
-    public static readonly FontFamily Font = new("Segoe UI Variable Text, Segoe UI");
+    /// <summary>With the Chinese font of the language that shows, so that Traditional and Simplified characters each get their own shapes.</summary>
+    public static FontFamily Font => Now switch { Tongue.Traditional => Hant, Tongue.Simplified => Hans, _ => Latin };
+    private static readonly FontFamily Latin = new("Segoe UI Variable Text, Segoe UI"), Hant = new("Segoe UI Variable Text, Segoe UI, Microsoft JhengHei UI"), Hans = new("Segoe UI Variable Text, Segoe UI, Microsoft YaHei UI");
 
     private static SolidColorBrush Frozen(Color c) { var b = new SolidColorBrush(c); b.Freeze(); return b; }
 
@@ -107,6 +110,7 @@ internal static class Look
         w.Foreground = Ink;
         w.FontFamily = Font;
         w.FontSize = 13;
+        w.Language = Now switch { Tongue.Traditional => XmlLanguage.GetLanguage("zh-Hant"), Tongue.Simplified => XmlLanguage.GetLanguage("zh-Hans"), _ => XmlLanguage.GetLanguage("en-US") };
         if (Styles() is { } s) w.Resources.MergedDictionaries.Add(s);
         w.SourceInitialized += (_, _) =>
         {
@@ -145,7 +149,7 @@ internal sealed class Overlay : Window
         if (Look.Styles() is { } s) Resources.MergedDictionaries.Add(s);
         Button Make(string label, bool yes)
         {
-            var b = new Button { Content = label, Padding = new Thickness(14, 4, 14, 4), Margin = new Thickness(6, 0, 0, 0), Focusable = false };
+            var b = new Button { Content = T(label), Tag = yes, FontFamily = Look.Font, Padding = new Thickness(14, 4, 14, 4), Margin = new Thickness(6, 0, 0, 0), Focusable = false };
             b.Click += (_, _) => Answered?.Invoke(yes);
             return b;
         }
@@ -226,7 +230,8 @@ internal sealed class Overlay : Window
             if (!e.Running) locked = null;
             return;
         }
-        text.Text = e.Status;
+        text.Text = e.Shown; text.FontFamily = Look.Font;
+        foreach (var b in buttons.Children.OfType<Button>()) b.Content = T((bool)b.Tag ? "Yes" : "No");
         dot.Fill = e.Listening ? Brushes.IndianRed : e.Phase == Phase.Idle ? Look.Soft : Look.Accent;
         var asking = e.Question is not null && !e.Listening;
         buttons.Visibility = asking ? Visibility.Visible : Visibility.Collapsed;
@@ -258,8 +263,8 @@ internal sealed class AskBox : Window
     {
         WindowStyle = WindowStyle.None; AllowsTransparency = true; Background = Brushes.Transparent; Topmost = true;
         ShowInTaskbar = false; ResizeMode = ResizeMode.NoResize; Width = 620; SizeToContent = SizeToContent.Height;
-        WindowStartupLocation = WindowStartupLocation.CenterScreen; Title = "Type a request";
-        hint.Text = "Type a request, then press Enter. Esc closes.";
+        WindowStartupLocation = WindowStartupLocation.CenterScreen; Title = T("Type a request");
+        hint.Text = T("Type a request, then press Enter. Esc closes.");
         var stack = new StackPanel();
         stack.Children.Add(box); stack.Children.Add(hint);
         Content = new Border { Background = Look.Panel, CornerRadius = new CornerRadius(14), Padding = new Thickness(10), Child = stack };
@@ -281,6 +286,7 @@ internal sealed class AskBox : Window
     public void Open(nint app)
     {
         target = app;
+        Title = T("Type a request"); hint.Text = T("Type a request, then press Enter. Esc closes."); hint.FontFamily = box.FontFamily = Look.Font;
         Show();
         Activate();
         var me = new WindowInteropHelper(this).Handle;
@@ -302,12 +308,12 @@ internal sealed class SpeechSetupPanel : StackPanel
     private readonly TextBlock cloud = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0) };
     private readonly PasswordBox key = new() { Padding = new Thickness(6, 4, 6, 4) };
     private readonly StackPanel keyRow = new();
-    private readonly Button forget = new() { Content = "Forget the key", HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 8, 0, 0) };
+    private readonly Button forget = new() { Content = T("Forget the key"), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 8, 0, 0) };
     private readonly TextBlock state = new() { Foreground = Look.Soft, TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock stage = new() { Foreground = Look.Soft, Margin = new Thickness(0, 6, 0, 0), TextWrapping = TextWrapping.Wrap };
     private readonly ProgressBar bar = new() { Height = 6, Minimum = 0, Maximum = 100, Margin = new Thickness(0, 8, 0, 0), Foreground = Look.Accent, Background = Look.Line, BorderThickness = new Thickness(0) };
     private readonly Button setup = new() { HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 10, 0, 0), BorderBrush = Look.Accent };
-    private readonly Button cancel = new() { Content = "Cancel", HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 8, 0, 0) };
+    private readonly Button cancel = new() { Content = T("Cancel"), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 8, 0, 0) };
     private readonly WrapPanel whisperChips;
     private CancellationTokenSource? install;
     private string? keyProblem;
@@ -330,16 +336,16 @@ internal sealed class SpeechSetupPanel : StackPanel
         keyRow.Children.Add(Label("Gemini key (saved encrypted on this PC)"));
         keyRow.Children.Add(key);
         var row = new WrapPanel();
-        var get = new Button { Content = "Get a free key", Margin = new Thickness(0, 8, 8, 0) };
+        var get = new Button { Content = T("Get a free key"), Margin = new Thickness(0, 8, 8, 0) };
         get.Click += (_, _) => Apps.Shell(GeminiSession.KeyPage);
-        var save = new Button { Content = "Save key", Margin = new Thickness(0, 8, 0, 0), BorderBrush = Look.Accent };
+        var save = new Button { Content = T("Save key"), Margin = new Thickness(0, 8, 0, 0), BorderBrush = Look.Accent };
         save.Click += async (_, _) => await SaveKey(save);
         row.Children.Add(get); row.Children.Add(save);
         keyRow.Children.Add(row);
         Children.Add(keyRow);
         forget.Click += (_, _) => { keyProblem = null; main.SetGeminiKey(null); Refresh(); };
         Children.Add(forget);
-        var use = new CheckBox { Content = "Let Gemini listen when a key is saved", Foreground = Look.Ink, IsChecked = s.AiListening, Margin = new Thickness(0, 10, 0, 0) };
+        var use = new CheckBox { Content = T("Let Gemini listen when a key is saved"), Foreground = Look.Ink, IsChecked = s.AiListening, Margin = new Thickness(0, 10, 0, 0) };
         use.Click += (_, _) => { s.AiListening = use.IsChecked == true; main.Save(); main.ApplyListening(); Refresh(); };
         Children.Add(use);
         Children.Add(SettingsWindow.Note("Your voice goes to Google while you talk, never between talks. Google does not offer Gemini in every place, such as mainland China and Hong Kong. The speech on this PC works everywhere."));
@@ -371,13 +377,13 @@ internal sealed class SpeechSetupPanel : StackPanel
         Refresh();
     }
 
-    private static TextBlock Label(string text) => new() { Text = text, Foreground = Look.Soft, Margin = new Thickness(0, 10, 0, 4) };
-    private static TextBlock Head(string text) => new() { Text = text, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 18, 0, 6) };
+    private static TextBlock Label(string text) => new() { Text = T(text), Foreground = Look.Soft, Margin = new Thickness(0, 10, 0, 4) };
+    private static TextBlock Head(string text) => new() { Text = T(text), FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 18, 0, 6) };
 
     private static ComboBox Pick(IEnumerable<(string Id, string Name)> items, string now, Action<string> changed)
     {
         var box = new ComboBox { HorizontalAlignment = HorizontalAlignment.Left, MinWidth = 180 };
-        foreach (var (id, name) in items) { box.Items.Add(new ComboBoxItem { Content = name, Tag = id }); if (id == now) box.SelectedIndex = box.Items.Count - 1; }
+        foreach (var (id, name) in items) { box.Items.Add(new ComboBoxItem { Content = T(name), Tag = id }); if (id == now) box.SelectedIndex = box.Items.Count - 1; }
         box.SelectionChanged += (_, _) => { if (box.SelectedItem is ComboBoxItem { Tag: string id }) changed(id); };
         return box;
     }
@@ -422,9 +428,9 @@ internal sealed class SpeechSetupPanel : StackPanel
 
     public void Refresh()
     {
-        listen.Content = main.HandsFreeOn ? "Stop listening" : "Start listening";
+        listen.Content = T(main.HandsFreeOn ? "Stop listening" : "Start listening");
         var has = main.HasGeminiKey;
-        cloud.Text = keyProblem ?? (has ? main.Settings.AiListening ? "Gemini listens. A key is saved." : "A key is saved, but Gemini does not listen." : "No key yet.");
+        cloud.Text = T(keyProblem ?? (has ? main.Settings.AiListening ? "Gemini listens. A key is saved." : "A key is saved, but Gemini does not listen." : "No key yet."));
         cloud.Foreground = keyProblem is not null ? Look.Warn : has && main.Settings.AiListening ? Look.Good : Look.Soft;
         keyRow.Visibility = has ? Visibility.Collapsed : Visibility.Visible;
         forget.Visibility = has ? Visibility.Visible : Visibility.Collapsed;
@@ -433,12 +439,12 @@ internal sealed class SpeechSetupPanel : StackPanel
         var pref = st.Preferred;
         var busy = st.Installing is not null;
         var errorText = busy ? null : st.Error;
-        state.Text = errorText ?? (busy ? $"Setting up {EngineName(st.Installing!.Engine)}." : st.Active == pref ? $"{EngineName(pref)} is ready."
+        state.Text = T(errorText ?? (busy ? $"Setting up {EngineName(st.Installing!.Engine)}." : st.Active == pref ? $"{EngineName(pref)} is ready."
             : st.Active is { } a ? $"{EngineName(a)} is ready and is used until {EngineName(pref)} is set up."
-            : $"{EngineName(pref)} is not set up yet.");
+            : $"{EngineName(pref)} is not set up yet."));
         state.Foreground = errorText is not null ? Look.Warn : st.Active is not null && !busy ? Look.Good : Look.Soft;
 
-        setup.Content = (errorText is null ? "Set up " : "Try again: ") + EngineName(pref) + " (" + SpeechSetup.SizeText(pref) + " download)";
+        setup.Content = T((errorText is null ? "Set up " : "Try again: ") + EngineName(pref) + " (" + SpeechSetup.SizeText(pref) + " download)");
         setup.Visibility = !busy && (!st.Has(pref) || errorText is not null) ? Visibility.Visible : Visibility.Collapsed;
 
         bar.Visibility = stage.Visibility = cancel.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
@@ -446,7 +452,7 @@ internal sealed class SpeechSetupPanel : StackPanel
         {
             bar.IsIndeterminate = p.Stage != SpeechStage.Downloading;
             bar.Value = p.Fraction * 100;
-            stage.Text = p.Stage switch
+            stage.Text = T(p.Stage switch
             {
                 SpeechStage.Downloading => $"Downloading {(int)(p.Fraction * 100)}%",
                 SpeechStage.Checking => "Checking",
@@ -454,7 +460,7 @@ internal sealed class SpeechSetupPanel : StackPanel
                 SpeechStage.Loading => "Loading",
                 SpeechStage.Ready => "Ready",
                 _ => "Working",
-            };
+            });
         }
         whisperChips.Visibility = pref == SpeechEngine.Whisper ? Visibility.Visible : Visibility.Collapsed;
     }
@@ -468,6 +474,7 @@ internal sealed class SettingsWindow : Window
 {
     private readonly Main main;
     private readonly bool welcome;
+    public bool Welcome => welcome;
     private readonly AiPanel ai;
     private readonly TextBlock mic = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0) };
     private readonly ComboBox micPick = new() { Margin = new Thickness(0, 8, 0, 0), HorizontalAlignment = HorizontalAlignment.Left, MinWidth = 280 };
@@ -481,7 +488,7 @@ internal sealed class SettingsWindow : Window
         this.main = main; this.welcome = welcome;
         var settings = main.Settings;
         Look.Dark(this);
-        Title = welcome ? "Welcome to OpenGlide" : "OpenGlide settings";
+        Title = T(welcome ? "Welcome to OpenGlide" : "OpenGlide settings");
         Width = 520; SizeToContent = SizeToContent.Height; ResizeMode = ResizeMode.CanMinimize;
         MaxHeight = SystemParameters.WorkArea.Height * 0.92;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
@@ -490,7 +497,7 @@ internal sealed class SettingsWindow : Window
 
         if (welcome)
         {
-            s.Children.Add(new TextBlock { Text = "Welcome to OpenGlide", FontSize = 22, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 6) });
+            s.Children.Add(new TextBlock { Text = T("Welcome to OpenGlide"), FontSize = 22, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 6) });
             s.Children.Add(Note("Hold a key, say what you want done on this PC, let go. Or click once and just talk. Check these once, then you are set."));
         }
 
@@ -511,7 +518,7 @@ internal sealed class SettingsWindow : Window
             if (fillingMics || micPick.SelectedItem is not ComboBoxItem { Tag: var tag }) return;
             main.SetMic(tag as string);
         };
-        var privacy = new Button { Content = "Open microphone privacy settings", HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 8, 0, 0) };
+        var privacy = new Button { Content = T("Open microphone privacy settings"), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 8, 0, 0) };
         privacy.Click += (_, _) => Apps.Shell("ms-settings:privacy-microphone");
         micCard.Children.Add(privacy);
         s.Children.Add(micCard.Parent as UIElement);
@@ -561,7 +568,7 @@ internal sealed class SettingsWindow : Window
             var workCard = Card("While it works");
             CheckBox Switch(string text, bool on, Action<bool> set)
             {
-                var box = new CheckBox { Content = text, Foreground = Look.Ink, IsChecked = on, Margin = new Thickness(0, 2, 0, 4) };
+                var box = new CheckBox { Content = T(text), Foreground = Look.Ink, IsChecked = on, Margin = new Thickness(0, 2, 0, 4) };
                 box.Click += (_, _) => { set(box.IsChecked == true); main.Save(); };
                 return box;
             }
@@ -572,12 +579,17 @@ internal sealed class SettingsWindow : Window
         }
 
         var startCard = Card("Startup");
-        var start = new CheckBox { Content = "Start at login", Foreground = Look.Ink, IsChecked = Login.Available && settings.StartAtLogin && !Login.TurnedOffInWindows, IsEnabled = Login.Available };
+        var start = new CheckBox { Content = T("Start at login"), Foreground = Look.Ink, IsChecked = Login.Available && settings.StartAtLogin && !Login.TurnedOffInWindows, IsEnabled = Login.Available };
         start.Checked += (_, _) => { settings.StartAtLogin = true; Login.Allow(); Login.Apply(true); main.Save(); };
         start.Unchecked += (_, _) => { settings.StartAtLogin = false; Login.Apply(false); main.Save(); };
         startCard.Children.Add(start);
         startCard.Children.Add(Note("OpenGlide opens in the tray when you sign in to Windows."));
         s.Children.Add(startCard.Parent as UIElement);
+
+        // In both languages, so that anybody who cannot read the window finds it.
+        var tongueCard = Card(Now == English ? "Interface language · 介面語言 · 界面语言" : T("Interface language") + " · Interface language");
+        tongueCard.Children.Add(Chips("tongue", Choices.Select(c => c.Name).ToArray(), Math.Max(0, Choices.ToList().FindIndex(c => c.Id == settings.Interface)), i => main.SetInterface(Choices[i].Id)));
+        s.Children.Insert(welcome ? 2 : 0, (UIElement)tongueCard.Parent);
 
         if (!welcome) s.Children.Add(UpdateCard.Build(main.Updater));
         s.Children.Add(hooks);
@@ -585,13 +597,13 @@ internal sealed class SettingsWindow : Window
         var bottom = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 16, 0, 0) };
         if (!welcome)
         {
-            var logs = new Button { Content = "Open logs folder" };
+            var logs = new Button { Content = T("Open logs folder") };
             logs.Click += (_, _) => main.OpenLogs();
             bottom.Children.Add(logs);
         }
         else
         {
-            var done = new Button { Content = "Done", Padding = new Thickness(22, 7, 22, 7), BorderBrush = Look.Accent };
+            var done = new Button { Content = T("Done"), Padding = new Thickness(22, 7, 22, 7), BorderBrush = Look.Accent };
             done.Click += (_, _) => { settings.Welcomed = true; main.Save(); Close(); };
             bottom.Children.Add(done);
         }
@@ -614,7 +626,7 @@ internal sealed class SettingsWindow : Window
         try
         {
             micPick.Items.Clear();
-            micPick.Items.Add(new ComboBoxItem { Content = "Windows default", Tag = null });
+            micPick.Items.Add(new ComboBoxItem { Content = T("Windows default"), Tag = null });
             foreach (var d in devices) micPick.Items.Add(new ComboBoxItem { Content = d.Name, Tag = d.Id });
             var saved = main.Settings.MicDevice;
             var at = saved is null ? 0 : micPick.Items.Cast<ComboBoxItem>().ToList().FindIndex(i => i.Tag as string == saved);
@@ -622,12 +634,12 @@ internal sealed class SettingsWindow : Window
         }
         finally { fillingMics = false; }
         micPick.Visibility = count == 0 ? Visibility.Collapsed : Visibility.Visible;
-        mic.Text = count switch
+        mic.Text = T(count switch
         {
             0 => "No microphone found. Plug one in, or let desktop apps use the microphone in Windows Settings, Privacy, Microphone.",
             1 => "1 microphone found.",
             _ => $"{count} microphones found.",
-        };
+        });
         mic.Foreground = count == 0 ? Look.Warn : Look.Good;
     }
 
@@ -637,12 +649,12 @@ internal sealed class SettingsWindow : Window
     private static StackPanel Card(string head)
     {
         var inner = new StackPanel();
-        inner.Children.Add(new TextBlock { Text = head, FontWeight = FontWeights.SemiBold, FontSize = 14, Margin = new Thickness(0, 0, 0, 8) });
+        inner.Children.Add(new TextBlock { Text = T(head), FontWeight = FontWeights.SemiBold, FontSize = 14, Margin = new Thickness(0, 0, 0, 8) });
         _ = new Border { Background = Look.Card, BorderBrush = Look.Line, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(12), Padding = new Thickness(16, 12, 16, 14), Margin = new Thickness(0, 12, 0, 0), Child = inner };
         return inner;
     }
 
-    public static TextBlock Note(string t) => new() { Text = t, Foreground = Look.Soft, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0) };
+    public static TextBlock Note(string t) => new() { Text = T(t), Foreground = Look.Soft, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0) };
 
     /// <summary>One choice as a row of chips. Chips with the same group name share one selection, even across rows.</summary>
     public static WrapPanel Chips(string group, string[] items, int selected, Action<int> changed)
@@ -651,7 +663,7 @@ internal sealed class SettingsWindow : Window
         for (int i = 0; i < items.Length; i++)
         {
             var n = i;
-            var r = new RadioButton { Content = items[i], GroupName = "openglide-" + group, IsChecked = i == selected };
+            var r = new RadioButton { Content = T(items[i]), GroupName = "openglide-" + group, IsChecked = i == selected };
             if (Look.Chip is { } style) r.Style = style; else r.Margin = new Thickness(0, 0, 12, 6);
             if (Look.Chip is null) r.Foreground = Look.Ink;
             r.Checked += (_, _) => changed(n);
@@ -663,8 +675,8 @@ internal sealed class SettingsWindow : Window
     public void Refresh()
     {
         ai.Refresh();
-        typed.Text = main.TypeComboText;
-        hooks.Text = main.HooksProblem ?? "";
+        typed.Text = T(main.TypeComboText);
+        hooks.Text = T(main.HooksProblem ?? "");
         hooks.Visibility = main.HooksProblem is null ? Visibility.Collapsed : Visibility.Visible;
         speech.Refresh();
     }
@@ -690,6 +702,17 @@ internal sealed class Tray : IDisposable
     private readonly Forms.ToolStripMenuItem update = new("") { Visible = false };
     private readonly Forms.ToolStripSeparator updateGap = new() { Visible = false };
     private Action? onUpdate;
+    private string updateText = "";
+    private readonly List<(Forms.ToolStripMenuItem Item, string English)> plain = new();
+
+    private Forms.ToolStripMenuItem Plain(Forms.ToolStripMenuItem item, string english) { plain.Add((item, english)); item.Text = T(english); return item; }
+
+    /// <summary>The menu in the language that was just chosen. <see cref="SetText"/> does the lines that change.</summary>
+    public void Relabel()
+    {
+        foreach (var (item, english) in plain) item.Text = T(english);
+        update.Text = T(updateText);
+    }
 
     /// <summary>A left click on the icon starts and stops listening. The menu has the rest.</summary>
     public Tray(Action type, Action toggle, Action settings, Action logs, Action quit)
@@ -701,17 +724,17 @@ internal sealed class Tray : IDisposable
         menu.Items.Add(update);
         menu.Items.Add(updateGap);
         menu.Items.Add(hint);
-        menu.Items.Add(new Forms.ToolStripMenuItem("Any click or key press stops it") { Enabled = false });
+        menu.Items.Add(Plain(new Forms.ToolStripMenuItem { Enabled = false }, "Any click or key press stops it"));
         menu.Items.Add(problem);
         menu.Items.Add(new Forms.ToolStripSeparator());
-        listen = new Forms.ToolStripMenuItem("Start listening", null, (_, _) => toggle());
+        listen = new Forms.ToolStripMenuItem(T("Start listening"), null, (_, _) => toggle());
         menu.Items.Add(listen);
-        typeItem = new Forms.ToolStripMenuItem("Type a request", null, (_, _) => type());
+        typeItem = new Forms.ToolStripMenuItem(T("Type a request"), null, (_, _) => type());
         menu.Items.Add(typeItem);
-        menu.Items.Add("Open settings", null, (_, _) => settings());
-        menu.Items.Add("Open logs", null, (_, _) => logs());
+        menu.Items.Add(Plain(new Forms.ToolStripMenuItem("", null, (_, _) => settings()), "Open settings"));
+        menu.Items.Add(Plain(new Forms.ToolStripMenuItem("", null, (_, _) => logs()), "Open logs"));
         menu.Items.Add(new Forms.ToolStripSeparator());
-        menu.Items.Add("Quit OpenGlide", null, (_, _) => quit());
+        menu.Items.Add(Plain(new Forms.ToolStripMenuItem("", null, (_, _) => quit()), "Quit OpenGlide"));
         image = Load();
         live = Dotted(image);
         icon = new Forms.NotifyIcon { Text = "OpenGlide", Icon = image, ContextMenuStrip = menu, Visible = true };
@@ -739,19 +762,20 @@ internal sealed class Tray : IDisposable
     /// <summary>Updates the menu with the real keys, and a line when something does not work.</summary>
     public void SetText(string talkName, string? typeCombo, string? trouble, bool listening)
     {
-        hint.Text = listening ? "Listening: just talk" : $"Hold {talkName} and speak";
-        listen.Text = listening ? "Stop listening" : "Start listening";
-        typeItem.Text = typeCombo is null ? "Type a request" : $"Type a request ({typeCombo})";
-        problem.Text = trouble is null ? "" : Clip(trouble, 90);
+        hint.Text = T(listening ? "Listening: just talk" : $"Hold {talkName} and speak");
+        listen.Text = T(listening ? "Stop listening" : "Start listening");
+        typeItem.Text = T(typeCombo is null ? "Type a request" : $"Type a request ({typeCombo})");
+        problem.Text = trouble is null ? "" : Clip(T(trouble), 90);
         problem.Visible = trouble is not null;
-        icon.Text = trouble is null ? listening ? "OpenGlide is listening. Click to stop" : "OpenGlide. Click to start listening" : "OpenGlide: something needs a look";
+        icon.Text = T(trouble is null ? listening ? "OpenGlide is listening. Click to stop" : "OpenGlide. Click to start listening" : "OpenGlide: something needs a look");
     }
 
     /// <summary>"Update available: vX" at the top of the menu, or nothing.</summary>
     public void ShowUpdate(string? text, Action click)
     {
         onUpdate = click;
-        update.Text = text ?? "";
+        updateText = text ?? "";
+        update.Text = T(updateText);
         update.Visible = updateGap.Visible = text is not null;
     }
 

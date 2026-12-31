@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using OpenGlide.Core;
+using static OpenGlide.Core.Tongue;
 
 namespace OpenGlide.App;
 
@@ -44,7 +45,7 @@ internal sealed class AiPanel : StackPanel
         claude.Children.Add(SettingsWindow.Note("Opus helps with hard requests and chooses what to delete, whichever one is picked."));
 
         var link = new TextBlock { Margin = new Thickness(0, 6, 0, 0) };
-        var h = new System.Windows.Documents.Hyperlink(new System.Windows.Documents.Run("How to install Claude Code for Windows")) { Foreground = Look.Accent };
+        var h = new System.Windows.Documents.Hyperlink(new System.Windows.Documents.Run(T("How to install Claude Code for Windows"))) { Foreground = Look.Accent };
         h.Click += (_, _) => Apps.Shell("https://code.claude.com/docs/en/setup");
         link.Inlines.Add(h);
         claude.Children.Add(link);
@@ -85,9 +86,9 @@ internal sealed class AiPanel : StackPanel
         Show(picked);
     }
 
-    private static Button Plain(string text) => new() { Content = text, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 8, 0, 0) };
+    private static Button Plain(string text) => new() { Content = T(text), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 8, 0, 0) };
 
-    private static TextBlock Label(string text) => new() { Text = text, Foreground = Look.Soft, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 4) };
+    private static TextBlock Label(string text) => new() { Text = T(text), Foreground = Look.Soft, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 4) };
 
     private void Pick(ModelKind kind)
     {
@@ -124,7 +125,7 @@ internal sealed class AiPanel : StackPanel
 
     private void Say(string? text)
     {
-        problem.Text = text ?? "";
+        problem.Text = T(text ?? "");
         problem.Visibility = text is null ? Visibility.Collapsed : Visibility.Visible;
     }
 
@@ -196,7 +197,7 @@ internal sealed class AiPanel : StackPanel
         var e = main.Engine;
         var checking = e.AiStatus.StartsWith("Checking", StringComparison.Ordinal);
         var inUse = picked == main.Settings.Model.Kind;
-        state.Text = inUse ? e.AiStatus : "In use now: " + e.AiStatus;
+        state.Text = T(inUse ? e.AiStatus : "In use now: " + e.AiStatus);
         state.Foreground = !inUse || checking ? Look.Soft : e.AiReady ? Look.Good : Look.Warn;
         setUp.Visibility = !inUse || e.AiReady || checking ? Visibility.Collapsed : Visibility.Visible;
     }

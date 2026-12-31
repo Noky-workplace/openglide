@@ -66,6 +66,26 @@ internal sealed class Main(Dispatcher ui) : IDisposable
 {
     private const int TypeHotkey = 1;
     public Settings Settings { get; } = Settings.Load();
+
+    /// <summary>The owner chose the language of OpenGlide's own texts: the settings window is made again in it.</summary>
+    public void SetInterface(string id)
+    {
+        Settings.Interface = id;
+        Settings.Save();
+        ApplyInterface();
+        tray?.Relabel(); UpdateTray();
+        // After the click that chose it has ended.
+        ui.BeginInvoke(() =>
+        {
+            if (window is not { } old) return;
+            window = null;
+            Open(old.Welcome);
+            if (window is { } now) { now.Left = old.Left; now.Top = old.Top; }
+            old.Close();
+        });
+    }
+    public void ApplyInterface() => Tongue.Use(Settings.Interface, System.Globalization.CultureInfo.CurrentUICulture.Name);
+
     public Engine Engine { get; private set; } = null!;
     private Overlay? overlay;
     private AskBox? ask;
@@ -102,6 +122,7 @@ internal sealed class Main(Dispatcher ui) : IDisposable
     public void Start()
     {
         Try("start at login", () => Login.Apply(Settings.StartAtLogin));
+        Try("interface language", ApplyInterface);
         // Speech comes first so the warm-up starts at once, with the saved choices.
         Try("speech", () =>
         {
@@ -239,8 +260,8 @@ internal sealed class Main(Dispatcher ui) : IDisposable
         if (Engine is null) return;
         if (window is null)
         {
-            window = new SettingsWindow(this, welcome);
-            window.Closed += (_, _) => window = null;
+            var mine = window = new SettingsWindow(this, welcome);
+            mine.Closed += (_, _) => { if (window == mine) window = null; };
         }
         window.Bring();
     }
