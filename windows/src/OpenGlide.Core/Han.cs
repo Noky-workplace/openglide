@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace OpenGlide.Core;
 
@@ -35,6 +36,16 @@ public static class Han
         var words = Words(s);
         var han = words.Count(Has);
         return words.Count - han + (han + 1) / 2;
+    }
+
+    /// <summary>Slips of SenseVoice in short orders: 搵 (find) written as 穩, a comma after 咗, and Safari between Chinese words. The same as Han.mend on the Mac.</summary>
+    public static string Mend(string s)
+    {
+        if (!Has(s)) return s;
+        s = Regex.Replace(s, "(^|[，。,]|幫我|帮我|然後|然后)(?:穩|稳|揾)(?=下)", "$1搵");
+        s = Regex.Replace(s, "咗，(?=呢|這|这|個|个|佢)", "咗");
+        // Chinese characters count as letters here, so \b would not see the edge of "sa three".
+        return Regex.Replace(s, "(?<![A-Za-z])sa ?(?:three|free|fari|far)(?![A-Za-z])", "Safari", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
     }
 
     private static readonly string[] Polite = { "唔該晒", "唔該", "麻煩你", "麻烦你", "請你", "请你", "麻煩", "麻烦", "請", "请" };

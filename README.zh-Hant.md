@@ -13,8 +13,8 @@
 「打開備忘錄」「喺YouTube搵周杰倫」「碌落啲」「幫我open Safari」
 
 ## 特點
-- **自選 AI：** Claude 或 ChatGPT 計劃、免費的 Google Gemini key、在自己 Mac 上運行的模型、OpenRouter 等等。
-- **廣東話和普通話指令（測試版）：** 簡單指令不需要經過 AI 規劃，中英夾雜也可以。要聽懂中文語音，需要用 Gemini key 開啟「AI listening」，並在 Listening > I also speak 選擇廣東話或普通話。
+- **自選 AI：** Claude 或 ChatGPT 計劃、免費的 Google Gemini key、在自己 Mac 上運行的模型、OpenRouter、DeepSeek、通義千問（Qwen）等等。DeepSeek 和 Qwen 暫時未用真正的 key 測試過。
+- **廣東話和普通話指令（測試版）：** 簡單指令不需要經過 AI 規劃，中英夾雜也可以。Apple 晶片的 Mac 可以自己聽中文，不用任何 key：在 Listening > Language 選擇廣東話或普通話，再按「Set Up」下載 SenseVoice（約 160 MB，另加所需套件）。暫時只用電腦合成語音測試過，未用真人聲音測試。
 - **用手機遙控（測試版）：** 傳訊息給你自己的 Telegram bot，Mac 就會執行。Mac 必須開着並已解鎖。
 - **沒有追蹤：** OpenGlide 不收集使用數據，也沒有自己的伺服器。
 - **開源：** MIT 授權。
