@@ -1,4 +1,5 @@
-# The Windows app: build, tests, downloads, and checks on a real Windows desktop. Nothing here publishes a release.
+# The Windows app: build, tests, downloads, and checks on a real Windows desktop.
+# When all of it passed, a run by hand puts the downloads on a draft release. Nothing here publishes one.
 name: Windows
 on:
   push:
@@ -76,7 +77,8 @@ jobs:
       - name: Install for one user, without .NET
         run: |
           $setup = (Resolve-Path out/release/OpenGlide-Windows-Setup.exe).Path
-          $p = Start-Process $setup -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/LOG=$env:RUNNER_TEMP\setup.log" -PassThru -Wait
+          $p = Start-Process $setup -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/LOG=$env:RUNNER_TEMP\setup.log" -PassThru
+          if (-not $p.WaitForExit(180000)) { Get-Content "$env:RUNNER_TEMP\setup.log" -Tail 40; throw "Setup did not end" }
           if ($p.ExitCode -ne 0) { Get-Content "$env:RUNNER_TEMP\setup.log" -Tail 40; throw "Setup failed with $($p.ExitCode)" }
           $dir = "$env:LOCALAPPDATA\Programs\OpenGlide"
           if (-not (Test-Path "$dir\coreclr.dll")) { throw "The app does not carry .NET" }
@@ -148,3 +150,31 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: check, path: windows/out/check, retention-days: 14 }
+
+  draft:
+    name: Put the downloads on a draft release
+    needs: [build, app, orders, speech]
+    if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/windows'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    defaults:
+      run:
+        shell: bash
+        working-directory: .
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: art }
+      - name: Draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="$(tr -d '[:space:]' < VERSION)"; tag="windows-beta-$version"
+          cd art/OpenGlide-windows
+          sha256sum OpenGlide* | tee OpenGlide-Windows.sha256
+          (cd .. && zip -qr OpenGlide-windows/windows-check-pictures.zip smoke orders check)
+          printf 'Windows beta %s, built from %s. The files for the public release; this draft itself is not to be published.\n' "$version" "$GITHUB_SHA" > ../notes.md
+          gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create "$tag" --draft --prerelease --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Windows beta files $version"
+          gh release edit "$tag" --draft --target "$GITHUB_SHA" --notes-file ../notes.md --repo "$GITHUB_REPOSITORY"
+          gh release upload "$tag" ./* --clobber --repo "$GITHUB_REPOSITORY"

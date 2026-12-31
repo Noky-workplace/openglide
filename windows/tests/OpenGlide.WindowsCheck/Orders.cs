@@ -109,7 +109,7 @@ internal static class Orders
                 await Task.Delay(100);
                 ms = await Order("no, open calculator", From.Open);
                 await Task.Delay(1500);
-                r.Note($"after the takeover, in front: {Front.Current()?.Name ?? "none"} \"{Front.Current()?.Title}\"");
+                r.Note($"after the takeover, in front: {Front.Current()?.Name ?? "none"} \"{Front.Current()?.Title}\"; the bar showed: {Shown()}");
                 Program.Screenshot(r, Path.Combine(outDir, "orders-after.png"));
 
                 engine.Heard("a question that never answers", From.Held, 0, 0, "test");
